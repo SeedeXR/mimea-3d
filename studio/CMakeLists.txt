@@ -4,16 +4,16 @@
 include(FetchContent)
 set(FETCHCONTENT_QUIET ON)
 
-FetchContent_Declare(glfw URL https://github.com/glfw/glfw/archive/refs/tags/3.4.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP ON)
+FetchContent_Declare(glfw URL https://github.com/glfw/glfw/archive/refs/tags/3.4.tar.gz)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_WAYLAND OFF CACHE BOOL "" FORCE)  # X11 only on Linux: fewer system packages
-FetchContent_Declare(imgui URL https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1-docking.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP ON)
-FetchContent_Declare(stb URL https://github.com/nothings/stb/archive/21866938dc8288aec83f31bb02e655a0d3847cd7.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP ON)
-FetchContent_Declare(lucide URL https://registry.npmjs.org/lucide-static/-/lucide-static-1.94.0.tgz DOWNLOAD_EXTRACT_TIMESTAMP ON)
-FetchContent_Declare(nfd URL https://github.com/btzy/nativefiledialog-extended/archive/refs/tags/v1.4.1.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP ON)
+FetchContent_Declare(imgui URL https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1-docking.tar.gz)
+FetchContent_Declare(stb URL https://github.com/nothings/stb/archive/21866938dc8288aec83f31bb02e655a0d3847cd7.tar.gz)
+FetchContent_Declare(lucide URL https://registry.npmjs.org/lucide-static/-/lucide-static-1.94.0.tgz)
+FetchContent_Declare(nfd URL https://github.com/btzy/nativefiledialog-extended/archive/refs/tags/v1.4.1.tar.gz)
 set(NFD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(NFD_INSTALL OFF CACHE BOOL "" FORCE)
 set(NFD_PORTAL ON CACHE BOOL "" FORCE)    # Linux: xdg-desktop-portal over D-Bus instead of GTK3

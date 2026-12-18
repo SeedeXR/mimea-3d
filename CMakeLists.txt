@@ -1,4 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
+# Downloaded archives get the extraction time as timestamp (CMake >= 3.24). Set as a policy, not the
+# DOWNLOAD_EXTRACT_TIMESTAMP option: CMake 3.16-3.23 would read that option as an extra URL and fail.
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
 # VERSION (repo root) is the single source of truth for the version number.
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" MIMEA_VERSION LIMIT_COUNT 1)
 string(STRIP "${MIMEA_VERSION}" MIMEA_VERSION)
@@ -28,7 +33,7 @@ set(FBXSDK_ROOT "$ENV{FBXSDK_ROOT}" CACHE PATH "Autodesk FBX SDK directory (cont
 
 # stb_image_write (public domain, pinned): compressed PNGs for impostors and generated leaf textures.
 include(FetchContent)
-FetchContent_Declare(stb URL https://github.com/nothings/stb/archive/21866938dc8288aec83f31bb02e655a0d3847cd7.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP ON)
+FetchContent_Declare(stb URL https://github.com/nothings/stb/archive/21866938dc8288aec83f31bb02e655a0d3847cd7.tar.gz)
 FetchContent_MakeAvailable(stb)
 
 add_library(mimea_core STATIC
