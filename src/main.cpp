@@ -433,14 +433,14 @@ int main(int argc, char** argv) {
 
     if (json) {
         std::printf("{\"name\":\"%s\",\"seed\":%llu,\"generate_ms\":%.2f,\"export_ms\":%.2f,\"peak_rss_mb\":%.1f,\"lods\":[",
-                    sp.name.c_str(), static_cast<unsigned long long>(sp.seed), gen_ms, exp_ms, peak_rss_mb());
+                    jesc(sp.name).c_str(), static_cast<unsigned long long>(sp.seed), gen_ms, exp_ms, peak_rss_mb());
         for (size_t i = 0; i < model.lods.size(); ++i) {
             size_t v = 0, t = 0;
             for (const auto& p : model.lods[i]) v += p.vertex_count(), t += p.triangle_count();
             std::printf("%s{\"vertices\":%zu,\"triangles\":%zu,\"screen_size\":%g}", i ? "," : "", v, t, double(model.lod_settings[i].screen_size));
         }
         std::printf("],\"files\":[");
-        for (size_t i = 0; i < files.size(); ++i) std::printf("%s\"%s\"", i ? "," : "", files[i].c_str());
+        for (size_t i = 0; i < files.size(); ++i) std::printf("%s\"%s\"", i ? "," : "", jesc(files[i]).c_str());  // Windows paths have backslashes
         std::printf("]}\n");
     } else {
         std::printf("%s (seed %llu): generated in %.1f ms, exported in %.1f ms, peak RSS %.1f MB\n", sp.name.c_str(),

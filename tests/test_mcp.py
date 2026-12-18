@@ -34,11 +34,13 @@ def main():
             "preset": "oak", "view": "iso", "lod": "all", "size": 128}}},
         {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "inspect_asset", "arguments": {
             "path": os.path.join(out, "oak.glb")}}},
+        {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "generate_plant", "arguments": {
+            "preset": "palm", "lods": 2, "out_dir": os.path.join(out, 'odd "quote" \\ dir')}}},
     ]
     p = subprocess.run([sys.executable, "-I", SERVER], input="\n".join(json.dumps(r) for r in reqs) + "\n",
                        capture_output=True, text=True, timeout=120, env=dict(os.environ, **({"MIMEA_BIN": sys.argv[1]} if len(sys.argv) > 1 else {})))
     replies = {r["id"]: r for r in map(json.loads, p.stdout.splitlines())}
-    assert set(replies) == set(range(1, 13)), replies.keys()  # the notification got no reply
+    assert set(replies) == set(range(1, 14)), replies.keys()  # the notification got no reply
     assert replies[1]["result"]["serverInfo"]["name"] == "mimea"
     assert {t["name"] for t in replies[2]["result"]["tools"]} == {"list_presets", "get_preset", "generate_plant",
                                                                  "verify_plant", "render_plant", "inspect_asset"}
@@ -72,6 +74,8 @@ def main():
         assert info["all_textures_resolve"], info["images"]
     else:  # CI has no datasets: every missing texture must be reported, not silently skipped
         assert info["images"] and not info["all_textures_resolve"] and not any(i["exists"] for i in info["images"]), info["images"]
+    # CLI JSON stays valid when paths contain quotes / backslashes (Windows paths always have backslashes).
+    assert not replies[13]["result"]["isError"], replies[13]
     print("mcp ok:", report["lods"][0]["triangles"], "tris LOD0")
 
 
