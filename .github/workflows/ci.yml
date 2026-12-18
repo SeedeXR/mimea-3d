@@ -44,15 +44,16 @@ jobs:
               hdiutil detach "$mnt" ;;
             Linux)
               dpkg-deb -I dist/*.deb | grep -E "Package|Depends"
+              listing=$(dpkg-deb -c dist/*.deb)  # read once: grep -q on a pipe trips pipefail (SIGPIPE)
               for f in usr/bin/mimea usr/bin/mimea-studio usr/share/applications/mimea.desktop usr/share/mime/packages/mimea.xml; do
-                dpkg-deb -c dist/*.deb | grep -qE " \./$f$" || { echo "missing $f"; exit 1; }
+                grep -qE " \./$f$" <<< "$listing" || { echo "missing $f"; exit 1; }
               done ;;
             Windows)
               ls dist/*.exe dist/*.zip
               # Both executables, by exact (case-sensitive) name: Mimea.exe (app) and bin/mimea.exe (CLI).
-              unzip -l dist/*.zip | grep -E "/Mimea\.exe$"
-              unzip -l dist/*.zip | grep -E "/bin/mimea\.exe$"
-              unzip -o -q dist/*.zip -d unz && unz/*/bin/mimea.exe --version ;;
+              # Git-bash on the runner has no unzip: Python's zipfile instead.
+              python -c "import glob, zipfile; z = zipfile.ZipFile(glob.glob('dist/*.zip')[0]); n = z.namelist(); need = ['/Mimea.exe', '/bin/mimea.exe', '/studio_assets/mimea-128.png', '/presets/baobab.species']; miss = [x for x in need if not any(m.endswith(x) for m in n)]; assert not miss, miss; z.extractall('unz'); print('zip ok:', len(n), 'entries')"
+              unz/*/bin/mimea.exe --version ;;
           esac
       - uses: actions/upload-artifact@v4
         with:
