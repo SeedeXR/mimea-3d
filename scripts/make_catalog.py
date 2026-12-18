@@ -151,6 +151,7 @@ def v_colonised(p):  # moss / lichen: mossy CC0 bark set plus a green tint
 
 
 def v_seedling(p):
+    p["g"].pop("roots", None)  # young plants have no surface roots
     for i in p["lv"]:  # young plants have no snapped limbs
         p["lv"][i].pop("break_chance", None)
         p["lv"][i].pop("break_at", None)
@@ -168,6 +169,7 @@ def v_seedling(p):
 
 
 def v_juvenile(p):
+    p["g"].pop("roots", None)  # young plants have no surface roots
     setv(p, "height", num(p, "height", 10) * 0.3)
     setv(p, "base_radius", num(p, "base_radius", 0.2) * 0.25)
     setv(p, "levels", max(2, int(num(p, "levels", 3)) - 1))
@@ -193,6 +195,7 @@ def v_uprooted(p):
 
 
 def v_branch(p, dead=False):
+    p["g"].pop("roots", None)  # a cut branch has no root system
     setv(p, "height", round(num(p, "height", 10) * 0.25, 2))
     setv(p, "base_radius", num(p, "base_radius", 0.2) * 0.2)
     setv(p, "trunks", 1)
@@ -325,7 +328,7 @@ T = {
     "hedera_helix_ground": ("clover", 1.0, {"leaf_size": 0.06, "leaf_color": "0.15 0.32 0.12", "flower_petals": 0, "leaves_per_stem": 6, "leaf_start": 0.6}, {}),
     "arachis_duranensis": ("clover", 0.5, {**FLOWERS("0.95 0.80 0.15", 4, 0.012, 70, 0.4)}, {}),
     # Coniferous
-    "taxodium_distichum": ("spruce", 30, {"flare": 1.2, "leaf_color": "0.30 0.40 0.15"}, {}),
+    "taxodium_distichum": ("spruce", 30, {"flare": 1.2, "leaf_color": "0.30 0.40 0.15"}, {0: dict(whorl=1)}),  # not whorled
     "picea_abies_nidiformis": ("spruce", 1.0, {"crown_shape": 2, "trunks": 7, "leaves_per_stem": 5, "trunk_spread": 60, "base_radius": 0.03, "crown_flatten": 0.5,
                                "crown_base": 0.3}, {0: dict(length=0.6)}),
     "picea_mariana": ("spruce", None, {"crown_shape": 4}, {1: dict(length=0.18)}),
@@ -336,14 +339,14 @@ T = {
     "pinus_contorta": ("pine", None, {"crown_shape": 4}, {0: dict(start=0.55), 1: dict(length=0.18)}),
     "pinus_ponderosa": ("pine", None, {"crown_shape": 1, "bark_color": "0.55 0.35 0.22"}, {0: dict(start=0.55)}),
     "picea_engelmannii": ("spruce", None, {}, {}),
-    "sequoiadendron_giganteum": ("spruce", 50, {"base_radius": 1.6, "flare": 0.9, "bark_color": "0.55 0.30 0.20", "leaf_color": "0.25 0.40 0.18"}, {0: dict(start=0.35)}),
+    "sequoiadendron_giganteum": ("spruce", 50, {"base_radius": 1.6, "flare": 0.9, "bark_color": "0.55 0.30 0.20", "leaf_color": "0.25 0.40 0.18"}, {0: dict(start=0.35, whorl=1)}),  # irregular, not whorled
     "pinus_jeffreyi": ("pine", None, {"crown_shape": 1}, {0: dict(start=0.5)}),
     "pinus_pinaster": ("pine", None, {"crown_shape": 5}, {0: dict(start=0.6, wobble=6)}),
     "picea_abies_maxwellii": ("spruce", 0.8, {"crown_shape": 1, "trunks": 6, "leaves_per_stem": 5, "trunk_spread": 50, "base_radius": 0.03}, {0: dict(length=0.6)}),
-    "tsuga_mertensiana": ("spruce", 25, {"leaf_color": "0.25 0.38 0.30"}, {1: dict(gravity=40)}),
+    "tsuga_mertensiana": ("spruce", 25, {"leaf_color": "0.25 0.38 0.30"}, {0: dict(whorl=1), 1: dict(gravity=40)}),
     "picea_abies": ("spruce", None, {}, {}),
     "pinus_elliottii": ("pine", None, {"crown_shape": 1}, {0: dict(start=0.6)}),
-    "thuja_plicata": ("spruce", 35, {"leaf_color": "0.22 0.38 0.18", "flare": 0.6}, {1: dict(gravity=35)}),
+    "thuja_plicata": ("spruce", 35, {"leaf_color": "0.22 0.38 0.18", "flare": 0.6}, {0: dict(whorl=1), 1: dict(gravity=35)}),
     # Grasses & weeds
     "festuca_glauca": ("grass", None, {"basal_leaf_size": 0.2, "basal_leaves": 90, "leaf_texture": "", "leaf_shape": 2, "leaf_aspect": 0.02,
                        "leaf_color": "0.45 0.58 0.62"}, {}),

@@ -33,6 +33,7 @@ crown_flatten = 0.5
 crown_base = 0.3
 
 [level0]
+whorl = 5
 length = 0.6
 taper = 1
 curve_var = 3

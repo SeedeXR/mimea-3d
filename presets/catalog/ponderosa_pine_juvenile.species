@@ -29,6 +29,7 @@ bark_roughness = textures/bark/pine_bark_rough_1k.jpg
 fruits_per_stem = 0
 
 [level0]
+whorl = 5
 length = 1
 taper = 0.95
 curve_var = 8

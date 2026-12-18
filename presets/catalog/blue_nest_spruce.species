@@ -31,6 +31,7 @@ trunks = 4
 trunk_spread = 40
 
 [level0]
+whorl = 5
 length = 1
 taper = 1
 curve_var = 3

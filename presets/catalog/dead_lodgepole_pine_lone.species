@@ -30,6 +30,7 @@ flower_petals = 0
 fruits_per_stem = 0
 
 [level0]
+whorl = 5
 length = 1
 taper = 0.95
 curve_var = 8

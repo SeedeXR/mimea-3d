@@ -23,6 +23,8 @@ flower_petals = 18
 flower_size = 0.012
 flower_cup = 88
 flower_color = 0.95 0.95 0.92
+flower_disc = 0.9
+flower_disc_color = 0.85 0.62 0.06
 leaf_color = 0.25 0.45 0.15
 bark_color = 0.30 0.45 0.18
 

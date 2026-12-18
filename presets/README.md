@@ -28,11 +28,19 @@
 | leaf_cup | 0 | degrees | blade halves fold about the midrib: + V/channelled (*Strelitzia*), - drooping (*Musa*). LOD0-1 only |
 | leaf_wave | 0 | fraction | margin ruffle amplitude of the half-width (*Canna*, *Zantedeschia*). LOD0 only |
 | leaf_waves | 4 | count | ruffles per margin |
+| leaf_back, leaf_back_color | 0, purple | 0..1, rgb | underside colour: a single-sided back layer (doubles leaf triangles); generated leaves get their own underside texture |
+| leaf_color_var, ao | 0.35, 0.5 | 0..1 | vertex colours: per-leaf shade variation and baked ambient occlusion (COLOR_0 / displayColor / FBX) |
+| leaf_translucency | 0.3 | 0..1 | light through leaves and petals (glTF KHR_materials_diffuse_transmission) |
+| leaf_atlas_rotate | 0 | quarter turns | rotate each atlas cell (sideways leaf sets) |
+| collar | 0.25 | fraction | branch collar swelling where a branch joins its parent (mesh only) |
+| roots, root_reach, root_thickness | 0, 0.25, 0.35 | count, fraction of height, fraction of trunk radius | surface roots along the ground (mature trees) |
+| flower_disc, flower_disc_color | 0, yellow | fraction of petal length, rgb | flower centre disc (daisy, sunflower) |
+| impostor_size | 512 | px | billboard texture resolution |
 | leaf_gen | 0 | 0/1 | 1: generate the leaf texture (replaces leaf_texture); use leaf_shape 0 cards and an atlas (e.g. 2 x 2) for variants |
-| leaf_outline | 0 | enum | 0 elliptic, 1 cordate, 2 sagittate (scalloped), 3 lanceolate, 4 obovate/fiddle, 5 split (Monstera) |
+| leaf_outline | 0 | enum | 0 elliptic, 1 cordate, 2 sagittate (scalloped), 3 lanceolate, 4 obovate/fiddle, 5 split (Monstera), 6 oblique (Begonia) |
 | leaf_veins, leaf_vein_width, leaf_vein_color | 7, 1, green | count, relative, rgb | secondary vein pairs; bold light veins = Alocasia |
 | leaf_holes | 0 | 0..1 | fenestrations and margin splits |
-| leaf_variegation, leaf_var_type, leaf_var_color | 0, 0, cream | 0..1, enum, rgb | 0 marbled streaks (pothos), 1 cross bands (snake plant), 2 margin band |
+| leaf_variegation, leaf_var_type, leaf_var_color | 0, 0, cream | 0..1, enum, rgb | 0 marbled streaks (pothos), 1 cross bands (snake plant), 2 margin band, 3 feathered (Calathea), 4 spots (Begonia) |
 | leaf_gloss | 0 | 0..1 | glossy leaves get a roughness map |
 | basal_leaves, basal_angle, basal_leaf_size | 0, 30, 0 | count, degrees from vertical, m (0 = leaf_size) | ground rosette (grasses, agave, tulip, water lily) |
 | flower_petals, flower_size, flower_cup, flower_chance | 0, 0.03, 80, 1 | count, m, degrees (90 open, ~25 cup), 0..1 | flower head at each last-level stem tip |
@@ -74,6 +82,7 @@
 | wobble | 0 | random kink per segment, degrees (gnarled branches) |
 | break_chance | 0 | probability a stem of this order is snapped off: blunt stub, nothing beyond (old/dead trees, browsing) |
 | break_at | 0.6 | where along the stem it snaps, fraction (+-0.2) |
+| whorl | 1 | count | children per node: > 1 = whorls (pine/spruce tiers) |
 | break_below | 0 | > 0: only stems attached below this fraction of their parent snap (forest self-pruning: dead stubs under the live crown) |
 
 ## Leaf spray cards

@@ -92,14 +92,23 @@ struct Grower {
         if (level + 1 < sp.levels && L.branches > 0) {
             const LevelParams& C = sp.level[level + 1];
             float azimuth = rng.uniform() * 2.0f * kPi;
+            const int W = std::max(1, L.whorl), nodes = (L.branches + W - 1) / W;
+            float node_t = 0;
             for (int k = 0; k < L.branches; ++k) {
-                float t = L.start + (1.0f - L.start) * (float(k) + 0.5f + 0.4f * rng.signed_unit()) / float(L.branches);
+                float t;
+                if (W == 1) {  // single branches along the stem (the original path: unchanged random draws)
+                    t = L.start + (1.0f - L.start) * (float(k) + 0.5f + 0.4f * rng.signed_unit()) / float(L.branches);
+                } else {  // whorls: W branches share a node, evenly spread around the stem
+                    if (k % W == 0) node_t = L.start + (1.0f - L.start) * (float(k / W) + 0.5f + 0.15f * rng.signed_unit()) / float(nodes);
+                    t = node_t;
+                }
                 t = std::clamp(t, 0.0f, 1.0f);
                 if (t > keep) continue;  // would have grown on the snapped-off part
                 Vec3 ap, ad;
                 float ar;
                 sample(out.stems[self], t / keep, ap, ad, ar);  // re-index: vector may have grown
-                azimuth += radians(rng.vary(L.rotate, L.rotate_var));
+                if (W == 1) azimuth += radians(rng.vary(L.rotate, L.rotate_var));
+                else azimuth += k % W == 0 ? radians(rng.vary(L.rotate, L.rotate_var)) : 2.0f * kPi / float(W) + radians(8.0f * rng.signed_unit());
                 Vec3 side = rotate(perpendicular(ad), ad, azimuth);
                 Vec3 cd = normalize(rotate(ad, normalize(cross(ad, side)), radians(rng.vary(C.down_angle, C.down_angle_var))));
                 float clen = len * std::max(0.05f, rng.vary(C.length, C.length_var));
@@ -204,6 +213,15 @@ struct Grower {
             petal.length = std::max(0.003f, rng.vary(sp.flower_size, 0.15f * sp.flower_size));
             out.leaves.push_back(petal);
         }
+        if (sp.flower_disc > 0) {  // centre disc: a low dome facing the flower's opening (no extra random draws)
+            Fruit disc;
+            disc.kind = 1;
+            disc.axis = d;
+            disc.radius = 0.5f * sp.flower_disc * sp.flower_size;
+            disc.elong = 0.3f;
+            disc.pos = tip + d * (disc.radius * disc.elong * 0.6f);
+            out.fruits.push_back(disc);
+        }
     }
 
     void rosette() {  // basal leaves: phyllotaxis spiral, outer leaves flatter than inner ones
@@ -245,7 +263,10 @@ void grow_bounds(Skeleton& sk) {
     sk.bmax = hi;
 }
 
-void add_tube(Part& part, const Stem& s, int radial, int stride, int ribs, float rib_depth, float tile, float w0, float w1, float phase) {
+// collar: visual swelling over the first 8% of a branch where it joins its parent. Applied here, not in the
+// skeleton, so LOD culling and tip caps (which read the skeleton radii) are unaffected.
+void add_tube(Part& part, const Stem& s, int radial, int stride, int ribs, float rib_depth, float tile, float w0, float w1, float phase,
+              float collar = 0) {
     std::vector<size_t> keep;
     for (size_t i = 0; i < s.points.size(); i += size_t(stride)) keep.push_back(i);
     if (keep.back() != s.points.size() - 1) keep.push_back(s.points.size() - 1);
@@ -258,6 +279,7 @@ void add_tube(Part& part, const Stem& s, int radial, int stride, int ribs, float
     const float vscale = tile > 0 ? tile : circumference;
     const float total = std::max(1e-6f, [&] { float a = 0; for (size_t i = 1; i < s.points.size(); ++i) a += length(s.points[i] - s.points[i - 1]); return a; }());
     Vec3 normal = perpendicular(normalize(s.points[keep[1]] - s.points[keep[0]]));
+    if (s.level == 0) collar = 0;
     float arc = 0;
     for (size_t k = 0; k < keep.size(); ++k) {
         size_t i = keep[k];
@@ -276,7 +298,9 @@ void add_tube(Part& part, const Stem& s, int radial, int stride, int ribs, float
                 rf = 1.0f + rib_depth * std::cos(float(ribs) * ang);
                 nn = normalize(n * rf + tang * (rib_depth * float(ribs) * std::sin(float(ribs) * ang)), n);
             }
-            Vec3 q = s.points[i] + n * (s.radius[i] * rf);
+            const float u = total > 0 ? arc / total : 1.0f;
+            const float cf = collar > 0 && u < 0.08f ? 1.0f + collar * (1.0f - u / 0.08f) * (1.0f - u / 0.08f) : 1.0f;
+            Vec3 q = s.points[i] + n * (s.radius[i] * rf * cf);
             q.y = std::max(q.y, 0.0f);  // tilted bases and creeping runners rest on the ground (flat underside)
             part.pos.push_back(q);
             part.nrm.push_back(nn);
@@ -480,6 +504,33 @@ Skeleton generate(const Species& sp) {
             if (root.points.size() >= 2) sk.stems.push_back(std::move(root));
         }
     }
+    if (sp.roots > 0 && sp.trunks > 0 && !sk.stems.empty()) {  // surface roots: dive from the flare, then run along the ground
+        const Stem trunk = sk.stems[0];
+        float top = 0;
+        for (const Vec3& q : trunk.points) top = std::max(top, q.y);
+        for (int i = 0; i < sp.roots; ++i) {
+            Vec3 p, d;
+            float r;
+            g.sample(trunk, 0.01f, p, d, r);
+            const float az = 2.0f * kPi * (float(i) + 0.35f * g.rng.signed_unit()) / float(sp.roots);
+            const Vec3 out{std::cos(az), 0, std::sin(az)};
+            const float reach = std::max(0.05f, sp.root_reach * top * (0.6f + 0.4f * g.rng.uniform()));
+            const float r0 = r * sp.root_thickness * (0.7f + 0.3f * g.rng.uniform());
+            Stem root;
+            root.level = 0;
+            const int n = 9;
+            Vec3 q = p + out * (r * 0.6f) + Vec3{0, std::max(0.0f, 0.12f * top * 0.15f), 0};
+            for (int k = 0; k <= n; ++k) {
+                const float u = float(k) / float(n);
+                root.points.push_back(q);
+                root.radius.push_back(std::max(0.002f, r0 * (1.0f - 0.85f * u)));
+                const Vec3 side = cross(out, Vec3{0, 1, 0}) * (0.25f * g.rng.signed_unit());
+                q = q + normalize(out + side + Vec3{0, -0.6f * (1.0f - u), 0}, out) * (reach / float(n));
+                q.y = std::max(q.y, 0.0f);  // rest on the ground (the mesher half-buries nothing: tubes stay above y = 0)
+            }
+            sk.stems.push_back(std::move(root));
+        }
+    }
     for (Leaf& l : sk.leaves) {  // no leaf tip below the ground: lift the direction just enough
         const float tip = l.pos.y + sp.elevation + l.dir.y * l.length;
         if (tip < 0 && l.length > 0) {
@@ -555,7 +606,7 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
             const float lv = float(std::max(1, sp.levels));
             const float phase = hash01(uint64_t(&s - sk.stems.data()) + 77);
             add_tube(mesh[kBark], s, radial, lod.axial_stride, sp.ribs, sp.rib_depth, sp.bark_tile,
-                     float(s.level) / lv, float(s.level + 1) / lv, phase);
+                     float(s.level) / lv, float(s.level + 1) / lv, phase, sp.collar);
         }
         Vec3 crown{0, 0, 0};  // leaf centroid: centre for rounded canopy normals
         for (const Leaf& l : sk.leaves) crown = crown + l.pos;
@@ -600,6 +651,16 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
                 l2.normal = normalize(cross(l.dir, l.normal), l.normal);
                 add_leaf(lp, l2, len, sp.leaf_aspect, lsegs, sp.leaf_bend, sp.leaf_shape, 0, u0, v0, u0 + cu, v0 + cv, form);
             }
+            if (sp.leaf_atlas_rotate & 3) {  // rotate the cell's texture (quarter turns) for sideways leaf sets
+                for (size_t v = first; v < lp.pos.size(); ++v) {
+                    float fu = (lp.uv[2 * v] - u0) / cu, fv = (lp.uv[2 * v + 1] - v0) / cv;
+                    for (int r = 0; r < (sp.leaf_atlas_rotate & 3); ++r) {
+                        const float t = fu;
+                        fu = fv, fv = 1.0f - t;
+                    }
+                    lp.uv[2 * v] = u0 + fu * cu, lp.uv[2 * v + 1] = v0 + fv * cv;
+                }
+            }
             if (sp.leaf_normal_round > 0 && sp.leaf_thickness <= 0)  // soft canopy: normals lean outward from the crown
                 for (size_t v = first; v < lp.pos.size(); ++v)
                     lp.nrm[v] = normalize(lp.nrm[v] * (1.0f - sp.leaf_normal_round) +
@@ -630,8 +691,9 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
         }
         const int lon = std::max(5, lod.radial_max * 2 / 3), lat = std::max(3, lod.radial_max / 2);  // 96 tris at LOD0
         for (size_t i = 0; i < sk.fruits.size(); ++i) {
-            add_ellipsoid(mesh[kFruit], sk.fruits[i], lon, lat);
-            fill_wind(mesh[kFruit], 0.9f, hash01(i + 991));
+            add_ellipsoid(mesh[sk.fruits[i].kind == 1 ? kFlowerDisc : kFruit], sk.fruits[i], sk.fruits[i].kind == 1 ? std::max(6, lon) : lon,
+                          sk.fruits[i].kind == 1 ? std::max(2, lat / 2) : lat);
+            fill_wind(mesh[sk.fruits[i].kind == 1 ? kFlowerDisc : kFruit], 0.9f, hash01(i + 991));
         }
     }
     if ((sp.ao > 0 || sp.leaf_color_var > 0) && !lod.billboard) {
@@ -676,8 +738,10 @@ Model build_model(const Species& sp, int lod_count) {
         {sp.name + "_flower", {sp.flower_color[0], sp.flower_color[1], sp.flower_color[2]}, true, !sp.flower_texture.empty(), sp.flower_texture, "", ""},
         {sp.name + "_fruit", {sp.fruit_color[0], sp.fruit_color[1], sp.fruit_color[2]}, false, false, "", "", ""},
         {sp.name + "_leaf_back", {sp.leaf_color[0], sp.leaf_color[1], sp.leaf_color[2]}, false, false, "", "", ""},
+        {sp.name + "_flower_disc", {sp.flower_disc_color[0], sp.flower_disc_color[1], sp.flower_disc_color[2]}, false, false, "", "", ""},
     };
     m.materials[kBark].normal_texture = sp.bark_normal;
+    m.materials[kLeaf].translucency = m.materials[kLeafBack].translucency = m.materials[kFlower].translucency = sp.leaf_translucency;
     m.materials[kBark].roughness_texture = sp.bark_roughness;
     for (Material& mt : m.materials)  // glTF/OBJ multiply texture by colour: textures are untinted unless asked
         if (!mt.texture.empty()) mt.color[0] = mt.color[1] = mt.color[2] = 1.0f;
@@ -726,7 +790,7 @@ Model build_model(const Species& sp, int lod_count) {
         }
     }
     if (m.lod_settings.back().billboard) {
-        m.impostor = bake_impostor(m.lods.size() > 1 ? m.lods[1] : m.lods[0], sk, sp, 512);
+        m.impostor = bake_impostor(m.lods.size() > 1 ? m.lods[1] : m.lods[0], sk, sp, std::clamp(sp.impostor_size, 32, 4096));
         m.materials[kImpostor].texture = sp.name + "_impostor.png";  // written next to the model
         m.materials[kImpostor].alpha_mask = true;
         m.materials[kImpostor].color[0] = m.materials[kImpostor].color[1] = m.materials[kImpostor].color[2] = 1.0f;

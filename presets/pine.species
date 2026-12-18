@@ -26,6 +26,7 @@ leaf_normal_round = 0.5
 bark_roughness = textures/bark/pine_bark_rough_1k.jpg
 
 [level0]
+whorl = 5
 length = 1
 taper = 0.95
 curve_var = 8

@@ -77,7 +77,15 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
     Builder b;
     std::string meshes, materials, images, textures;
     int tex_count = 0;
+    bool uses_transmission = false;
+    // Only materials some part uses are written (no UNUSED_OBJECT); `remap` maps MaterialId -> glTF index.
+    std::vector<int> remap(m.materials.size(), -1);
+    int written = 0;
+    for (const Mesh& lod : m.lods)
+        for (const Part& p : lod) remap[size_t(p.material)] = 0;
     for (size_t i = 0; i < m.materials.size(); ++i) {
+        if (remap[i] < 0) continue;
+        remap[i] = written++;
         const Material& mt = m.materials[i];
         std::string pbr = "\"baseColorFactor\":[" + num(mt.color[0]) + "," + num(mt.color[1]) + "," +
                           num(mt.color[2]) + ",1],\"metallicFactor\":0,\"roughnessFactor\":0.9";
@@ -98,9 +106,16 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
             textures += std::string(tex_count ? "," : "") + "{\"source\":" + std::to_string(tex_count) + "}";
             normal = ",\"normalTexture\":{\"index\":" + std::to_string(tex_count++) + "}";
         }
-        materials += std::string(i ? "," : "") + "{\"name\":\"" + esc(mt.name) + "\",\"pbrMetallicRoughness\":{" +
+        std::string ext;
+        if (mt.translucency > 0) {  // leaves: diffuse light passes through, tinted by the leaf colour
+            ext = ",\"extensions\":{\"KHR_materials_diffuse_transmission\":{\"diffuseTransmissionFactor\":" + num(mt.translucency) +
+                  ",\"diffuseTransmissionColorFactor\":[" + num(std::min(1.0f, mt.color[0] * 1.2f)) + "," + num(std::min(1.0f, mt.color[1] * 1.2f)) +
+                  "," + num(std::min(1.0f, mt.color[2] * 1.2f)) + "]}}";
+            uses_transmission = true;
+        }
+        materials += std::string(remap[i] ? "," : "") + "{\"name\":\"" + esc(mt.name) + "\",\"pbrMetallicRoughness\":{" +
                      pbr + "}" + normal + ",\"doubleSided\":" + (mt.double_sided ? "true" : "false") +
-                     (mt.alpha_mask ? ",\"alphaMode\":\"MASK\"" : "") + "}";
+                     (mt.alpha_mask ? ",\"alphaMode\":\"MASK\"" : "") + ext + "}";
     }
 
     std::string nodes = "{\"name\":\"" + esc(m.name) + "\",\"children\":[";
@@ -145,7 +160,7 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
             }
             prims += std::string(prims.empty() ? "" : ",") + "{\"attributes\":{\"POSITION\":" + std::to_string(pos) +
                      ",\"NORMAL\":" + std::to_string(nrm) + tangent + color + ",\"TEXCOORD_0\":" + std::to_string(uv) + uv2 +
-                     "},\"indices\":" + std::to_string(idx) + ",\"material\":" + std::to_string(p.material) + "}";
+                     "},\"indices\":" + std::to_string(idx) + ",\"material\":" + std::to_string(remap[size_t(p.material)]) + "}";
         }
         meshes += std::string(li ? "," : "") + "{\"name\":\"" + esc(m.name) + "_LOD" + std::to_string(li) +
                   "\",\"primitives\":[" + prims + "]}";
@@ -161,6 +176,7 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
                        "\"accessors\":[" + b.accessors + "],\"bufferViews\":[" + b.views + "],"
                        "\"buffers\":[{\"byteLength\":" + std::to_string(b.bin.size()) + "}]";
     if (tex_count) json += ",\"images\":[" + images + "],\"textures\":[" + textures + "]";
+    if (uses_transmission) json += ",\"extensionsUsed\":[\"KHR_materials_diffuse_transmission\"]";
     json += "}";
     while (json.size() % 4) json += ' ';
 

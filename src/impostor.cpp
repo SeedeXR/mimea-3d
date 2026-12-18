@@ -21,7 +21,7 @@ void rasterize(const Mesh& mesh, const Species& sp, Image& img, std::vector<floa
         const bool cut = (p.material == kLeaf || p.material == kLeafBack) && sp.leaf_shape == 0;  // atlas cards: cut to ellipses
         const bool spray = cut && sp.leaf_atlas_cols * sp.leaf_atlas_rows == 1 && !sp.leaf_texture.empty();
         const float* base = p.material == kFlower ? sp.flower_color : (p.material == kLeaf || p.material == kLeafBack) ? sp.leaf_color
-                          : p.material == kFruit ? sp.fruit_color : sp.bark_color;
+                          : p.material == kFruit ? sp.fruit_color : p.material == kFlowerDisc ? sp.flower_disc_color : sp.bark_color;
         for (size_t t = 0; t < p.idx.size(); t += 3) {
             const uint32_t i0 = p.idx[t], i1 = p.idx[t + 1], i2 = p.idx[t + 2];
             const Vec3 A = proj(p.pos[i0]), B = proj(p.pos[i1]), Q = proj(p.pos[i2]);

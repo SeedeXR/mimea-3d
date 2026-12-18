@@ -25,6 +25,11 @@ leaf_normal_round = 0.5
 bark_roughness = textures/bark/Bark012_1K-JPG/Bark012_1K-JPG_Roughness.jpg
 bark_tile = 1.0
 
+roots = 7
+
+root_reach = 0.12
+root_thickness = 0.55
+
 [level0]
 length = 1
 taper = 0.85

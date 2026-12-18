@@ -32,6 +32,7 @@ struct LevelParams {
     float break_chance = 0.0f; // probability a stem of this order is snapped off: a blunt stub, nothing beyond
     float break_at = 0.6f;     // where along the stem it snaps (fraction, +-0.2 random)
     float break_below = 0.0f;  // > 0: only stems attached below this fraction of their parent snap (self-pruning)
+    int whorl = 1;             // children per node: > 1 = whorls (conifer tiers, Araucaria, umbrella pine)
 };
 
 struct Species {
@@ -75,12 +76,19 @@ struct Species {
     int leaf_var_type = 0;     // 0 marbled (pothos), 1 cross bands (snake plant), 2 margin band, 3 feathered (Calathea), 4 spots (Begonia)
     float leaf_var_color[3] = {0.92f, 0.86f, 0.45f};
     float leaf_gloss = 0;      // 0 matte .. 1 glossy (roughness map)
+    float leaf_translucency = 0.3f;  // light passing through leaves and petals (engines that support it)
+    int leaf_atlas_rotate = 0; // quarter turns of each atlas cell (sideways leaf sets, grass strips)
+    int impostor_size = 512;   // billboard (impostor) texture resolution, px
     // Two-tone leaves: the underside (abaxial) gets its own colour, e.g. purple under Alocasia or red under
     // Begonia maculata. Leaves then become two single-sided layers (front + back), doubling leaf triangles.
     float leaf_back = 0;       // 0 off .. 1 full back colour
     // Vertex colours (engines multiply them with the material): no two leaves the same shade, and darker crown
     // interiors and bases. On by default at moderate strength; both 0 = no vertex colours written.
     float leaf_color_var = 0.35f;  // per-leaf lightness/hue variation, 0..1
+    float collar = 0.25f;      // branch collar: swelling where a branch joins its parent (fraction of radius)
+    int roots = 0;             // surface roots radiating from the trunk base along the ground (mature trees)
+    float root_reach = 0.25f;  // their reach, fraction of tree height
+    float root_thickness = 0.35f;  // their start radius, fraction of the trunk radius
     float ao = 0.5f;               // baked ambient occlusion strength, 0..1
     float leaf_back_color[3] = {0.45f, 0.18f, 0.30f};
     float leaf_wave = 0;       // margin ruffle amplitude, fraction of the half-width (maize, banana, kale)
@@ -91,6 +99,8 @@ struct Species {
     int flower_petals = 0;     // > 0: a flower head at the tip of each last-level stem
     float flower_size = 0.03f; // petal length, metres
     float flower_cup = 80.0f;  // petal angle from the stem axis: 90 open (daisy), ~30 cup (tulip)
+    float flower_disc = 0;     // centre disc diameter, fraction of the petal length (daisy ~0.5, sunflower ~1.2); 0 = none
+    float flower_disc_color[3] = {0.80f, 0.58f, 0.08f};
     float flower_chance = 1.0f;// fraction of stem tips that carry a flower
     int flowers_per_stem = 0;  // > 0: also scatter this many flowers along each last-level stem (flowering crowns)
     int ribs = 0;              // > 0: ribbed stems (cacti, euphorbia)
@@ -145,6 +155,7 @@ struct Leaf {
 struct Fruit {
     Vec3 pos, axis;  // centre, unit long axis
     float radius = 0, elong = 1;
+    int kind = 0;    // 0 fruit, 1 flower centre disc (daisy, sunflower)
 };
 struct Skeleton {
     std::vector<Stem> stems;
@@ -180,7 +191,7 @@ struct LodSettings {
 };
 std::vector<LodSettings> default_lods(int count);  // count clamped to 1..4
 
-enum MaterialId { kBark = 0, kLeaf = 1, kImpostor = 2, kFlower = 3, kFruit = 4, kLeafBack = 5, kMaterialCount = 6 };
+enum MaterialId { kBark = 0, kLeaf = 1, kImpostor = 2, kFlower = 3, kFruit = 4, kLeafBack = 5, kFlowerDisc = 6, kMaterialCount = 7 };
 struct Material {
     std::string name;
     float color[3];
@@ -189,6 +200,7 @@ struct Material {
     std::string texture;
     std::string normal_texture;  // tangent-space, OpenGL (+Y) convention
     std::string roughness_texture;  // greyscale roughness
+    float translucency = 0;         // > 0: light passes through (leaves, petals); glTF KHR_materials_diffuse_transmission
 };
 
 struct Image {

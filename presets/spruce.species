@@ -27,6 +27,7 @@ bark_roughness = textures/bark/Bark014_1K-JPG/Bark014_1K-JPG_Roughness.jpg
 bark_tile = 1.0
 
 [level0]
+whorl = 5
 length = 1
 taper = 1
 curve_var = 3
