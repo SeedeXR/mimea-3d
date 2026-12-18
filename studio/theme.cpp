@@ -115,7 +115,9 @@ Fonts load_fonts(const std::string& dir, float size_px) {
         MIMEA_LOG_WARN("font %s not found: using ImGui's built-in font", inter.c_str());
         ImFontConfig cfg;
         cfg.SizePixels = size_px;
-        f.ui = io.Fonts->AddFontDefault(&cfg);
+        // Explicit vector font: AddFontDefault() picks vector or bitmap from the size, and two picks with
+        // different sizes in one atlas trip an ImGui assertion (seen when Inter failed to download in CI).
+        f.ui = io.Fonts->AddFontDefaultVector(&cfg);
     }
     if (fs::exists(lucide)) {
         static const ImWchar ranges[] = {ICON_MIN_LUCIDE, ICON_MAX_LUCIDE, 0};
@@ -128,7 +130,7 @@ Fonts load_fonts(const std::string& dir, float size_px) {
     if (!f.icons_loaded) MIMEA_LOG_WARN("icon font %s not found: icons will not render", lucide.c_str());
     ImFontConfig mono;
     mono.SizePixels = 13.0f;
-    f.mono = io.Fonts->AddFontDefault(&mono);
+    f.mono = io.Fonts->AddFontDefaultBitmap(&mono);  // pixel-clean at 13 px; explicit for the same reason
     return f;
 }
 

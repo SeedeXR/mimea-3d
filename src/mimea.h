@@ -29,6 +29,8 @@ struct LevelParams {
     float taper = 1.0f;        // 1 = cone to tip, 0 = cylinder
     int segments = 8;          // axial segments of the stem polyline
     float wobble = 0.0f;       // random deviation per segment, degrees (gnarled, natural branches)
+    float break_chance = 0.0f; // probability a stem of this order is snapped off: a blunt stub, nothing beyond
+    float break_at = 0.6f;     // where along the stem it snaps (fraction, +-0.2 random)
 };
 
 struct Species {
@@ -60,6 +62,9 @@ struct Species {
     int leaf_segments = 1;     // strip segments along each leaf (1 = flat card)
     int leaf_shape = 0;        // outline: 0 card (for atlas textures), 1 ellipse/lanceolate, 2 blade (grass)
     float leaf_thickness = 0;  // > 0: solid lens-shaped leaves (succulents), metres at the widest point
+    float leaf_cup = 0;        // blade halves fold about the midrib, degrees: + V (grasses), - drooping A (banana)
+    float leaf_wave = 0;       // margin ruffle amplitude, fraction of the half-width (maize, banana, kale)
+    int leaf_waves = 4;        // ruffles per margin along the blade
     int basal_leaves = 0;      // rosette leaves from the ground (grasses, perennials, agave, water lily)
     float basal_angle = 30.0f; // outer rosette leaf angle from vertical, degrees (inner leaves are steeper)
     float basal_leaf_size = 0; // rosette leaf length, metres (0 = leaf_size)

@@ -4,6 +4,26 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1k: 2026-12-19 01:16 → 01:26 (request: review Procedural-Plant-and-Foliage-Generator and plant.max-richter.dev; adopt what adds realism)
+
+### Review
+- **Plantarium** (jim-fx, MIT, TypeScript/Svelte, node graph; successor "nodarium"). Nodes: Stem, Branch, Leaf/Shape, Gravity, Noise, Break, Curve, InstanceOnStem, AlphaMap, Math... Redundant with Mimea: Noise = `wobble`, Gravity/Force = `gravity`/`force`, Curve ~ crown shapes, instancing = leaves/flowers/fruit. Not adopted: node editor (complexity), drawn leaf outlines (photo-textured cards are more realistic at game budgets). **Adopted: Break** (own implementation).
+- **adremeaux Procedural Plant and Foliage Generator** (GPL-3.0, Unity C#): hero tropical foliage (aroids, begonias): leaf outline with lobes/sinus, midrib + secondary veins, distortion (cup, curl, flop, waves), abaxial colour, GPU leaf textures, hybridizer. GPL: no code (Apache project + FBX SDK §2.1.5). **Adopted as independent implementation of the botanical concepts: leaf cup + wavy margins.** Not now: procedural vein textures, abaxial colour (needs back-face material in every engine), houseplant/aroid presets — todo.
+
+### Built
+- `break_chance` / `break_at` per level (stub, capped; no children/leaves/flowers beyond; zero RNG draws when 0 so existing presets are unchanged).
+- `leaf_cup`, `leaf_wave`, `leaf_waves`: midrib column, halves rotated about the blade axis, out-of-phase margin ruffles enveloped by sin(pi s); LOD0 full, LOD1 cup only, LOD2+ flat.
+- Presets (checked against the real species): banana droop + ruffle (*Musa*), *Strelitzia* channelled, *Canna* / *Zantedeschia* undulate; baobab 18%/12% snapped limbs, umbrella thorn 6% (elephant browsing), oak 4%; catalog dead variants 20%/40% (twigs go first), seedlings none, cultivated jacaranda/poinciana none. Elephant grass tried and rejected: 1-3 cm blades show no fold, +1.5k tris.
+
+### Bugs (root cause → fix)
+1. First LOD wiring forced ripple segments at every LOD (banana LOD2 41 → 409 tris). Caught by the regression baseline; form is now per LOD.
+2. CI ubuntu (3fc4874) aborted in `studio_headless`: Inter download timed out at configure, fallback used `AddFontDefault()` twice; ImGui 1.93 re-checks its vector/bitmap choice on frame 2 and the inputs differ off macOS. Explicit `AddFontDefaultVector` / `AddFontDefaultBitmap`; new `test_font_fallback` (ConfigMacOSXBehaviors off, 4 frames) fails on the old code, passes on the fix.
+
+### Verification
+- ctest 8/8; baseline updated (65 lines, all from the intended changes); `mimea verify` 230/230; Khronos validator on the 6 changed plants: 0 geometry errors, 0 warnings (only IO_ERROR for images the script deliberately did not load). Studio screenshots: banana old/new, baobab crown old/new, elephant grass old/new.
+
+---
+
 ## Session 1j: 2026-12-19 01:05 → 01:16 (requests: "made the data public"; "add a download button inside mimea")
 
 ### Built

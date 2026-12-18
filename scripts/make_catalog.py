@@ -134,6 +134,8 @@ def v_dead(p):
         if i > 0:  # broken, twisted branches; the trunk stays upright
             setv(p, "wobble", num(p, "wobble", 0, i) + 6, i)
             setv(p, "length", num(p, "length", 0.5, i) * 0.8, i)
+            # Snags shed fine twigs first, then larger limbs: outer orders snap more often.
+            setv(p, "break_chance", max(num(p, "break_chance", 0, i), 0.2 if i == 1 else 0.4), i)
 
 
 def v_colonised(p):  # moss / lichen: mossy CC0 bark set plus a green tint
@@ -144,6 +146,9 @@ def v_colonised(p):  # moss / lichen: mossy CC0 bark set plus a green tint
 
 
 def v_seedling(p):
+    for i in p["lv"]:  # young plants have no snapped limbs
+        p["lv"][i].pop("break_chance", None)
+        p["lv"][i].pop("break_at", None)
     setv(p, "height", 0.4)
     setv(p, "height_var", 0.08)
     setv(p, "base_radius", 0.005)
@@ -248,7 +253,8 @@ T = {
     "populus_nigra": ("maple", 25, {**BROAD, "crown_shape": 1, "bark_color": "0.35 0.32 0.28"}, {}),
     "populus_nigra_italica": ("maple", 25, {**BROAD, **COLUMNAR[0]}, COLUMNAR[1]),
     "jacaranda_mimosifolia": ("umbrella_thorn", 12, {**SPRAY("ash", 0.45, 5), "crown_flatten": 0.4, "leaf_color": "0.32 0.46 0.20",
-                              **FLOWERS("0.58 0.45 0.88", 6, 0.13, 40, 0.9), "flowers_per_stem": 14, **BARK("Bark002")}, {}),
+                              **FLOWERS("0.58 0.45 0.88", 6, 0.13, 40, 0.9), "flowers_per_stem": 14, **BARK("Bark002")},
+                              {2: dict(break_chance=0)}),  # cultivated: no browsing damage from the umbrella-thorn archetype
     "melia_azedarach": ("mango", 12, {**BROAD, "leaves_per_stem": 18, **FRUIT("0.85 0.75 0.40", 0.008, 1.0, 0.03, 2, 3)}, {}),
     "koelreuteria_bipinnata": ("mango", 12, {**BROAD, "leaves_per_stem": 18, "crown_shape": 1, **FRUIT("0.85 0.40 0.35", 0.025, 1.3, 0.04, 2, 3)}, {}),
     "quercus_palustris_green_pillar": ("oak", 18, {**COLUMNAR[0]}, COLUMNAR[1]),
@@ -274,7 +280,8 @@ T = {
                              "leaf_start": 0.45, "leaf_down_angle": 105, "leaf_tint": "0.78 0.92 0.82", "leaf_color": "0.42 0.52 0.42"},
                              {0: dict(wobble=6), 1: dict(wobble=16, length_var=0.25)}),
     "delonix_regia": ("umbrella_thorn", 12, {**SPRAY("ash", 0.55, 12), "crown_flatten": 0.7, "leaf_color": "0.30 0.46 0.18",
-                      **FLOWERS("0.92 0.18 0.08", 6, 0.1, 70, 0.95), "flowers_per_stem": 6, **BARK("Bark001")}, {}),
+                      **FLOWERS("0.92 0.18 0.08", 6, 0.1, 70, 0.95), "flowers_per_stem": 6, **BARK("Bark001")},
+                      {2: dict(break_chance=0)}),  # cultivated: no browsing damage from the umbrella-thorn archetype
     "eucalyptus_pauciflora": ("fever_tree", 12, {"trunks": 3, "trunk_spread": 25, **BROAD, **BARK("Bark004"), "bark_tint": "1.0 0.97 0.9", "leaf_size": 0.32, "leaves_per_stem": 60,
                              "leaf_start": 0.45, "leaf_down_angle": 105, "leaf_tint": "0.78 0.92 0.82", "leaf_color": "0.42 0.52 0.42"},
                              {0: dict(wobble=14, curve=30)}),
@@ -385,8 +392,10 @@ T = {
     "nelumbo_lutea": ("water_lily", 1.0, {"trunks": 6, "trunk_spread": 15, "leaves_per_stem": 1, "leaf_start": 0.98, "leaf_size": 0.4,
                       "leaf_down_angle": 90, "flower_color": "0.98 0.92 0.55", "flower_size": 0.1, "basal_leaves": 4}, {}),
     "strelitzia_reginae": ("tulip", 1.2, {"basal_leaves": 12, "basal_leaf_size": 1.0, "basal_angle": 35, "leaf_aspect": 0.25,
+                           "leaf_cup": 20, "leaf_wave": 0.04, "leaf_waves": 4,  # channelled, slightly undulate blades
                            **FLOWERS("0.95 0.50 0.10", 5, 0.12, 80, 1.0)}, {}),
     "canna_generalis": ("tulip", 1.5, {"basal_leaves": 10, "basal_leaf_size": 0.5, "leaf_aspect": 0.35, "leaves_per_stem": 6,
+                        "leaf_cup": 12, "leaf_wave": 0.06, "leaf_waves": 5,  # broad blades with undulate margins
                         **FLOWERS("0.95 0.45 0.10", 6, 0.07, 30, 1.0)}, {}),
     "bellis_perennis": ("daisy", 0.12, {"flower_size": 0.012, "basal_leaf_size": 0.05}, {}),
     "polytrichum_commune": ("lawn_moss", None, {}, {}),
@@ -418,7 +427,8 @@ T = {
     "crinum_asiaticum": ("tulip", 1.2, {"trunks": 1, "basal_leaves": 20, "basal_leaf_size": 0.9, "basal_angle": 45, "leaf_aspect": 0.1,
                          "leaf_bend": 35, **FLOWERS("0.98 0.97 0.95", 12, 0.12, 70, 1.0)}, {}),
     "thuidium_tamariscinum": ("lawn_moss", None, {"leaf_color": "0.30 0.48 0.12"}, {}),
-    "zantedeschia_aethiopica": ("tulip", 0.9, {"basal_leaves": 8, "basal_leaf_size": 0.45, "leaf_aspect": 0.5, **FLOWERS("0.98 0.98 0.95", 1, 0.15, 25, 1.0)}, {}),
+    "zantedeschia_aethiopica": ("tulip", 0.9, {"basal_leaves": 8, "basal_leaf_size": 0.45, "leaf_aspect": 0.5,
+                                "leaf_cup": 10, "leaf_wave": 0.08, "leaf_waves": 4, **FLOWERS("0.98 0.98 0.95", 1, 0.15, 25, 1.0)}, {}),
     "nymphaea_alba": ("water_lily", None, {}, {}),
     "polypodium_vulgare": ("fern", 0.35, {"trunks": 10, "leaf_size": 0.06}, {}),
     "dryopteris_filix_mas": ("fern", None, {}, {}),

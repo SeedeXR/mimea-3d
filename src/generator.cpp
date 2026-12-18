@@ -45,8 +45,16 @@ struct Grower {
         const Vec3 bend_axis = sp.planar ? Vec3{0, 0, 1} : perpendicular(dir);
         const float bend = radians(rng.vary(L.curve, L.curve_var)) / float(n);
         const float grav = radians(L.gravity) / float(n);
+        // Snapped stems (Plantarium's "break" idea, own implementation): growth stops at the break, leaving a
+        // thick blunt stub (capped by the mesher); nothing grows beyond it. Random draws happen only when the
+        // level can break, so presets without breaks generate exactly as before.
+        int n_keep = n;
+        if (level > 0 && L.break_chance > 0 && rng.uniform() < L.break_chance)
+            n_keep = std::clamp(int(std::lround(float(n) * std::clamp(rng.vary(L.break_at, 0.2f), 0.1f, 0.95f))), 1, n - 1 > 0 ? n - 1 : 1);
+        const bool broken = n_keep < n;
+        const float keep = float(n_keep) / float(n);  // kept fraction of the planned stem
         Vec3 p = origin, d = dir;
-        for (int i = 0; i <= n; ++i) {
+        for (int i = 0; i <= n_keep; ++i) {
             float t = float(i) / float(n);
             float r = r0 * std::max(0.02f, 1.0f - L.taper * t);
             if (level == 0 && t < 0.1f) r *= 1.0f + sp.flare * (1.0f - t / 0.1f) * (1.0f - t / 0.1f);
@@ -85,9 +93,10 @@ struct Grower {
             for (int k = 0; k < L.branches; ++k) {
                 float t = L.start + (1.0f - L.start) * (float(k) + 0.5f + 0.4f * rng.signed_unit()) / float(L.branches);
                 t = std::clamp(t, 0.0f, 1.0f);
+                if (t > keep) continue;  // would have grown on the snapped-off part
                 Vec3 ap, ad;
                 float ar;
-                sample(out.stems[self], t, ap, ad, ar);  // re-index: vector may have grown
+                sample(out.stems[self], t / keep, ap, ad, ar);  // re-index: vector may have grown
                 azimuth += radians(rng.vary(L.rotate, L.rotate_var));
                 Vec3 side = rotate(perpendicular(ad), ad, azimuth);
                 Vec3 cd = normalize(rotate(ad, normalize(cross(ad, side)), radians(rng.vary(C.down_angle, C.down_angle_var))));
@@ -104,9 +113,10 @@ struct Grower {
             for (int k = 0; k < sp.leaves_per_stem; ++k) {
                 const float rel = pinnate ? (float(k / 2) + 0.5f) / float(pairs) : rng.uniform();
                 float t = sp.leaf_start + (1.0f - sp.leaf_start) * rel;
+                if (t > keep) continue;
                 Vec3 ap, ad;
                 float ar;
-                sample(out.stems[self], t, ap, ad, ar);
+                sample(out.stems[self], t / keep, ap, ad, ar);
                 Vec3 side;
                 if (pinnate) {  // leaflets in the frond plane, alternating sides
                     Vec3 h = cross(ad, Vec3{0, 1, 0});
@@ -135,9 +145,10 @@ struct Grower {
         if (level == fruit_level && sp.fruits_per_stem > 0) {
             for (int k = 0; k < sp.fruits_per_stem; ++k) {
                 float t = sp.fruit_start + (1.0f - sp.fruit_start) * rng.uniform();
+                if (t > keep) continue;
                 Vec3 ap, ad;
                 float ar;
-                sample(out.stems[self], t, ap, ad, ar);
+                sample(out.stems[self], t / keep, ap, ad, ar);
                 const Vec3 side = rotate(perpendicular(ad), ad, rng.uniform() * 2.0f * kPi);
                 Fruit fr;
                 fr.radius = std::max(0.002f, rng.vary(sp.fruit_size, 0.1f * sp.fruit_size));
@@ -163,7 +174,7 @@ struct Grower {
             }
         }
 
-        if (level == sp.levels - 1 && sp.flower_petals > 0 && sp.flowers_per_stem > 0) {
+        if (level == sp.levels - 1 && sp.flower_petals > 0 && sp.flowers_per_stem > 0 && !broken) {
             for (int k = 0; k < sp.flowers_per_stem; ++k) {  // flower clusters along the twig, facing out and up
                 Vec3 ap, ad;
                 float ar;
@@ -172,7 +183,7 @@ struct Grower {
                 flower(ap + side * ar, normalize(side + Vec3{0, 1.2f, 0}));
             }
         }
-        if (level == sp.levels - 1 && sp.flower_petals > 0 && rng.uniform() < sp.flower_chance) {
+        if (level == sp.levels - 1 && sp.flower_petals > 0 && !broken && rng.uniform() < sp.flower_chance) {
             const Stem& s = out.stems[self];
             flower(s.points.back(), normalize(s.points.back() - s.points[s.points.size() - 2]));
         }
@@ -347,11 +358,19 @@ void add_quad(Part& part, Vec3 o, Vec3 side, Vec3 up, Vec3 n, float u0 = 0, floa
 
 // Curved / shaped / thick leaf. Falls back to the plain card (add_quad) when none apply,
 // so presets without these features keep identical geometry.
+// Blade shape: cup folds the halves about the midrib (+ V, - drooping A); wave ruffles the margins.
+struct LeafForm {
+    float cup_deg = 0, wave = 0;
+    int waves = 4;
+};
+
 void add_leaf(Part& part, const Leaf& l, float len, float aspect, int segs, float bend_deg, int shape, float thick,
-              float u0, float v0, float u1, float v1) {
+              float u0, float v0, float u1, float v1, const LeafForm& form = {}) {
     const Vec3 side0 = normalize(cross(l.dir, l.normal), perpendicular(l.dir));
     const float half = 0.5f * len * aspect;
-    if (segs <= 1 && bend_deg == 0 && shape == 0 && thick <= 0) {
+    // A midrib column is needed to fold or ruffle the blade (solid succulent leaves keep their lens).
+    const bool midrib = thick <= 0 && (form.cup_deg != 0 || form.wave > 0);
+    if (segs <= 1 && bend_deg == 0 && shape == 0 && thick <= 0 && !midrib) {
         add_quad(part, l.pos, side0 * half, l.dir * len, l.normal, u0, v0, u1, v1);
         return;
     }
@@ -360,7 +379,10 @@ void add_leaf(Part& part, const Leaf& l, float len, float aspect, int segs, floa
     k = length(k) > 1e-4f ? normalize(k) : side0;
     const float bend = radians(bend_deg);
     const uint32_t base = uint32_t(part.pos.size());
-    const uint32_t per = thick > 0 ? 4u : 2u;
+    const uint32_t per = thick > 0 ? 4u : midrib ? 3u : 2u;
+    const float cup = radians(form.cup_deg);
+    // Ruffles need ~4 vertices per wave: fewer segments (lower LODs) fade them out instead of aliasing.
+    const float wave_amp = form.wave * std::min(1.0f, float(segs) / float(4 * std::max(1, form.waves)));
     Vec3 p = l.pos;
     for (int i = 0; i <= segs; ++i) {
         const float s = float(i) / float(segs);
@@ -381,6 +403,16 @@ void add_leaf(Part& part, const Leaf& l, float len, float aspect, int segs, floa
             put(p + n * t, n, um);
             put(p + side * w, normalize(n * 0.3f + side), u1);
             put(p - n * t, -n, um);
+        } else if (midrib) {  // left margin, midrib, right margin; halves rotated about the blade axis
+            const Vec3 axis = normalize(cross(n, side), l.dir);
+            const float env = std::sin(kPi * s);  // no ruffle at the base and the tip
+            const float ph = 2.0f * kPi * float(form.waves) * s;
+            const float rl = wave_amp * w * env * std::sin(ph), rr = wave_amp * w * env * std::sin(ph + 1.9f);  // margins out of phase
+            const Vec3 sl = rotate(-side, axis, -cup), sr = rotate(side, axis, cup);  // + cup lifts both margins
+            const Vec3 nl = rotate(n, axis, -cup), nr = rotate(n, axis, cup);
+            put(p + sl * w + nl * rl, nl, u0);
+            put(p, n, um);
+            put(p + sr * w + nr * rr, nr, u1);
         } else {
             put(p - side * w, n, u0);
             put(p + side * w, n, u1);
@@ -397,6 +429,9 @@ void add_leaf(Part& part, const Leaf& l, float len, float aspect, int segs, floa
             quad(r0 + 1, r0 + 2, r1 + 1, r1 + 2, true);   // top -> right
             quad(r0 + 0, r0 + 3, r1 + 0, r1 + 3, false);  // left -> bottom
             quad(r0 + 3, r0 + 2, r1 + 3, r1 + 2, false);  // bottom -> right
+        } else if (midrib) {
+            quad(r0, r0 + 1, r1, r1 + 1, true);          // left half
+            quad(r0 + 1, r0 + 2, r1 + 1, r1 + 2, true);  // right half
         } else {
             quad(r0, r0 + 1, r1, r1 + 1, true);
         }
@@ -548,11 +583,20 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
             const float u0 = float(cell % cols) * cu, v0 = float(cell / cols) * cv;
             Part& lp = mesh[kLeaf];
             const size_t first = lp.pos.size();
-            add_leaf(lp, l, len, sp.leaf_aspect, segs, sp.leaf_bend, sp.leaf_shape, sp.leaf_thickness, u0, v0, u0 + cu, v0 + cv);
+            // Blade form is close-up detail: LOD0 gets cup + ruffles (enough segments for ~4 vertices per
+            // ruffle), LOD1 keeps only the cup, coarser LODs are flat. Distant leaves cost what they did.
+            LeafForm form;
+            int lsegs = segs;
+            if (lod.leaf_segment_div <= 2) form.cup_deg = sp.leaf_cup;
+            if (lod.leaf_segment_div == 1 && sp.leaf_wave > 0) {
+                form.wave = sp.leaf_wave, form.waves = sp.leaf_waves;
+                lsegs = std::max(segs, std::min(4 * sp.leaf_waves, 24));
+            }
+            add_leaf(lp, l, len, sp.leaf_aspect, lsegs, sp.leaf_bend, sp.leaf_shape, sp.leaf_thickness, u0, v0, u0 + cu, v0 + cv, form);
             if (sp.leaf_cross && sp.leaf_thickness <= 0) {  // second card at 90 degrees around the leaf axis
                 Leaf l2 = l;
                 l2.normal = normalize(cross(l.dir, l.normal), l.normal);
-                add_leaf(lp, l2, len, sp.leaf_aspect, segs, sp.leaf_bend, sp.leaf_shape, 0, u0, v0, u0 + cu, v0 + cv);
+                add_leaf(lp, l2, len, sp.leaf_aspect, lsegs, sp.leaf_bend, sp.leaf_shape, 0, u0, v0, u0 + cu, v0 + cv, form);
             }
             if (sp.leaf_normal_round > 0 && sp.leaf_thickness <= 0)  // soft canopy: normals lean outward from the crown
                 for (size_t v = first; v < lp.pos.size(); ++v)

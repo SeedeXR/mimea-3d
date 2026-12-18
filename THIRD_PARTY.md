@@ -14,6 +14,8 @@ Mimea's code is Apache-2.0 (LICENSE). Nothing below is vendored in this reposito
 | nativefiledialog-extended 1.4.1 (Bernard Teo) | Studio native Open/Save/folder dialogs | zlib |
 | ez-tree leaf textures (oak, ash, aspen, pine), (c) 2024 Daniel Greenheck | leaf spray cards | MIT; notice kept at `datasets/textures/leaves/eztree/LICENSE` |
 | ez-tree (github.com/dgreenheck/ez-tree) | design ideas only: crossed leaf cards, rounded canopy normals, growth force, wind weights | MIT; no code copied |
+| Plantarium (github.com/jim-fx/plantarium), jim-fx | design idea only: snapped stems ("break" node) | MIT; no code copied |
+| Procedural Plant and Foliage Generator (github.com/adremeaux), A. Dremeaux | concepts only (leaf cup / margin waves are common botany); reviewed, nothing taken | GPL-3.0: incompatible with Apache-2.0 and the FBX SDK licence, so no code or assets may enter Mimea |
 | ambientCG Bark001-015, LeafSet024/030, Foliage001, PineNeedles001 | textures | CC0 1.0 |
 | Poly Haven bark_willow, pine_bark, bark_platanus, japanese_zelkova_bark | textures | CC0 1.0 |
 | Tallo v1.0 (Jucker et al. 2022), Zenodo 6637599 | height/DBH calibration | CC-BY-4.0 |

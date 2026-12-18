@@ -25,6 +25,9 @@
 | leaf_shape | 0 | 0 card, 1 ellipse, 2 blade | outline (use 0 with atlas textures) |
 | leaf_bend | 0 | degrees | droop toward the ground along the leaf |
 | leaf_thickness | 0 | m | > 0 makes solid lens-section leaves (succulents) |
+| leaf_cup | 0 | degrees | blade halves fold about the midrib: + V/channelled (*Strelitzia*), - drooping (*Musa*). LOD0-1 only |
+| leaf_wave | 0 | fraction | margin ruffle amplitude of the half-width (*Canna*, *Zantedeschia*). LOD0 only |
+| leaf_waves | 4 | count | ruffles per margin |
 | basal_leaves, basal_angle, basal_leaf_size | 0, 30, 0 | count, degrees from vertical, m (0 = leaf_size) | ground rosette (grasses, agave, tulip, water lily) |
 | flower_petals, flower_size, flower_cup, flower_chance | 0, 0.03, 80, 1 | count, m, degrees (90 open, ~25 cup), 0..1 | flower head at each last-level stem tip |
 | flower_color, flower_texture | 0.92 0.85 0.35, – | | flower material |
@@ -63,6 +66,8 @@
 | taper | 1 | 1 = cone to tip, 0 = cylinder |
 | segments | 8 | axial segments, 1..64 |
 | wobble | 0 | random kink per segment, degrees (gnarled branches) |
+| break_chance | 0 | probability a stem of this order is snapped off: blunt stub, nothing beyond (old/dead trees, browsing) |
+| break_at | 0.6 | where along the stem it snaps, fraction (+-0.2) |
 
 ## Leaf spray cards
 `textures/leaves/eztree/{oak,ash,aspen,pine}.png` are whole sprays on one card (MIT, from ez-tree; `fetch_datasets.py` downloads them with their LICENSE). Use them with `leaf_atlas_cols = rows = 1`, `leaf_aspect = 1`, `leaf_cross = 1`, and `leaf_size` ≈ the spray length (0.4-0.8 m). ash = compound/pinnate leaves (African savanna and miombo trees), pine = conifer sprays, aspen = autumn yellow.

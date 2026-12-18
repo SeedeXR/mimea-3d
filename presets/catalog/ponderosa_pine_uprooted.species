@@ -51,6 +51,7 @@ segments = 6
 branches = 12
 start = 0.2
 wobble = 6
+break_chance = 0.2
 
 [level2]
 length = 0.28
@@ -58,3 +59,4 @@ radius_ratio = 0.5
 down_angle = 50
 segments = 3
 wobble = 6
+break_chance = 0.4

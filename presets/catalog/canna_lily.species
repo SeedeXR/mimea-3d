@@ -22,6 +22,9 @@ flower_cup = 30
 flower_color = 0.95 0.45 0.10
 leaf_color = 0.30 0.48 0.25
 bark_color = 0.32 0.50 0.25
+leaf_cup = 12
+leaf_wave = 0.06
+leaf_waves = 5
 flower_chance = 1
 
 [level0]

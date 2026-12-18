@@ -49,6 +49,7 @@ branches = 14
 start = 0.25
 
 [level2]
+break_chance = 0.04
 length = 0.35
 length_var = 0.1
 radius_ratio = 0.5

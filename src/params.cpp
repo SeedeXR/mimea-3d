@@ -82,6 +82,9 @@ std::vector<ParamInfo> build() {
         I("leaf_segments", "Leaves", "Segments", "Strip segments per leaf (curved leaves)", &S::leaf_segments, 1, 16, 16),
         I("leaf_shape", "Leaves", "Outline", "0 card (atlas), 1 ellipse, 2 blade", &S::leaf_shape, 0, 2, 2),
         F("leaf_thickness", "Leaves", "Thickness", "Solid succulent leaves, metres", &S::leaf_thickness, 0, kAny, 0, 0.2f),
+        F("leaf_cup", "Leaves", "Cup", "Blade halves fold about the midrib, degrees: + V-shaped, - drooping", &S::leaf_cup, -80, 80, -60, 60),
+        F("leaf_wave", "Leaves", "Wavy margin", "Margin ruffle amplitude, fraction of half-width", &S::leaf_wave, 0, 1, 0, 0.5f),
+        I("leaf_waves", "Leaves", "Ruffles", "Ruffles per margin along the blade", &S::leaf_waves, 1, 24, 12),
         I("leaf_cross", "Leaves", "Crossed cards", "Second card at 90 degrees: full from every view", &S::leaf_cross, 0, 1, 1),
         F("leaf_normal_round", "Leaves", "Rounded normals", "Soft canopy shading: normals lean outward", &S::leaf_normal_round, 0, 1, 0, 1),
         I("basal_leaves", "Rosette", "Rosette leaves", "Leaves from the ground (grasses, agave, lilies)", &S::basal_leaves, 0, 500, 200),
@@ -127,6 +130,8 @@ std::vector<ParamInfo> build() {
         LF("taper", "Taper", "1 = cone to tip, 0 = cylinder", &L::taper, -kAny, kAny, 0, 1),
         LI("segments", "Segments", "Axial segments", &L::segments, 1, 64, 32),
         LF("wobble", "Wobble", "Random kink per segment, degrees", &L::wobble, -kAny, kAny, 0, 90),
+        LF("break_chance", "Break chance", "Chance a stem is snapped off (old trees, storms, browsing)", &L::break_chance, 0, 1, 0, 0.5f),
+        LF("break_at", "Break at", "Where along the stem it snaps, fraction (+-0.2 random)", &L::break_at, 0.05f, 0.95f, 0.05f, 0.95f),
     };
     return v;
 }

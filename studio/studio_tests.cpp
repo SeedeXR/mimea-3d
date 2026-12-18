@@ -391,6 +391,35 @@ static void test_widgets() {
     ImGui::DestroyContext();
 }
 
+// Fonts missing (offline build, failed download): the studio must still start and draw.
+static void test_font_fallback(const fs::path& tmp) {
+    ImGui::CreateContext();
+    ImGui::GetIO().IniFilename = nullptr;
+    // As on Linux/Windows: with macOS behaviours ImGui assumes Retina at load time and the bug stays hidden.
+    ImGui::GetIO().ConfigMacOSXBehaviors = false;
+    ImGui_ImplNullPlatform_Init();
+    ImGui_ImplNullRender_Init();
+    apply_theme(1.0f);
+    const Fonts f = load_fonts((tmp / "no_fonts_here").string(), 15.0f);
+    CHECK(!f.inter_loaded && !f.icons_loaded && f.ui && f.mono);
+    for (int i = 0; i < 4; ++i) {  // ImGui re-checks its default-font choice on frame 2
+        ImGui_ImplNullPlatform_NewFrame();
+        ImGui_ImplNullRender_NewFrame();
+        ImGui::GetIO().DisplaySize = ImVec2(640, 480);
+        ImGui::NewFrame();
+        ImGui::Begin("fallback");
+        ImGui::TextUnformatted("Mimea");
+        ImGui::PushFont(f.mono, 0.0f);
+        ImGui::TextUnformatted("console");
+        ImGui::PopFont();
+        ImGui::End();
+        ImGui::Render();
+    }
+    ImGui_ImplNullRender_Shutdown();
+    ImGui_ImplNullPlatform_Shutdown();
+    ImGui::DestroyContext();
+}
+
 static void test_ui_headless(const fs::path& tmp) {
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
@@ -543,6 +572,7 @@ int main() {
     test_projects_and_datasets(tmp);
     test_download(tmp);
     test_widgets();
+    test_font_fallback(tmp);
     test_ui_headless(tmp);
     std::printf(g_fail ? "%d studio check(s) FAILED\n" : "all studio checks passed\n", g_fail);
     return g_fail ? 1 : 0;
