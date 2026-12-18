@@ -12,6 +12,9 @@ The Autodesk FBX SDK is linked when installed (release builds should have it: FB
 feature); pass --no-fbx to build without it. Its licence allows redistributing Mimea binaries that link it
 (THIRD_PARTY.md); the SDK files themselves are never copied into packages.
 
+Catalog: the PlantFactory-catalog equivalents (presets/catalog) are for local use and are left out unless
+--with-catalog is given; such a package is for your own machine only.
+
 Datasets: --with-datasets copies datasets/ (or --datasets DIR) into the package, excluding proprietary/
 (Bentley catalogs, not redistributable) and texture zips that duplicate extracted files. Without it,
 people point the app at a downloaded dataset folder on first run ("Set up datasets").
@@ -51,6 +54,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--with-datasets", action="store_true", help="bundle the open datasets (offline/local use)")
     ap.add_argument("--datasets", default=os.path.join(ROOT, "datasets"), help="datasets folder to bundle")
+    ap.add_argument("--with-catalog", action="store_true",
+                    help="include the PlantFactory-catalog equivalents (local use only: never distribute that package)")
     ap.add_argument("--no-fbx", action="store_true", help="build without the Autodesk FBX SDK")
     ap.add_argument("--build-dir", default=os.path.join(ROOT, "build-release"))
     ap.add_argument("--dist", default=os.path.join(ROOT, "dist"))
@@ -73,6 +78,7 @@ def main():
     cfg = ["cmake", "-S", ROOT, "-B", a.build_dir, "-DCMAKE_BUILD_TYPE=Release",
            f"-DMIMEA_WITH_FBXSDK={'OFF' if a.no_fbx else 'ON'}",
            f"-DMIMEA_BUNDLE_DATASETS={'ON' if a.with_datasets else 'OFF'}",
+           f"-DMIMEA_BUNDLE_CATALOG={'ON' if a.with_catalog else 'OFF'}",
            f"-DMIMEA_DATASETS_SOURCE={os.path.abspath(a.datasets)}",
            *([f"-DMIMEA_DATASET_URL={a.dataset_url}"] if a.dataset_url else []),
            "-DMIMEA_DEV_PATHS=OFF"]  # no source-tree paths in shipped binaries

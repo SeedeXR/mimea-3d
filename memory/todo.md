@@ -34,7 +34,7 @@ Legend:
 - [x] Realism features: fruits (hanging / on axis), wobble, trunk bulge, umbrella crowns, prop roots, elevation, leaf litter, bark normal maps + glTF tangents, tip caps, leaf-cluster cards.
 - [x] Quality pass on weak presets: eucalyptus (tinted pendulous clusters, pale smooth bark), royal poinciana and jacaranda (flat crowns, flowering through the crown), bottle palm (bulge), Bird's Nest spruce (flattened mound), umbrella thorn (flat top), mossy bark for colonised variants.
 - [x] ez-tree review (MIT, github.com/dgreenheck/ez-tree, eztree.dev): adopted crossed leaf cards, rounded canopy normals, growth force, world-scaled bark UVs, roughness maps, wind weights (UV2), tints, leaf spray textures and 11 CC0 ambientCG barks. Re-implemented in C++, no code copied.
-- [ ] Live editor like eztree.dev: a small web or desktop preview with sliders, seed, LOD toggle and triangle/time stats (candidates: Mimea core compiled to WebAssembly plus three.js, or a Dear ImGui desktop viewer).
+- [x] ~~Live editor like eztree.dev~~ Delivered as Mimea Studio (Dear ImGui desktop: sliders, seed, LOD/compare, triangle/time stats). A WebAssembly build stays optional.
 - [ ] Engine wind shaders that read UV2 (Unity Shader Graph subgraph, Unreal material function, Blender geometry nodes).
 - [ ] Autumn and seasonal variants (aspen spray texture is already downloaded).
 - [x] Bark textures: 15 CC0 sets (Poly Haven ×4, ambientCG ×11); leaf sprays: ez-tree oak/ash/aspen/pine (MIT).
@@ -59,7 +59,7 @@ Legend:
 - [x] ~~Decide the public dataset download URL~~ The dataset is public (2026-12-19); in-app Download (curl-based, resumable) and page link use it.
 - [x] Houseplants: procedural leaf textures (outline, veins, fenestration, variegation, gloss) and 8 houseplant presets + taro, sizes from cited sources.
 - [ ] Two-tone leaves (abaxial colour: Alocasia purple undersides) need a back-face material per engine; Begonia/Calathea patterns.
-- [ ] Upload the new houseplant assets to the Hugging Face dataset (ask first: public).
+- [x] Houseplants uploaded. Rule (user): core plants publish automatically with `scripts/publish_hf.py`; PlantFactory-catalog equivalents never (local use only, removed from the dataset).
 - [x] `break_below`: self-pruning stubs under the live crown (catalog forest variants).
 - [ ] Verify the in-app download on Windows (curl.exe from System32) and Linux desktops by hand; CI covers it with file:// URLs only.
 - [x] Studio: native Open/Save As/folder dialogs (nativefiledialog-extended; Linux via xdg-desktop-portal), Open Recent (persisted), Library thumbnails (list + grid, disk-cached), side-by-side LOD compare, Reveal in file manager.
@@ -72,12 +72,12 @@ Legend:
 - [ ] Windows build with MSVC, with and without the FBX SDK (`libfbxsdk-md.lib` path glob is UNVERIFIED).
 - [ ] Linux build with the FBX SDK (library path layout UNVERIFIED).
 - [ ] Run `usdchecker` on the .usda output (OpenUSD tools not installed here).
-- [ ] Put `codebase/` under git and enable the CI workflow (`.github/workflows/ci.yml`).
+- [x] `codebase/` is the git repo SeedeXR/mimea-3d; CI builds, tests and packages on macOS, Windows and Linux.
 
 ## M2 - Quality
 - [ ] Multi-view impostor (one view per crossed quad, or an octahedral atlas) plus a normal map for the impostor.
-- [ ] Configurable impostor resolution and compressed PNG (currently stored deflate, ~1 MB; marked `ponytail:`).
-- [ ] Bark normal/roughness maps in materials (already downloaded: `*_nor_gl_1k.jpg`, `*_rough_1k.jpg`).
+- [ ] Configurable impostor resolution. (Compressed PNG done: stb_image_write, ~90 KB.)
+- [x] Bark normal/roughness maps in materials (`bark_normal`, `bark_roughness`; used by baobab, fever tree and others).
 - [ ] Atlas cell orientation parameter, so LeafSet030 (sideways oak leaves) and Foliage001 (grass) become usable.
 - [ ] Conifer needle-cluster texture (PineNeedles001 is dead brown needles, so conifers are untextured cards for now).
 - [ ] Branch-collar blending and trunk root flare geometry.

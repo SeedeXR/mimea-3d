@@ -25,6 +25,7 @@ Download the installer for your OS from a release (or the CI artifacts), or buil
 ```sh
 python3 scripts/package.py                  # macOS Mimea-<v>.dmg | Windows installer + zip | Linux .deb + .tar.gz -> dist/
 python3 scripts/package.py --with-datasets  # same, with the open datasets inside (offline, local use)
+python3 scripts/package.py --with-catalog   # also the PlantFactory-catalog equivalents (your own machine only)
 ```
 The script configures a Release build (FBX SDK linked when installed; `--no-fbx` to skip), runs the tests,
 packages with CPack and writes `dist/SHA256SUMS`. macOS builds are ad-hoc signed; pass
@@ -39,6 +40,33 @@ system `curl` (macOS, Windows 10+, Linux), so no extra library ships. Already ha
 Mimea finds `textures/` inside it, in a `datasets/` subfolder, or in a Hugging Face cache (`hf download`
 without `--local-dir`), and remembers it. It also looks in `MIMEA_DATASETS` and next to the app. From a
 source checkout, `scripts/fetch_datasets.py` fetches the same open data from the original sources.
+
+## PlantFactory catalogue (local use)
+Mimea ships its own equivalent of every species in e-on/Bentley's free PlantFactory *Plant Catalog*
+(`presets/catalog/`, 187 plants; Library > **Catalog**). Those equivalents and the original catalogue are for
+**local use only**: they are not part of the public Hugging Face dataset, and the original archives must never
+be committed, uploaded or redistributed (e-on EULA). Mimea never opens the archives either: it is a clean-room
+implementation and does not read or reverse-engineer `.zeon`/`.tpf` content.
+
+To get the original catalogue on your machine (about 20 GB, 13 zip archives, PlantCatalog 2019.1 to 2023.3):
+
+1. **With the script (recommended).** From the source tree run
+   ```sh
+   python3 -I scripts/fetch_datasets.py --only bentley
+   ```
+   It reads Bentley's free-downloads page, downloads every Plant Catalog archive into
+   `datasets/proprietary/bentley/` (git-ignored), resumes interrupted downloads (run it again), records each file
+   in `datasets/manifest.lock.json`, and stops before your disk would drop below 10 GB free.
+2. **By hand.** Open
+   [Bentley: e-on software free downloads](https://www.bentley.com/en/products/e-on-software/e-on-software-free-downloads/),
+   go to the *Plant Catalog* downloads, download each `PlantCatalog_<year>.<quarter>_….zip` you want, and save
+   them in `datasets/proprietary/bentley/`. Accept the licence shown on that page.
+3. **Use them** with PlantFactory itself (the archives are PlantFactory content, e.g. to compare a species with
+   Mimea's equivalent). Mimea's own catalog presets work without them.
+
+Installers and uploads never carry the original archives (`datasets/proprietary/` is always excluded), and they
+leave out the catalog equivalents too: `scripts/publish_hf.py` never uploads them, and `scripts/package.py` adds
+them only with `--with-catalog`, for a package you build for your own machine.
 
 ## Mimea Studio
 ```sh
