@@ -18,7 +18,7 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
-## Session 1m: 2026-12-19 02:05 → 03:40 (requests: auto-publish rule; PlantFactory catalogue local-only + README download guide; "finish the open items")
+## Session 1m: 2026-12-19 02:05 → 02:45 (requests: auto-publish rule; PlantFactory catalogue local-only + README download guide; "finish the open items")
 
 ### Rules recorded
 - Core plants publish to HF automatically (`scripts/publish_hf.py`); PlantFactory-catalog equivalents never (removed from the dataset; packages need `--with-catalog`).

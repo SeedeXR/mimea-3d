@@ -56,7 +56,7 @@ def main():
     shutil.rmtree(os.path.join(stage, "presets"), ignore_errors=True)
 
     counts = {}
-    for sub, files in (("core", presets("")),):  # catalog equivalents: local use only, never published
+    for sub, files in (("core", presets("")), ("weber_penn", presets("weber_penn"))):  # catalog: local use only, never published
         out = os.path.join(stage, "assets", sub)
         os.makedirs(out, exist_ok=True)
         for p in files:  # verify first (budgets, LODs, mesh validity, ground), then export into the dataset layout
@@ -68,7 +68,8 @@ def main():
     shutil.copytree(os.path.join(ROOT, "presets"), os.path.join(stage, "presets"),
                     ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "catalog"))
     card = open(os.path.join(ROOT, "scripts", "hf_dataset_card.md"), encoding="utf-8").read()
-    card = card.replace("{{version}}", version).replace("{{core_count}}", str(counts["core"]))
+    card = card.replace("{{version}}", version).replace("{{core_count}}", str(counts["core"])).replace(
+        "{{weber_penn_count}}", str(counts["weber_penn"]))
     open(os.path.join(stage, "README.md"), "w", encoding="utf-8").write(card)
 
     n_files = sum(len(fs) for _, _, fs in os.walk(stage))
@@ -77,7 +78,7 @@ def main():
     if a.dry_run:
         print("dry run: nothing uploaded")
         return 0
-    msg = a.message or f"Mimea {version}: {counts['core']} plants"
+    msg = a.message or f"Mimea {version}: {counts['core']} core + {counts['weber_penn']} Weber & Penn plants"
     # --delete removes files under assets/ and presets/ that no longer exist (renamed/removed plants); the
     # rest of the repo (textures, traits, scans, reference) is outside these patterns and stays untouched.
     run(["hf", "upload", REPO, stage, ".", "--repo-type", "dataset", "--include", "assets/**", "--include", "presets/**",
