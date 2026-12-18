@@ -344,7 +344,7 @@ ExportResult export_species(const mimea::Species& in, const ExportSettings& es, 
     root += "/";
     for (std::string* t : {&sp.bark_texture, &sp.leaf_texture, &sp.flower_texture, &sp.bark_normal, &sp.bark_roughness})
         if (!t->empty()) *t = root + *t;
-    const mimea::Model m = mimea::build_model(sp, std::clamp(es.lods, 1, 4));
+    const mimea::Model m = mimea::build_model(sp, std::clamp(es.lods, 1, 4), es.out_dir);
     const std::string base = (fs::path(es.out_dir) / sp.name).string();
     std::string err;
     auto add = [&](const std::string& p) {
@@ -389,10 +389,11 @@ Generator::~Generator() {
     cv_.notify_all();
     worker_.join();
 }
-uint64_t Generator::request(const mimea::Species& sp, int lods) {
+uint64_t Generator::request(const mimea::Species& sp, int lods, const std::string& texture_base) {
     std::lock_guard<std::mutex> g(mu_);
     job_ = sp;  // replaces any queued job: latest request wins
     job_lods_ = lods;
+    job_base_ = texture_base;
     job_serial_ = ++serial_;
     has_job_ = true;
     cv_.notify_one();
@@ -414,11 +415,12 @@ void Generator::run() {
         mimea::Species sp;
         int lods;
         uint64_t serial;
+        std::string base;
         {
             std::unique_lock<std::mutex> lk(mu_);
             cv_.wait(lk, [&] { return stop_ || has_job_; });
             if (stop_) return;
-            sp = job_, lods = job_lods_, serial = job_serial_;
+            sp = job_, lods = job_lods_, serial = job_serial_, base = job_base_;
             has_job_ = false;
             working_ = true;
         }
@@ -426,7 +428,7 @@ void Generator::run() {
         r.serial = serial;
         try {
             const auto t0 = std::chrono::steady_clock::now();
-            auto m = std::make_shared<mimea::Model>(mimea::build_model(sp, lods));
+            auto m = std::make_shared<mimea::Model>(mimea::build_model(sp, lods, base));
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
             r.stats = compute_stats(*m, ms);
             r.model = std::move(m);
@@ -644,7 +646,7 @@ void App::redo(double now) {
     if (doc.redo()) regen_at = now;
 }
 void App::regenerate_now() {
-    requested_serial = gen.request(doc.sp, 4);
+    requested_serial = gen.request(doc.sp, 4, datasets_dir);
     regen_at = -1;
 }
 

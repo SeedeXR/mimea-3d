@@ -36,8 +36,10 @@
 | roots, root_reach, root_thickness | 0, 0.25, 0.35 | count, fraction of height, fraction of trunk radius | surface roots along the ground (mature trees) |
 | flower_disc, flower_disc_color | 0, yellow | fraction of petal length, rgb | flower centre disc (daisy, sunflower) |
 | impostor_size | 512 | px | billboard texture resolution |
+| deciduous, season, autumn_color | 0, 0, yellow | 0/1, 0..1, rgb | seasons: leaves turn (per atlas cell / per leaf) and fall past mid-autumn; photo leaf textures are recoloured, generated ones redrawn. African trees: the dry season |
+| needle_length, needle_angle | 0.25, 55 | fraction of card length, degrees | leaf_outline 7: generated conifer needle spray (twig + side shoots) |
 | leaf_gen | 0 | 0/1 | 1: generate the leaf texture (replaces leaf_texture); use leaf_shape 0 cards and an atlas (e.g. 2 x 2) for variants |
-| leaf_outline | 0 | enum | 0 elliptic, 1 cordate, 2 sagittate (scalloped), 3 lanceolate, 4 obovate/fiddle, 5 split (Monstera), 6 oblique (Begonia) |
+| leaf_outline | 0 | enum | 0 elliptic, 1 cordate, 2 sagittate (scalloped), 3 lanceolate, 4 obovate/fiddle, 5 split (Monstera), 6 oblique (Begonia), 7 needle spray (conifers) |
 | leaf_veins, leaf_vein_width, leaf_vein_color | 7, 1, green | count, relative, rgb | secondary vein pairs; bold light veins = Alocasia |
 | leaf_holes | 0 | 0..1 | fenestrations and margin splits |
 | leaf_variegation, leaf_var_type, leaf_var_color | 0, 0, cream | 0..1, enum, rgb | 0 marbled streaks (pothos), 1 cross bands (snake plant), 2 margin band, 3 feathered (Calathea), 4 spots (Begonia) |

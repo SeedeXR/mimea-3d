@@ -34,6 +34,10 @@ bark_normal = textures/bark/Bark001_1K-JPG/Bark001_1K-JPG_NormalGL.jpg
 bark_roughness = textures/bark/Bark001_1K-JPG/Bark001_1K-JPG_Roughness.jpg
 bark_tile = 1.0
 
+# Season: deciduous; peak colour approximate, yellow before dry-season leaf fall (Sclerocarya).
+deciduous = 1
+autumn_color = 0.70 0.55 0.18
+
 [level0]
 length = 0.55
 taper = 0.8

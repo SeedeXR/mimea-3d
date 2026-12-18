@@ -1,6 +1,7 @@
 // Skeleton growth (recursive stems + leaves) and LOD mesh construction.
 // Y-up, metres, right-handed, counter-clockwise front faces (glTF/USD/FBX convention).
 #include <algorithm>
+#include <filesystem>
 
 #include "log.h"
 #include "mimea.h"
@@ -620,6 +621,8 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
         for (size_t i = 0; i < sk.leaves.size(); ++i) {
             // Nested subsets (LOD2 leaves are in LOD1). Petals are always kept: a flower is all or nothing.
             if (sk.leaves[i].kind == 0 && hash01(i) >= keep) continue;
+            // Seasons: leaves start falling past mid-autumn (up to 85% gone); a fixed subset, so LODs stay nested.
+            if (sk.leaves[i].kind == 0 && sp.deciduous && sp.season > 0.45f && hash01(i * 7919u + 3u) < 0.85f * (sp.season - 0.45f) / 0.55f) continue;
             const Leaf& l = sk.leaves[i];
             float len = l.kind == 0 ? l.length * grow : l.length;
             const int segs = std::max(1, sp.leaf_segments / std::max(1, lod.leaf_segment_div));
@@ -670,7 +673,9 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
             if (sp.leaf_color_var > 0 || sp.ao > 0) {  // one shade per leaf: lightness +-, a little warmer or cooler
                 lp.col.resize(lp.pos.size() * 3, 1.0f);
                 const float h1 = hash01(i * 2654435761ull + 17), h2 = hash01(i * 40503ull + 5);
-                const float light = 1.0f + sp.leaf_color_var * 0.35f * (h1 * 2.0f - 1.0f), warm = sp.leaf_color_var * 0.12f * (h2 * 2.0f - 1.0f);
+                const float light = 1.0f + sp.leaf_color_var * 0.35f * (h1 * 2.0f - 1.0f);
+                float warm = sp.leaf_color_var * 0.12f * (h2 * 2.0f - 1.0f);
+                if (sp.deciduous && sp.season > 0) warm += 0.35f * sp.season * h2;  // turning leaves: some redder than others
                 for (size_t v = first; v < lp.pos.size(); ++v) {
                     lp.col[3 * v] = light * (1.0f + warm), lp.col[3 * v + 1] = light, lp.col[3 * v + 2] = light * (1.0f - warm);
                 }
@@ -728,7 +733,33 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
     return mesh;
 }
 
-Model build_model(const Species& sp, int lod_count) {
+namespace {
+// Autumn for photo leaf textures: keep each texel's brightness (veins, detail) but move its colour to the
+// autumn colour; every atlas cell turns at its own pace. Multiplying a green texture by a tint cannot make red.
+Image autumn_recolor(const Image& src, const Species& sp) {
+    Image out = src;
+    const int cols = std::max(1, sp.leaf_atlas_cols), rows = std::max(1, sp.leaf_atlas_rows);
+    auto lum = [](float r, float g, float b) { return 0.30f * r + 0.59f * g + 0.11f * b; };
+    float ac[3];  // autumn colour in sRGB (texels are sRGB)
+    for (int c = 0; c < 3; ++c) ac[c] = std::pow(std::clamp(sp.autumn_color[c], 0.0f, 1.0f), 1.0f / 2.2f);
+    const float al = std::max(0.05f, lum(ac[0], ac[1], ac[2]));
+    for (int y = 0; y < src.height; ++y)
+        for (int x = 0; x < src.width; ++x) {
+            const int cell = std::min(rows - 1, y * rows / src.height) * cols + std::min(cols - 1, x * cols / src.width);
+            const float k = std::clamp(sp.season * (0.55f + 0.9f * hash01(uint64_t(cell) * 977u + sp.seed)), 0.0f, 1.0f);
+            uint8_t* p = &out.rgba[(size_t(y) * size_t(src.width) + size_t(x)) * 4];
+            const float r = p[0] / 255.0f, g = p[1] / 255.0f, b = p[2] / 255.0f, l = lum(r, g, b);
+            const float late = sp.season > 0.8f ? 1.0f - 0.6f * (sp.season - 0.8f) : 1.0f;  // browner when it is late
+            for (int c = 0; c < 3; ++c) {
+                const float v = std::min(1.0f, ac[c] * l / al * 1.15f) * late;
+                p[c] = uint8_t(std::clamp((float(p[c]) / 255.0f * (1.0f - k) + v * k), 0.0f, 1.0f) * 255.0f + 0.5f);
+            }
+        }
+    return out;
+}
+}  // namespace
+
+Model build_model(const Species& sp, int lod_count, const std::string& texture_base) {
     Model m;
     m.name = sp.name;
     m.materials = {
@@ -748,6 +779,25 @@ Model build_model(const Species& sp, int lod_count) {
     for (int c = 0; c < 3; ++c) {
         if (!sp.leaf_texture.empty()) m.materials[kLeaf].color[c] = sp.leaf_tint[c];
         if (!sp.bark_texture.empty()) m.materials[kBark].color[c] = sp.bark_tint[c];
+    }
+    bool recolored = false;
+    if (sp.deciduous && sp.season > 0 && !sp.leaf_gen && !sp.leaf_texture.empty() && !texture_base.empty()) {
+        Image src;
+        if (read_image((std::filesystem::path(texture_base) / sp.leaf_texture).string(), src)) {
+            m.materials[kLeaf].texture = sp.name + "_leaf_autumn.png";
+            for (int c = 0; c < 3; ++c) m.materials[kLeaf].color[c] = sp.leaf_tint[c];
+            m.images.push_back({m.materials[kLeaf].texture, autumn_recolor(src, sp)});
+            recolored = true;
+        } else {
+            MIMEA_LOG_WARN("%s: cannot read %s for autumn colours; tinting instead", sp.name.c_str(), sp.leaf_texture.c_str());
+        }
+    }
+    if (sp.deciduous && sp.season > 0 && !recolored) {  // untextured or unreadable: shift the colour / tint toward autumn
+        const float g = std::max(1e-3f, sp.leaf_color[1]);
+        for (int c = 0; c < 3; ++c) {
+            const float target = sp.leaf_texture.empty() ? sp.autumn_color[c] : std::min(1.0f, sp.autumn_color[c] / g * 0.5f);
+            m.materials[kLeaf].color[c] += (target - m.materials[kLeaf].color[c]) * std::min(1.0f, sp.season * 1.2f);
+        }
     }
     m.lod_settings = default_lods(lod_count);
     const Skeleton sk = generate(sp);
@@ -790,7 +840,10 @@ Model build_model(const Species& sp, int lod_count) {
         }
     }
     if (m.lod_settings.back().billboard) {
-        m.impostor = bake_impostor(m.lods.size() > 1 ? m.lods[1] : m.lods[0], sk, sp, std::clamp(sp.impostor_size, 32, 4096));
+        Species isp = sp;  // the billboard shows the season's colour too
+        if (sp.deciduous && sp.season > 0)
+            for (int c = 0; c < 3; ++c) isp.leaf_color[c] += (sp.autumn_color[c] - sp.leaf_color[c]) * std::min(1.0f, sp.season * 1.2f);
+        m.impostor = bake_impostor(m.lods.size() > 1 ? m.lods[1] : m.lods[0], sk, isp, std::clamp(sp.impostor_size, 32, 4096));
         m.materials[kImpostor].texture = sp.name + "_impostor.png";  // written next to the model
         m.materials[kImpostor].alpha_mask = true;
         m.materials[kImpostor].color[0] = m.materials[kImpostor].color[1] = m.materials[kImpostor].color[2] = 1.0f;

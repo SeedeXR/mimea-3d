@@ -105,9 +105,87 @@ struct Key {
     bool operator<(const Key& o) const { return cell != o.cell ? cell < o.cell : text < o.text; }
 };
 
+// Needle spray (conifers): a twig up the middle and needles on both sides at needle_angle, drawn as
+// anti-aliased capsules in card space (x across in half-widths scaled to length units, y along).
+void draw_needles(const Species& sp, int cell, uint32_t seed, int ox, int oy, int atlas_w, std::vector<float>& height,
+                  std::vector<uint8_t>& rgba) {
+    struct Seg { float ax, ay, bx, by, w; };
+    std::vector<Seg> segs;
+    const float aspect = std::max(0.05f, sp.leaf_aspect);  // card width / length: work in length units
+    const float half_w = 0.5f * aspect;
+    const int per_side = std::max(3, sp.leaf_veins * 7);
+    const float len = std::clamp(sp.needle_length, 0.01f, 1.0f), ang = sp.needle_angle * kPiF / 180.0f;
+    // Needles are drawn wider than life: a 1-2 px needle vanishes in the mip chain at game distances (alpha
+    // averages below the cut-off). Width scales with the card, so coverage stays ~35-45% of the spray.
+    const float nw = 0.0135f * std::max(0.2f, sp.leaf_vein_width);
+    // Twigs: the main shoot up the middle plus alternating side shoots (a spray, as on real conifer branches).
+    struct Twig { float ax, ay, bx, by; };
+    std::vector<Twig> twigs{{0, 0.03f, 0, 0.97f}};
+    const int sides = aspect > 0.45f ? 5 : 0;  // wide cards hold a spray; narrow ones a single shoot
+    for (int i = 0; i < sides; ++i) {
+        const float y = 0.15f + 0.7f * (float(i) + 0.5f) / float(sides), dir = (i & 1) ? 1.0f : -1.0f;
+        const float l = (0.42f - 0.25f * float(i) / float(sides)) * std::min(1.0f, half_w * 2.0f);
+        twigs.push_back({0, y, dir * l * 0.8f, y + l * 0.6f});
+    }
+    for (const Twig& tw : twigs) segs.push_back({tw.ax, tw.ay, tw.bx, tw.by, 0.007f});
+    const size_t n_twigs = segs.size();
+    for (size_t ti = 0; ti < twigs.size(); ++ti) {
+        const Twig& tw = twigs[ti];
+        const float tx = tw.bx - tw.ax, ty = tw.by - tw.ay, tl = std::hypot(tx, ty);
+        const float ux = tx / tl, uy = ty / tl;
+        const int n = std::max(3, int(float(per_side) * tl / 0.94f));
+        for (int side = -1; side <= 1; side += 2)
+            for (int i = 0; i < n; ++i) {
+                const float f = 0.03f + 0.95f * (float(i) + 0.5f * hash2(i + int(ti) * 97, side, seed)) / float(n);
+                const float a = ang + 0.25f * (hash2(i + int(ti) * 97, side + 7, seed) - 0.5f);
+                const float l = len * (0.75f + 0.5f * hash2(i + int(ti) * 97, side + 13, seed)) * (f > 0.9f ? 1.0f - (f - 0.9f) * 5.0f : 1.0f);
+                const float ca = std::cos(a), sa = std::sin(a) * float(side);  // rotate the twig direction by +-a
+                const float dx = ux * ca - uy * sa, dy = ux * sa + uy * ca;
+                const float bx = tw.ax + tx * f, by = tw.ay + ty * f;
+                segs.push_back({bx, by, bx + dx * l, by + dy * l, nw});
+            }
+    }
+    // Spatial bins along y: each pixel row only tests the segments that can reach it (thousands of needles).
+    constexpr int kBins = 64;
+    std::vector<std::vector<uint32_t>> bins(kBins);
+    for (size_t k = 0; k < segs.size(); ++k) {
+        const float lo = std::min(segs[k].ay, segs[k].by) - segs[k].w - 0.01f, hi = std::max(segs[k].ay, segs[k].by) + segs[k].w + 0.01f;
+        for (int b = std::max(0, int(lo * kBins)); b <= std::min(kBins - 1, int(hi * kBins)); ++b) bins[size_t(b)].push_back(uint32_t(k));
+    }
+    for (int j = 0; j < cell; ++j) {
+        const float y = 1.0f - (float(j) + 0.5f) / float(cell);
+        const std::vector<uint32_t>& row = bins[size_t(std::clamp(int(y * kBins), 0, kBins - 1))];
+        for (int i = 0; i < cell; ++i) {
+            const float x = ((float(i) + 0.5f) / float(cell) * 2.0f - 1.0f) * half_w;
+            float best = 1e9f, along = 0;
+            bool twig = false;
+            for (uint32_t k : row) {
+                const Seg& s = segs[k];
+                if (x < std::min(s.ax, s.bx) - s.w - 0.01f || x > std::max(s.ax, s.bx) + s.w + 0.01f) continue;
+                const float dx = s.bx - s.ax, dy = s.by - s.ay, l2 = dx * dx + dy * dy;
+                const float t = l2 > 0 ? std::clamp(((x - s.ax) * dx + (y - s.ay) * dy) / l2, 0.0f, 1.0f) : 0.0f;
+                const bool is_twig = k < n_twigs;
+                const float d = std::hypot(x - (s.ax + dx * t), y - (s.ay + dy * t)) - s.w * (is_twig ? 1.0f - 0.5f * t : 1.0f - 0.6f * t);
+                if (d < best) best = d, along = t, twig = is_twig;
+            }
+            const float px = 1.0f / float(cell);
+            const float a = std::clamp(0.5f - best / px, 0.0f, 1.0f);
+            const size_t o = size_t(oy + j) * size_t(atlas_w) + size_t(ox + i);
+            float c[3];
+            for (int ch = 0; ch < 3; ++ch)
+                c[ch] = twig ? sp.bark_color[ch] : sp.leaf_color[ch] * (0.85f + 0.3f * along);  // tips catch more light
+            uint8_t* p = &rgba[o * 4];
+            for (int ch = 0; ch < 3; ++ch) p[ch] = uint8_t(std::pow(std::clamp(c[ch], 0.0f, 1.0f), 1.0f / 2.2f) * 255.0f + 0.5f);
+            p[3] = uint8_t(a * 255.0f + 0.5f);
+            height[o] = a * (twig ? 0.6f : 0.4f);
+        }
+    }
+}
+
 void draw_cell(const Species& sp, int cell, uint32_t seed, int ox, int oy, int atlas_w, std::vector<float>& height,
                std::vector<uint8_t>& rgba) {
-    const int outline = std::clamp(sp.leaf_outline, 0, 6);
+    if (sp.leaf_outline == 7) return draw_needles(sp, cell, seed, ox, oy, atlas_w, height, rgba);
+    const int outline = std::clamp(sp.leaf_outline, 0, 7);
     const float aspect = std::max(0.05f, sp.leaf_aspect);  // card width / length: keeps spots round in 3D
     const int veins = std::max(0, sp.leaf_veins);
     const float spacing = veins > 0 ? 0.85f / float(veins) : 1.0f;  // along y between secondary veins
@@ -209,10 +287,11 @@ LeafTextures make_leaf_textures(const Species& sp, int cell) {
     const int cols = std::max(1, sp.leaf_atlas_cols), rows = std::max(1, sp.leaf_atlas_rows);
     // Cache by every parameter that affects the image (the studio regenerates on each edit).
     char buf[512];
-    std::snprintf(buf, sizeof buf, "%d %d %d %g %g %g %g %g %g %d %g %g %g %g %g %g %g %g %d %d %llu", sp.leaf_outline, sp.leaf_veins,
+    std::snprintf(buf, sizeof buf, "%d %d %d %g %g %g %g %g %g %d %g %g %g %g %g %g %g %g %d %d %llu %g %g %g %g", sp.leaf_outline, sp.leaf_veins,
                   cell, sp.leaf_vein_width, sp.leaf_holes, sp.leaf_variegation, sp.leaf_color[0], sp.leaf_color[1], sp.leaf_color[2],
                   sp.leaf_var_type, sp.leaf_var_color[0], sp.leaf_var_color[1], sp.leaf_var_color[2], sp.leaf_vein_color[0],
-                  sp.leaf_vein_color[1], sp.leaf_vein_color[2], sp.leaf_gloss, 0.0f, cols, rows, (unsigned long long)sp.seed);
+                  sp.leaf_vein_color[1], sp.leaf_vein_color[2], sp.leaf_gloss, sp.leaf_aspect, cols, rows, (unsigned long long)sp.seed,
+                  sp.needle_length, sp.needle_angle, sp.bark_color[0], sp.bark_color[1] + sp.bark_color[2] + (sp.deciduous ? sp.season * 1000.0f + sp.autumn_color[0] * 10.0f + sp.autumn_color[1] : 0.0f));
     static std::mutex mu;
     static std::map<Key, LeafTextures> cache;
     {
@@ -225,8 +304,18 @@ LeafTextures make_leaf_textures(const Species& sp, int cell) {
     t.color = {w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 0)};
     std::vector<float> height(size_t(w) * size_t(h), 0.0f);
     for (int r = 0; r < rows; ++r)
-        for (int c = 0; c < cols; ++c)
-            draw_cell(sp, cell, uint32_t(sp.seed * 31u + uint32_t(r * cols + c) * 977u + 1u), c * cell, r * cell, w, height, t.color.rgba);
+        for (int c = 0; c < cols; ++c) {
+            const uint32_t cs = uint32_t(sp.seed * 31u + uint32_t(r * cols + c) * 977u + 1u);
+            Species cell_sp = sp;  // season: every atlas variant turns at its own pace (mixed canopy colours)
+            if (sp.deciduous && sp.season > 0) {
+                const float k = std::clamp(sp.season * (0.55f + 0.9f * hash2(r, c, cs)), 0.0f, 1.0f);
+                for (int ch = 0; ch < 3; ++ch) {
+                    cell_sp.leaf_color[ch] += (sp.autumn_color[ch] - sp.leaf_color[ch]) * k;
+                    cell_sp.leaf_vein_color[ch] += (sp.autumn_color[ch] * 1.1f - sp.leaf_vein_color[ch]) * k;
+                }
+            }
+            draw_cell(cell_sp, cell, cs, c * cell, r * cell, w, height, t.color.rgba);
+        }
     // Fully transparent texels take the leaf colour so mipmaps never fringe dark.
     for (size_t i = 0; i < size_t(w) * size_t(h); ++i)
         if (t.color.rgba[i * 4 + 3] == 0)

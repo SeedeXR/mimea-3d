@@ -22,6 +22,10 @@ leaf_atlas_rows = 3
 leaf_cross = 1
 leaf_normal_round = 0.5
 
+# Season: deciduous; peak colour approximate, orange-brown in the dry season (Colophospermum).
+deciduous = 1
+autumn_color = 0.75 0.45 0.13
+
 [level0]
 length = 1
 taper = 0.85

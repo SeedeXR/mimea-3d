@@ -16,15 +16,20 @@ bark_color = 0.30 0.22 0.17
 leaf_color = 0.16 0.30 0.13
 bark_texture = textures/bark/Bark014_1K-JPG/Bark014_1K-JPG_Color.jpg
 bark_normal = textures/bark/Bark014_1K-JPG/Bark014_1K-JPG_NormalGL.jpg
-leaf_texture = textures/leaves/eztree/pine.png
-leaf_atlas_cols = 1
-leaf_atlas_rows = 1
 leaf_shape = 0
 leaf_segments = 1
 leaf_cross = 1
 leaf_normal_round = 0.5
 bark_roughness = textures/bark/Bark014_1K-JPG/Bark014_1K-JPG_Roughness.jpg
 bark_tile = 1.0
+
+leaf_gen = 1
+leaf_outline = 7
+leaf_veins = 12
+needle_length = 0.045
+needle_angle = 60
+leaf_atlas_cols = 2
+leaf_atlas_rows = 2
 
 [level0]
 whorl = 5

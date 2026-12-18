@@ -155,7 +155,8 @@ public:
     ~Generator();
     Generator(const Generator&) = delete;
     Generator& operator=(const Generator&) = delete;
-    uint64_t request(const mimea::Species& sp, int lods);  // returns the request serial
+    // texture_base: folder the species' texture paths are relative to (datasets), for texture-reading features.
+    uint64_t request(const mimea::Species& sp, int lods, const std::string& texture_base = "");  // returns the request serial
     bool poll(Result& out);                                 // newest finished result, if any
     bool busy() const;
 
@@ -166,6 +167,7 @@ private:
     bool stop_ = false, has_job_ = false, working_ = false, has_result_ = false;
     mimea::Species job_;
     int job_lods_ = 4;
+    std::string job_base_;
     uint64_t serial_ = 0, job_serial_ = 0;
     Result result_;
     std::thread worker_;

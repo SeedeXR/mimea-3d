@@ -67,7 +67,9 @@ struct Species {
     float leaf_cup = 0;        // blade halves fold about the midrib, degrees: + V (grasses), - drooping A (banana)
     // Generated leaf texture (houseplants, hero foliage): replaces leaf_texture when leaf_gen = 1.
     int leaf_gen = 0;
-    int leaf_outline = 0;      // 0 elliptic, 1 cordate (heart), 2 sagittate (arrow), 3 lanceolate, 4 obovate (fiddle), 5 split (Monstera), 6 oblique (Begonia)
+    int leaf_outline = 0;      // 0 elliptic, 1 cordate (heart), 2 sagittate (arrow), 3 lanceolate, 4 obovate (fiddle), 5 split (Monstera), 6 oblique (Begonia), 7 needle spray
+    float needle_length = 0.25f;   // outline 7: needle length, fraction of the card length (spruce ~0.05-0.1, pine ~0.2-0.35)
+    float needle_angle = 55.0f;    // outline 7: angle between needle and twig, degrees
     int leaf_veins = 7;        // secondary vein pairs
     float leaf_vein_width = 1.0f;  // relative vein width (Alocasia: bold)
     float leaf_vein_color[3] = {0.55f, 0.68f, 0.38f};
@@ -78,6 +80,10 @@ struct Species {
     float leaf_gloss = 0;      // 0 matte .. 1 glossy (roughness map)
     float leaf_translucency = 0.3f;  // light passing through leaves and petals (engines that support it)
     int leaf_atlas_rotate = 0; // quarter turns of each atlas cell (sideways leaf sets, grass strips)
+    // Seasons: deciduous plants colour and shed their leaves (autumn, or the dry season for African trees).
+    int deciduous = 0;         // 1: season affects this plant
+    float season = 0;          // 0 summer / growing season .. 1 late autumn / late dry season
+    float autumn_color[3] = {0.80f, 0.55f, 0.12f};  // peak colour (birch yellow, maple red, oak brown)
     int impostor_size = 512;   // billboard (impostor) texture resolution, px
     // Two-tone leaves: the underside (abaxial) gets its own colour, e.g. purple under Alocasia or red under
     // Begonia maculata. Leaves then become two single-sided layers (front + back), doubling leaf triangles.
@@ -227,7 +233,11 @@ struct LeafTextures {
 LeafTextures make_leaf_textures(const Species& sp, int cell);
 
 Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod);
-Model build_model(const Species& sp, int lod_count);
+// texture_base: folder the species' texture paths are relative to, for features that read textures (autumn
+// recolouring of photo leaf textures). Empty = textures are never read.
+Model build_model(const Species& sp, int lod_count, const std::string& texture_base = "");
+// PNG/JPEG file -> RGBA8 (top row first). False when unreadable.
+bool read_image(const std::string& path, Image& out);
 
 // Orthographic side view of `mesh` (flat shaded, leaf cells cut to ellipses) framed exactly like
 // the billboard quads: x in [cx-w, cx+w], y in [ymin, ymax], from build_lod's billboard bounds.
