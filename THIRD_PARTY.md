@@ -8,7 +8,7 @@ Mimea's code is Apache-2.0 (LICENSE). Nothing below is vendored in this reposito
 | Autodesk FBX SDK | FBX export; statically linked into release binaries | Autodesk FBX SDK licence: Mimea binaries that link it may be redistributed (section 1.1.3); the SDK itself (headers/libraries) is never placed in this repository |
 | Dear ImGui 1.93.1 (docking), Omar Cornut | Studio UI | MIT |
 | GLFW 3.4 + glad (GLFW deps) | Studio window, OpenGL loader | zlib / MIT |
-| stb_image (nothings/stb) | Studio texture loading | public domain / MIT |
+| stb_image / stb_image_write (nothings/stb) | Studio texture loading; core PNG writing (deflate) for impostors and generated leaf textures; PNG decoding in tests | public domain / MIT |
 | Lucide icons 1.94.0 (lucide-static) | Studio icon font | ISC |
 | Inter 4.1 (Rasmus Andersson) | Studio UI font | SIL OFL 1.1 |
 | nativefiledialog-extended 1.4.1 (Bernard Teo) | Studio native Open/Save/folder dialogs | zlib |

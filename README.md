@@ -48,7 +48,14 @@ build/studio/Mimea.app/Contents/MacOS/Mimea --frames 60 --screenshot ui.png   # 
 **Projects (`.mimea`).** Save writes a project: the plant (same keys as a `.species` preset) plus a
 trailing `[project]` block with export formats, LOD count and output folder (stored relative to the project,
 so a project folder can move). The CLI and MCP read `.mimea` files like presets.
-Library (230 presets in 13 PlantFactory categories), registry-driven properties with reset, undo/redo, a viewport (orbit/pan/zoom, LOD 0-3 or auto, wireframe, wind preview from the exported UV2 weights), Inspect (per-LOD triangles, sizes and budget checks), async export, a log console, toasts and shortcuts (F1).
+Library (239 presets in 14 categories, incl. Houseplants), registry-driven properties with reset, undo/redo, a viewport (orbit/pan/zoom, LOD 0-3 or auto, wireframe, wind preview from the exported UV2 weights), Inspect (per-LOD triangles, sizes and budget checks), async export, a log console, toasts and shortcuts (F1).
+
+**Generated leaf textures.** Set `leaf_gen = 1` and Mimea draws the leaf itself: outline (elliptic, cordate,
+sagittate, lanceolate, obovate, split Monstera), midrib and secondary veins, fenestrations, variegation (marbled,
+banded, margin) and gloss. It writes `<name>_leaf.png`, `_leaf_normal.png` and `_leaf_roughness.png` next to the
+model, and several variants share one atlas. The Houseplants presets (Monstera, pothos, Alocasia, fiddle-leaf fig,
+peace lily, snake plant, rubber plant, ZZ plant) and taro use it. Sizes come from extension services and floras,
+cited in each preset's header.
 
 ## Verify and render ("eyes")
 ```sh

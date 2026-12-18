@@ -678,7 +678,8 @@ void draw_properties(App& app, UiState& ui, double now) {
     struct G { const char* name; const char* icon; bool open; };
     static const G groups[] = {{"Plant", ICON_SPROUT, true},       {"Crown", ICON_TREE_DECIDUOUS, false}, {"Branching", ICON_GIT_BRANCH, true},
                                {"Leaves", ICON_LEAF, true},         {"Rosette", ICON_FLOWER_2, false},     {"Flowers", ICON_FLOWER, false},
-                               {"Fruit", ICON_CHERRY, false},       {"Forces", ICON_COMPASS, false},       {"Materials", ICON_PALETTE, false}};
+                               {"Fruit", ICON_CHERRY, false},       {"Forces", ICON_COMPASS, false},       {"Materials", ICON_PALETTE, false},
+                               {"Leaf texture", ICON_LAYOUT_GRID, false}};
     for (const G& g : groups) {
         if (!w::section(g.icon, g.name, g.open)) continue;
         if (!std::strcmp(g.name, "Branching")) {

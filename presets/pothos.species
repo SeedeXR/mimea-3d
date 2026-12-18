@@ -1,0 +1,44 @@
+# Houseplants: Golden pothos (Epipremnum aureum 'Golden'). Trailing vines, cordate glossy leaves streaked yellow.
+# Sizes: potted (juvenile) leaves 7.5-15 cm, cordate, entire (NC State plants.ces.ncsu.edu/plants/epipremnum-aureum);
+# glossy, spotted and streaked cream/yellow (RHS 91403). Shelf plant: the base sits 0.9 m up (soil level of a pot on
+# a shelf); place the pot there and the vines spill over its rim and hang.
+name = pothos
+seed = 5
+height = 1.2
+height_var = 0.3
+base_radius = 0.006
+flare = 0
+elevation = 0.9
+trunks = 7
+trunk_spread = 88
+levels = 1
+leaves_per_stem = 12
+leaf_start = 0.04
+leaf_size = 0.11
+leaf_size_var = 0.025
+leaf_aspect = 0.8
+leaf_shape = 0
+leaf_segments = 3
+leaf_bend = 15
+leaf_down_angle = 60
+leaf_atlas_cols = 2
+leaf_atlas_rows = 2
+leaf_gen = 1
+leaf_outline = 1
+leaf_veins = 5
+leaf_vein_width = 0.6
+leaf_variegation = 0.35
+leaf_var_type = 0
+leaf_var_color = 0.85 0.78 0.30
+leaf_gloss = 0.6
+leaf_color = 0.16 0.40 0.10
+leaf_vein_color = 0.28 0.48 0.16
+bark_color = 0.30 0.45 0.18
+
+[level0]
+length = 1
+taper = 0.5
+gravity = 190
+curve_var = 20
+wobble = 6
+segments = 12

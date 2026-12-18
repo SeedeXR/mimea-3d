@@ -28,6 +28,12 @@
 | leaf_cup | 0 | degrees | blade halves fold about the midrib: + V/channelled (*Strelitzia*), - drooping (*Musa*). LOD0-1 only |
 | leaf_wave | 0 | fraction | margin ruffle amplitude of the half-width (*Canna*, *Zantedeschia*). LOD0 only |
 | leaf_waves | 4 | count | ruffles per margin |
+| leaf_gen | 0 | 0/1 | 1: generate the leaf texture (replaces leaf_texture); use leaf_shape 0 cards and an atlas (e.g. 2 x 2) for variants |
+| leaf_outline | 0 | enum | 0 elliptic, 1 cordate, 2 sagittate (scalloped), 3 lanceolate, 4 obovate/fiddle, 5 split (Monstera) |
+| leaf_veins, leaf_vein_width, leaf_vein_color | 7, 1, green | count, relative, rgb | secondary vein pairs; bold light veins = Alocasia |
+| leaf_holes | 0 | 0..1 | fenestrations and margin splits |
+| leaf_variegation, leaf_var_type, leaf_var_color | 0, 0, cream | 0..1, enum, rgb | 0 marbled streaks (pothos), 1 cross bands (snake plant), 2 margin band |
+| leaf_gloss | 0 | 0..1 | glossy leaves get a roughness map |
 | basal_leaves, basal_angle, basal_leaf_size | 0, 30, 0 | count, degrees from vertical, m (0 = leaf_size) | ground rosette (grasses, agave, tulip, water lily) |
 | flower_petals, flower_size, flower_cup, flower_chance | 0, 0.03, 80, 1 | count, m, degrees (90 open, ~25 cup), 0..1 | flower head at each last-level stem tip |
 | flower_color, flower_texture | 0.92 0.85 0.35, – | | flower material |
@@ -68,6 +74,7 @@
 | wobble | 0 | random kink per segment, degrees (gnarled branches) |
 | break_chance | 0 | probability a stem of this order is snapped off: blunt stub, nothing beyond (old/dead trees, browsing) |
 | break_at | 0.6 | where along the stem it snaps, fraction (+-0.2) |
+| break_below | 0 | > 0: only stems attached below this fraction of their parent snap (forest self-pruning: dead stubs under the live crown) |
 
 ## Leaf spray cards
 `textures/leaves/eztree/{oak,ash,aspen,pine}.png` are whole sprays on one card (MIT, from ez-tree; `fetch_datasets.py` downloads them with their LICENSE). Use them with `leaf_atlas_cols = rows = 1`, `leaf_aspect = 1`, `leaf_cross = 1`, and `leaf_size` ≈ the spray length (0.4-0.8 m). ash = compound/pinnate leaves (African savanna and miombo trees), pine = conifer sprays, aspen = autumn yellow.

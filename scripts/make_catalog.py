@@ -115,9 +115,14 @@ def leafless(p):
 
 
 def v_forest(p):
+    # Forest-grown: taller, narrower crown, and a clear lower trunk. The shaded lower limbs are not removed but
+    # self-pruned: they remain as short dead stubs (break_below), as on real forest-grown trunks.
     setv(p, "height", num(p, "height", 10) * 1.1)
-    setv(p, "start", min(0.8, num(p, "start", 0.2, 0) + 0.25), 0)
+    crown_base = min(0.8, num(p, "start", 0.2, 0) + 0.25)
     setv(p, "length", num(p, "length", 0.5, 1) * 0.75, 1)
+    setv(p, "break_chance", 0.85, 1)
+    setv(p, "break_below", f"{crown_base:.3g}", 1)
+    setv(p, "break_at", 0.12, 1)
 
 
 def v_urban(p):

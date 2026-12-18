@@ -31,6 +31,7 @@ struct LevelParams {
     float wobble = 0.0f;       // random deviation per segment, degrees (gnarled, natural branches)
     float break_chance = 0.0f; // probability a stem of this order is snapped off: a blunt stub, nothing beyond
     float break_at = 0.6f;     // where along the stem it snaps (fraction, +-0.2 random)
+    float break_below = 0.0f;  // > 0: only stems attached below this fraction of their parent snap (self-pruning)
 };
 
 struct Species {
@@ -63,6 +64,17 @@ struct Species {
     int leaf_shape = 0;        // outline: 0 card (for atlas textures), 1 ellipse/lanceolate, 2 blade (grass)
     float leaf_thickness = 0;  // > 0: solid lens-shaped leaves (succulents), metres at the widest point
     float leaf_cup = 0;        // blade halves fold about the midrib, degrees: + V (grasses), - drooping A (banana)
+    // Generated leaf texture (houseplants, hero foliage): replaces leaf_texture when leaf_gen = 1.
+    int leaf_gen = 0;
+    int leaf_outline = 0;      // 0 elliptic, 1 cordate (heart), 2 sagittate (arrow), 3 lanceolate, 4 obovate (fiddle), 5 split (Monstera)
+    int leaf_veins = 7;        // secondary vein pairs
+    float leaf_vein_width = 1.0f;  // relative vein width (Alocasia: bold)
+    float leaf_vein_color[3] = {0.55f, 0.68f, 0.38f};
+    float leaf_holes = 0;      // fenestrations and margin splits, 0..1 (Monstera)
+    float leaf_variegation = 0;  // 0..1 amount of the second colour
+    int leaf_var_type = 0;     // 0 marbled streaks (pothos), 1 cross bands (snake plant), 2 margin band
+    float leaf_var_color[3] = {0.92f, 0.86f, 0.45f};
+    float leaf_gloss = 0;      // 0 matte .. 1 glossy (roughness map)
     float leaf_wave = 0;       // margin ruffle amplitude, fraction of the half-width (maize, banana, kale)
     int leaf_waves = 4;        // ruffles per margin along the blade
     int basal_leaves = 0;      // rosette leaves from the ground (grasses, perennials, agave, water lily)
@@ -180,7 +192,17 @@ struct Model {
     std::vector<Mesh> lods;
     std::vector<LodSettings> lod_settings;
     Image impostor;  // baked view for the billboard LOD; written as <name>_impostor.png
+    // Other generated images, written next to the model under these file names (materials reference them).
+    std::vector<std::pair<std::string, Image>> images;
 };
+
+// Procedural leaf atlas (leaf_atlas_cols x leaf_atlas_rows variants, `cell` px each) from the leaf_gen
+// parameters: colour with the outline in alpha, tangent-space normal map, and a 4x4 metallic-roughness map
+// when leaf_gloss > 0. Base of the leaf at the bottom of each cell (v = 0), tip at the top. Cached.
+struct LeafTextures {
+    Image color, normal, roughness;
+};
+LeafTextures make_leaf_textures(const Species& sp, int cell);
 
 Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod);
 Model build_model(const Species& sp, int lod_count);

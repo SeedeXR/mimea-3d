@@ -45,7 +45,7 @@ curve_var = 10
 wobble = 4
 segments = 8
 branches = 10
-start = 0.7
+start = 0.45
 
 [level1]
 length = 0.675
@@ -57,6 +57,9 @@ wobble = 10
 segments = 8
 branches = 12
 start = 0.2
+break_chance = 0.85
+break_below = 0.7
+break_at = 0.12
 
 [level2]
 length = 0.45

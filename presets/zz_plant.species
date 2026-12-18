@@ -1,0 +1,39 @@
+# Houseplants: ZZ plant (Zamioculcas zamiifolia), native to East Africa incl. Tanzania. Upright pinnate leaves
+# from a tuberous rhizome; glossy, leathery elliptic leaflets.
+# Sizes: 0.6-1.2 m (NC State plants.ces.ncsu.edu/plants/zamioculcas-zamiifolia); leaves 40-60 cm with 6-8 leaflet
+# pairs (RHS 19185). Leaflet size: estimate (no flora value found).
+name = zz_plant
+seed = 3
+height = 0.65
+height_var = 0.12
+base_radius = 0.008
+flare = 0.3
+trunks = 9
+trunk_spread = 24
+levels = 1
+leaves_per_stem = 14
+leaf_arrangement = 1
+leaf_start = 0.35
+leaf_size = 0.1
+leaf_size_var = 0.01
+leaf_aspect = 0.45
+leaf_shape = 0
+leaf_segments = 2
+leaf_down_angle = 55
+leaf_atlas_cols = 2
+leaf_atlas_rows = 2
+leaf_gen = 1
+leaf_outline = 0
+leaf_veins = 6
+leaf_vein_width = 0.4
+leaf_gloss = 0.95
+leaf_color = 0.06 0.20 0.06
+leaf_vein_color = 0.10 0.26 0.09
+bark_color = 0.24 0.36 0.14
+
+[level0]
+length = 1
+taper = 0.55
+gravity = 12
+curve_var = 8
+segments = 6

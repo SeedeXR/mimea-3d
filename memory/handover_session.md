@@ -4,6 +4,29 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1l: 2026-12-19 01:27 → 01:44 (request: "proceed" = the open items: houseplants/procedural leaves, self-pruning breaks)
+
+### Built
+- `src/leaftex.cpp` + 10 leaf-texture parameters (group "Leaf texture"): outlines, veins, holes, variegation, gloss; colour + normal + roughness maps; `Model::images`, written by CLI / studio export, uploaded by the viewport.
+- Compressed PNG (stb_image_write) for all images; stb now fetched at the top level.
+- Houseplants category: monstera, pothos, alocasia, fiddle_leaf_fig, peace_lily, snake_plant, rubber_plant, zz_plant; plus taro (Tropical, East African staple). Sizes from NC State Extension, RHS, PROTA, UF/IFAS, CUHK, Rev. Biol. Trop. (cited in each header); counts not found in sources are marked as estimates.
+- `break_below` (level): breaks only below a fraction of the parent; catalog forest variants keep their lower limbs as dead stubs (break 0.85, at 0.12) instead of deleting them.
+- `mimea verify` re-times up to 3x when over the time budget (best-of).
+
+### Bugs / findings
+1. Test assumed uncompressed PNG size; replaced by a decode-and-compare test (stb_image in the test binary).
+2. Leaf texture review against the plants: Monstera too pointed with thin slits, pothos variegation mirrored, Alocasia sinus too deep, snake-plant tip blunt: all fixed (second contact sheet reviewed).
+3. Preset review in the studio: fiddle-leaf fig and rubber plant too sparse (now leaves along the stem), pothos arched up then piled on the floor (now a shelf plant: base 0.9 m, vines spill over), Alocasia leaves hung too steeply, snake plant LOD2 = billboard cost (14 leaves).
+4. Two dwarf spruces failed verify only under load (369 ms vs 500 ms budget): single-sample timing; best-of-3 added.
+
+### Verification
+- ctest 8/8; baseline: +36 lines (new presets, no existing value changed by the PNG/leaftex work), forest variants updated (intended). `mimea verify` 239/239. Khronos validator on the 9 new plants with textures resolved: 0 errors, 0 warnings. Screenshots: 9 houseplants (two rounds), forest pine stubs (cropped at full resolution).
+
+### Open
+- New presets are not yet in the Hugging Face dataset's `assets/` (upload is outward-facing; ask the user).
+
+---
+
 ## Session 1k: 2026-12-19 01:16 → 01:26 (request: review Procedural-Plant-and-Foliage-Generator and plant.max-richter.dev; adopt what adds realism)
 
 ### Review

@@ -216,6 +216,7 @@ GlViewport::~GlViewport() {
     if (impostor_tex_) glDeleteTextures(1, &impostor_tex_);
     if (white_tex_) glDeleteTextures(1, &white_tex_);
     for (unsigned t : uploaded_) glDeleteTextures(1, &t);
+    for (auto& [name, id] : generated_) glDeleteTextures(1, &id);
     glDeleteProgram(prog_);
     glDeleteProgram(grid_prog_);
     glDeleteVertexArrays(1, &grid_vao_);
@@ -276,19 +277,26 @@ unsigned GlViewport::texture(const std::string& path) {
 void GlViewport::set_model(const mimea::Model* m, const mimea::Species&, const std::string& datasets_dir) {
     clear_model();
     if (!m) return;
-    if (impostor_tex_) glDeleteTextures(1, &impostor_tex_), impostor_tex_ = 0;
-    if (!m->impostor.rgba.empty()) {  // the impostor exists only in memory: upload it directly
-        glGenTextures(1, &impostor_tex_);
-        glBindTexture(GL_TEXTURE_2D, impostor_tex_);
-        std::vector<unsigned char> flipped(m->impostor.rgba.size());
-        const size_t row = size_t(m->impostor.width) * 4;
-        for (int y = 0; y < m->impostor.height; ++y)
-            std::copy_n(&m->impostor.rgba[size_t(m->impostor.height - 1 - y) * row], row, &flipped[size_t(y) * row]);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, m->impostor.width, m->impostor.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, flipped.data());
+    // Images that exist only in memory (impostor, generated leaf atlas): upload directly, rows flipped to GL order.
+    auto upload = [](const mimea::Image& img) {
+        unsigned id = 0;
+        glGenTextures(1, &id);
+        glBindTexture(GL_TEXTURE_2D, id);
+        std::vector<unsigned char> flipped(img.rgba.size());
+        const size_t row = size_t(img.width) * 4;
+        for (int y = 0; y < img.height; ++y) std::copy_n(&img.rgba[size_t(img.height - 1 - y) * row], row, &flipped[size_t(y) * row]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, img.width, img.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, flipped.data());
         glGenerateMipmap(GL_TEXTURE_2D);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    }
+        return id;
+    };
+    if (impostor_tex_) glDeleteTextures(1, &impostor_tex_), impostor_tex_ = 0;
+    if (!m->impostor.rgba.empty()) impostor_tex_ = upload(m->impostor);
+    for (auto& [name, id] : generated_) glDeleteTextures(1, &id);
+    generated_.clear();
+    for (const auto& [file, img] : m->images)
+        if (file == m->materials[mimea::kLeaf].texture) generated_[file] = upload(img);  // the viewport shades without normal maps
     float ymin = 1e30f, ymax = -1e30f;
     for (const mimea::Mesh& mesh : m->lods) {
         std::vector<DrawPart> lod;
@@ -327,6 +335,7 @@ void GlViewport::set_model(const mimea::Model* m, const mimea::Species&, const s
             d.two_sided = mt.double_sided;
             d.alpha_mask = mt.alpha_mask;
             if (p.material == mimea::kImpostor) d.tex = impostor_tex_, d.alpha_mask = true;
+            else if (auto g = generated_.find(mt.texture); g != generated_.end()) d.tex = g->second;
             else if (!mt.texture.empty()) d.tex = texture((std::filesystem::path(datasets_dir) / mt.texture).string());
             if (!mt.texture.empty() && !d.tex && p.material != mimea::kImpostor) std::fill(d.color, d.color + 3, 0.6f);  // missing texture: neutral grey
             lod.push_back(d);

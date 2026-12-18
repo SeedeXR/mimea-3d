@@ -5,6 +5,7 @@
 #include <fstream>
 
 #include "mimea.h"
+#include "stb_image_write.h"
 
 namespace mimea {
 
@@ -125,64 +126,20 @@ Image bake_impostor(const Mesh& mesh, const Skeleton& sk, const Species& sp, int
 }
 
 namespace {
-uint32_t crc32(const uint8_t* d, size_t n, uint32_t c = 0) {
-    static const std::array<uint32_t, 256> table = [] {
-        std::array<uint32_t, 256> t{};
-        for (uint32_t i = 0; i < 256; ++i) {
-            uint32_t v = i;
-            for (int k = 0; k < 8; ++k) v = (v & 1) ? 0xEDB88320u ^ (v >> 1) : v >> 1;
-            t[i] = v;
-        }
-        return t;
-    }();
-    c = ~c;
-    for (size_t i = 0; i < n; ++i) c = table[(c ^ d[i]) & 0xFF] ^ (c >> 8);
-    return ~c;
-}
-void be32(std::vector<uint8_t>& o, uint32_t v) {
-    for (int s = 24; s >= 0; s -= 8) o.push_back(uint8_t(v >> s));
-}
-void chunk(std::ofstream& f, const char* type, const std::vector<uint8_t>& data) {
-    std::vector<uint8_t> c;
-    be32(c, uint32_t(data.size()));
-    c.insert(c.end(), type, type + 4);
-    c.insert(c.end(), data.begin(), data.end());
-    be32(c, crc32(c.data() + 4, c.size() - 4));
-    f.write(reinterpret_cast<const char*>(c.data()), std::streamsize(c.size()));
-}
 }  // namespace
 
 // ponytail: stored (uncompressed) deflate blocks, ~1 MB for 512x512. Swap in zlib/miniz deflate
 // if impostor file size matters.
 bool write_png(const Image& img, const std::string& path, std::string& err) {
+    if (img.width <= 0 || img.height <= 0 || img.rgba.size() != size_t(img.width) * size_t(img.height) * 4)
+        return err = "invalid image for " + path, false;
     std::ofstream f(path, std::ios::binary);
     if (!f) return err = "cannot write " + path, false;
-    f.write("\x89PNG\r\n\x1a\n", 8);
-    std::vector<uint8_t> ihdr;
-    be32(ihdr, uint32_t(img.width));
-    be32(ihdr, uint32_t(img.height));
-    ihdr.insert(ihdr.end(), {8, 6, 0, 0, 0});  // 8-bit RGBA
-    chunk(f, "IHDR", ihdr);
-
-    std::vector<uint8_t> raw;  // filter byte 0 + row
-    const size_t row = size_t(img.width) * 4;
-    for (int y = 0; y < img.height; ++y) {
-        raw.push_back(0);
-        raw.insert(raw.end(), img.rgba.begin() + std::ptrdiff_t(size_t(y) * row), img.rgba.begin() + std::ptrdiff_t(size_t(y + 1) * row));
-    }
-    std::vector<uint8_t> z = {0x78, 0x01};
-    for (size_t off = 0; off < raw.size() || off == 0; off += 65535) {
-        const size_t n = std::min<size_t>(65535, raw.size() - off);
-        z.push_back(off + n >= raw.size() ? 1 : 0);
-        z.insert(z.end(), {uint8_t(n), uint8_t(n >> 8), uint8_t(~n), uint8_t(~n >> 8)});
-        z.insert(z.end(), raw.begin() + std::ptrdiff_t(off), raw.begin() + std::ptrdiff_t(off + n));
-        if (raw.empty()) break;
-    }
-    uint32_t s1 = 1, s2 = 0;  // Adler-32
-    for (uint8_t b : raw) s1 = (s1 + b) % 65521, s2 = (s2 + s1) % 65521;
-    be32(z, (s2 << 16) | s1);
-    chunk(f, "IDAT", z);
-    chunk(f, "IEND", {});
+    static const bool level_set = (stbi_write_png_compression_level = 9, true);  // once, thread-safe: small files ship in games
+    (void)level_set;
+    auto sink = [](void* ctx, void* data, int size) { static_cast<std::ofstream*>(ctx)->write(static_cast<const char*>(data), size); };
+    if (!stbi_write_png_to_func(sink, &f, img.width, img.height, 4, img.rgba.data(), img.width * 4))
+        return err = "png encoding failed: " + path, false;
     return f.good() || (err = "write failed: " + path, false);
 }
 

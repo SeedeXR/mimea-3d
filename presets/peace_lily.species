@@ -1,0 +1,48 @@
+# Houseplants: Peace lily (Spathiphyllum wallisii). Basal rosette of glossy lanceolate leaves; white spathes.
+# Sizes: 0.3-0.5 m (NC State plants.ces.ncsu.edu/plants/spathiphyllum; NParks 2465); spathe white, ovate, up to
+# 15 cm with a cream spadix (RHS 17623). Leaf size for this species: estimate within the genus range.
+name = peace_lily
+seed = 6
+height = 0.45
+height_var = 0.06
+base_radius = 0.003
+flare = 0
+levels = 1
+leaves_per_stem = 0
+trunks = 4
+trunk_spread = 14
+basal_leaves = 16
+basal_angle = 32
+basal_leaf_size = 0.32
+leaf_aspect = 0.32
+leaf_shape = 0
+leaf_segments = 5
+leaf_bend = 40
+leaf_cup = 12
+leaf_atlas_cols = 2
+leaf_atlas_rows = 2
+leaf_gen = 1
+leaf_outline = 3
+leaf_veins = 10
+leaf_vein_width = 0.7
+leaf_gloss = 0.8
+leaf_color = 0.06 0.20 0.06
+leaf_vein_color = 0.12 0.30 0.10
+flower_petals = 1
+flower_size = 0.11
+flower_cup = 30
+flower_chance = 1
+flower_color = 0.96 0.97 0.93
+fruits_per_stem = 1
+fruit_axis = 1
+fruit_start = 0.96
+fruit_size = 0.012
+fruit_elong = 3.5
+fruit_color = 0.93 0.88 0.68
+bark_color = 0.24 0.40 0.18
+
+[level0]
+length = 1
+taper = 0.3
+curve_var = 10
+segments = 5

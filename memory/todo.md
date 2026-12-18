@@ -57,8 +57,10 @@ Legend:
 - [ ] Windows installer: click through install, `.mimea` double-click and uninstall on a real Windows machine (CI only builds it).
 - [ ] Linux release DEBs on the oldest supported distro (ubuntu-22.04 runner) so glibc requirements stay low; AppImage.
 - [x] ~~Decide the public dataset download URL~~ The dataset is public (2026-12-19); in-app Download (curl-based, resumable) and page link use it.
-- [ ] Houseplants/aroids (Monstera, Philodendron, Alocasia, Begonia): procedural leaf outlines with lobes/fenestration and vein textures; two-tone (abaxial) leaves. Concepts from the adremeaux review (GPL: independent implementation only).
-- [ ] `break` bias toward lower crown (self-pruning conifer stubs).
+- [x] Houseplants: procedural leaf textures (outline, veins, fenestration, variegation, gloss) and 8 houseplant presets + taro, sizes from cited sources.
+- [ ] Two-tone leaves (abaxial colour: Alocasia purple undersides) need a back-face material per engine; Begonia/Calathea patterns.
+- [ ] Upload the new houseplant assets to the Hugging Face dataset (ask first: public).
+- [x] `break_below`: self-pruning stubs under the live crown (catalog forest variants).
 - [ ] Verify the in-app download on Windows (curl.exe from System32) and Linux desktops by hand; CI covers it with file:// URLs only.
 - [x] Studio: native Open/Save As/folder dialogs (nativefiledialog-extended; Linux via xdg-desktop-portal), Open Recent (persisted), Library thumbnails (list + grid, disk-cached), side-by-side LOD compare, Reveal in file manager.
 - [ ] Native dialogs and Reveal on Windows and Linux desktops: built and unit-tested with fakes, but not yet clicked through by a person.

@@ -35,7 +35,7 @@ struct Grower {
         r = s.radius[i] + (s.radius[i + 1] - s.radius[i]) * u;
     }
 
-    void grow(int level, Vec3 origin, Vec3 dir, float len, float r0) {
+    void grow(int level, Vec3 origin, Vec3 dir, float len, float r0, float attach_t = 0.5f) {
         const LevelParams& L = sp.level[level];
         Stem stem;
         stem.level = level;
@@ -49,7 +49,9 @@ struct Grower {
         // thick blunt stub (capped by the mesher); nothing grows beyond it. Random draws happen only when the
         // level can break, so presets without breaks generate exactly as before.
         int n_keep = n;
-        if (level > 0 && L.break_chance > 0 && rng.uniform() < L.break_chance)
+        float chance = L.break_chance;  // break_below: shaded lower stems die first (stubs on a clear trunk)
+        if (L.break_below > 0) chance *= 1.0f - std::clamp((attach_t - L.break_below + 0.05f) / 0.1f, 0.0f, 1.0f);
+        if (level > 0 && chance > 0 && rng.uniform() < chance)
             n_keep = std::clamp(int(std::lround(float(n) * std::clamp(rng.vary(L.break_at, 0.2f), 0.1f, 0.95f))), 1, n - 1 > 0 ? n - 1 : 1);
         const bool broken = n_keep < n;
         const float keep = float(n_keep) / float(n);  // kept fraction of the planned stem
@@ -103,7 +105,7 @@ struct Grower {
                 float clen = len * std::max(0.05f, rng.vary(C.length, C.length_var));
                 if (level == 0) clen *= crown_shape(sp.crown_shape, (t - L.start) / std::max(1e-3f, 1.0f - L.start));
                 float cr = std::min(ar * 0.95f, r0 * C.radius_ratio * std::sqrt(std::max(0.05f, clen / len)));
-                if (clen > 1e-3f) grow(level + 1, ap, cd, clen, cr);
+                if (clen > 1e-3f) grow(level + 1, ap, cd, clen, cr, t);
             }
         }
 
@@ -637,6 +639,19 @@ Model build_model(const Species& sp, int lod_count) {
     const Skeleton sk = generate(sp);
     MIMEA_LOG_DEBUG("%s: skeleton %zu stems, %zu leaves, %zu fruits", sp.name.c_str(), sk.stems.size(), sk.leaves.size(), sk.fruits.size());
     for (const LodSettings& l : m.lod_settings) m.lods.push_back(build_lod(sk, sp, l));
+    if (sp.leaf_gen) {  // procedural leaf atlas replaces leaf_texture; files are written next to the model
+        LeafTextures t = make_leaf_textures(sp, 512);
+        Material& lm = m.materials[kLeaf];
+        lm.texture = sp.name + "_leaf.png", lm.normal_texture = sp.name + "_leaf_normal.png";
+        lm.alpha_mask = true;
+        for (int c = 0; c < 3; ++c) lm.color[c] = sp.leaf_tint[c];
+        m.images.push_back({lm.texture, std::move(t.color)});
+        m.images.push_back({lm.normal_texture, std::move(t.normal)});
+        if (!t.roughness.rgba.empty()) {
+            lm.roughness_texture = sp.name + "_leaf_roughness.png";
+            m.images.push_back({lm.roughness_texture, std::move(t.roughness)});
+        }
+    }
     if (m.lod_settings.back().billboard) {
         m.impostor = bake_impostor(m.lods.size() > 1 ? m.lods[1] : m.lods[0], sk, sp, 512);
         m.materials[kImpostor].texture = sp.name + "_impostor.png";  // written next to the model

@@ -26,9 +26,21 @@ endif()
 option(MIMEA_WITH_FBXSDK "Build FBX export with the Autodesk FBX SDK" ON)
 set(FBXSDK_ROOT "$ENV{FBXSDK_ROOT}" CACHE PATH "Autodesk FBX SDK directory (contains include/ and lib/)")
 
+# stb_image_write (public domain, pinned): compressed PNGs for impostors and generated leaf textures.
+include(FetchContent)
+FetchContent_Declare(stb URL https://github.com/nothings/stb/archive/21866938dc8288aec83f31bb02e655a0d3847cd7.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP ON)
+FetchContent_MakeAvailable(stb)
+
 add_library(mimea_core STATIC
-  src/species.cpp src/generator.cpp src/export_gltf.cpp src/export_text.cpp src/export_fbx.cpp src/impostor.cpp src/log.cpp src/params.cpp)
+  src/species.cpp src/generator.cpp src/export_gltf.cpp src/export_text.cpp src/export_fbx.cpp src/impostor.cpp src/log.cpp src/params.cpp
+  src/leaftex.cpp src/png_stb.cpp)
 target_include_directories(mimea_core PUBLIC src "${CMAKE_BINARY_DIR}/generated")
+target_include_directories(mimea_core SYSTEM PRIVATE "${stb_SOURCE_DIR}")
+if(MSVC)
+  set_source_files_properties(src/png_stb.cpp PROPERTIES COMPILE_OPTIONS "/W0")
+else()
+  set_source_files_properties(src/png_stb.cpp PROPERTIES COMPILE_OPTIONS "-w")
+endif()
 find_package(Threads REQUIRED)
 target_link_libraries(mimea_core PUBLIC Threads::Threads)
 if(MSVC)
@@ -86,6 +98,7 @@ include(CTest)
 if(BUILD_TESTING)
   add_executable(mimea_tests tests/tests.cpp)
   target_link_libraries(mimea_tests PRIVATE mimea_core)
+  target_include_directories(mimea_tests SYSTEM PRIVATE "${stb_SOURCE_DIR}")  # stb_image: decode written PNGs
   target_compile_definitions(mimea_tests PRIVATE MIMEA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
   if(MIMEA_WITH_FBXSDK)
     target_compile_definitions(mimea_tests PRIVATE MIMEA_WITH_FBXSDK)

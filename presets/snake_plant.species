@@ -1,0 +1,39 @@
+# Houseplants: Snake plant (Dracaena trifasciata, syn. Sansevieria), native to West and West-Central Africa.
+# Stiff upright sword leaves from a rhizome, dark green with light grey-green cross bands.
+# Sizes: 1-1.5 m tall (RHS 16430); leaves up to 1.2 m x 5-10 cm, lanceolate-linear, entire, basal rosette
+# (NC State plants.ces.ncsu.edu/plants/dracaena-trifasciata). Leaf count: estimate.
+name = snake_plant
+seed = 8
+height = 0.9
+height_var = 0.15
+base_radius = 0.004
+flare = 0
+levels = 1
+trunks = 0
+leaves_per_stem = 0
+basal_leaves = 14
+basal_angle = 9
+basal_spread = 0.06
+basal_leaf_size = 0.85
+leaf_aspect = 0.08
+leaf_shape = 0
+leaf_segments = 4
+leaf_bend = 6
+leaf_cup = 28
+leaf_atlas_cols = 2
+leaf_atlas_rows = 2
+leaf_gen = 1
+leaf_outline = 3
+leaf_veins = 0
+leaf_vein_width = 0.4
+leaf_variegation = 0.5
+leaf_var_type = 1
+leaf_var_color = 0.40 0.50 0.36
+leaf_gloss = 0.3
+leaf_color = 0.07 0.18 0.07
+leaf_vein_color = 0.10 0.22 0.09
+bark_color = 0.20 0.30 0.14
+
+[level0]
+length = 1
+segments = 2

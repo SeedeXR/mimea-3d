@@ -1,0 +1,37 @@
+# Houseplants: Fiddle-leaf fig (Ficus lyrata), native to West and Central Africa. Obovate-lyrate, puckered,
+# dull (not glossy) leaves with prominent veins on a woody stem.
+# Sizes: indoor 0.6-3 m; blade 20-45 cm (NC State plants.ces.ncsu.edu/plants/ficus-lyrata; UF/IFAS ST254);
+# petiole 1.9-3.8 cm (Flora of Tropical Africa via plants.jstor.org). Leaf count: estimate.
+name = fiddle_leaf_fig
+seed = 4
+height = 1.7
+height_var = 0.2
+base_radius = 0.022
+flare = 0.1
+levels = 1
+leaves_per_stem = 24
+leaf_start = 0.38
+leaf_size = 0.33
+leaf_size_var = 0.06
+leaf_aspect = 0.72
+leaf_shape = 0
+leaf_segments = 4
+leaf_bend = 18
+leaf_down_angle = 55
+leaf_atlas_cols = 2
+leaf_atlas_rows = 2
+leaf_gen = 1
+leaf_outline = 4
+leaf_veins = 8
+leaf_vein_width = 1.6
+leaf_gloss = 0.2
+leaf_color = 0.12 0.28 0.07
+leaf_vein_color = 0.40 0.55 0.24
+bark_color = 0.38 0.33 0.26
+
+[level0]
+length = 1
+taper = 0.7
+curve_var = 6
+segments = 8
+

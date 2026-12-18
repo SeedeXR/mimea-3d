@@ -12,6 +12,10 @@
 #include <vector>
 #include <sstream>
 
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#include "stb_image.h"
+
 #include "mimea.h"
 #include "params.h"
 #include "log.h"
@@ -120,6 +124,57 @@ static void test_logging() {
     CHECK(parse_log_level("debug", l) && l == LogLevel::Debug && !parse_log_level("loud", l));
 }
 
+static std::string slurp(const fs::path& p);
+static void test_leaf_textures(const fs::path& out) {
+    Species sp;
+    sp.name = "leafy";
+    sp.leaf_gen = 1;
+    sp.leaf_outline = 5;
+    sp.leaf_atlas_cols = sp.leaf_atlas_rows = 2;
+    sp.leaf_size = 0.3f;
+    sp.leaves_per_stem = 6;
+    sp.levels = 2;
+    sp.level[0].branches = 3;
+    auto transparent_inside = [](const Image& img, int cell) {  // holes: transparent texels in the blade's core
+        size_t n = 0;
+        for (int y = cell / 4; y < cell * 3 / 4; ++y)
+            for (int x = cell / 4; x < cell * 3 / 4; ++x) n += img.rgba[(size_t(y) * size_t(img.width) + size_t(x)) * 4 + 3] < 128;
+        return n;
+    };
+    const LeafTextures solid = make_leaf_textures(sp, 128);
+    CHECK(solid.color.width == 256 && solid.color.height == 256 && solid.normal.width == 256 && solid.roughness.rgba.empty());
+    size_t opaque = 0, clear = 0;
+    for (size_t i = 3; i < solid.color.rgba.size(); i += 4) opaque += solid.color.rgba[i] == 255, clear += solid.color.rgba[i] == 0;
+    CHECK(opaque > 256u * 256u / 5 && clear > 256u * 256u / 10);  // a leaf with a background
+    bool normals_up = true;
+    for (size_t i = 2; i < solid.normal.rgba.size(); i += 4) normals_up &= solid.normal.rgba[i] >= 128;
+    CHECK(normals_up);  // tangent-space normals point out of the surface
+    sp.leaf_holes = 0.9f;
+    sp.leaf_gloss = 0.8f;
+    const LeafTextures holed = make_leaf_textures(sp, 128);
+    CHECK(transparent_inside(holed.color, 128) > transparent_inside(solid.color, 128) + 20);  // fenestrations
+    CHECK(holed.roughness.width == 4 && holed.roughness.rgba[1] < 128);                     // glossy: low roughness
+    const LeafTextures again = make_leaf_textures(sp, 128);
+    CHECK(again.color.rgba == holed.color.rgba);  // deterministic (and cached)
+    for (int o = 0; o <= 5; ++o) {  // every outline draws a leaf
+        sp.leaf_outline = o;
+        sp.leaf_holes = 0;
+        const LeafTextures t = make_leaf_textures(sp, 64);
+        size_t a = 0;
+        for (size_t i = 3; i < t.color.rgba.size(); i += 4) a += t.color.rgba[i] > 128;
+        CHECK(a > t.color.rgba.size() / 4 / 8);
+    }
+    // In a model: the leaf material points at the generated files, which the exporters reference.
+    sp.leaf_outline = 1;
+    const Model m = build_model(sp, 4);
+    CHECK(m.materials[kLeaf].texture == "leafy_leaf.png" && m.materials[kLeaf].normal_texture == "leafy_leaf_normal.png" &&
+          m.materials[kLeaf].alpha_mask && m.images.size() == 3);
+    std::string err;
+    CHECK(write_glb(m, (out / "leafy.glb").string(), err));
+    const std::string g = slurp(out / "leafy.glb");
+    CHECK(g.find("leafy_leaf.png") != std::string::npos && g.find("leafy_leaf_normal.png") != std::string::npos);
+}
+
 static void test_render_view() {
     Species sp = load("oak");
     Model m = build_model(sp, 4);
@@ -222,7 +277,13 @@ static void test_exporters(const fs::path& out) {
     CHECK(opaque > 512u * 512u / 50 && opaque < 512u * 512u);  // something drawn, background clear
     CHECK(write_png(m.impostor, (out / "oak_impostor.png").string(), err));
     std::string png = slurp(out / "oak_impostor.png");
-    CHECK(png.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0 && png.size() > 512u * 512u * 4u);
+    CHECK(png.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0 && png.size() < 512u * 512u * 4u / 2);  // deflate-compressed
+    {  // decodes to exactly the pixels written
+        int w = 0, h = 0, n = 0;
+        unsigned char* px = stbi_load((out / "oak_impostor.png").string().c_str(), &w, &h, &n, 4);
+        CHECK(px && w == 512 && h == 512 && std::memcmp(px, m.impostor.rgba.data(), m.impostor.rgba.size()) == 0);
+        stbi_image_free(px);
+    }
 
 #ifdef MIMEA_WITH_FBXSDK
     for (bool binary : {true, false}) {
@@ -297,6 +358,7 @@ int main() {
     test_mesh_validity_and_lods();
     test_determinism();
     test_exporters(out);
+    test_leaf_textures(out);
     test_regression_and_perf();
     std::printf(g_fail ? "%d check(s) FAILED\n" : "all checks passed\n", g_fail);
     return g_fail ? 1 : 0;

@@ -355,6 +355,11 @@ ExportResult export_species(const mimea::Species& in, const ExportSettings& es, 
         if (!mimea::write_png(m.impostor, base + "_impostor.png", err)) return r.error = err, r;
         add(base + "_impostor.png");
     }
+    for (const auto& [file, img] : m.images) {  // generated leaf textures
+        const std::string p = (fs::path(es.out_dir) / file).string();
+        if (!mimea::write_png(img, p, err)) return r.error = err, r;
+        add(p);
+    }
     if (es.glb && !mimea::write_glb(m, base + ".glb", err)) return r.error = err, r;
     if (es.glb) add(base + ".glb");
     if (es.usda && !mimea::write_usda(m, base + ".usda", err)) return r.error = err, r;

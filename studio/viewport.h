@@ -38,6 +38,7 @@ private:
     std::map<std::string, unsigned> tex_cache_;
     unsigned impostor_tex_ = 0, white_tex_ = 0;
     std::vector<unsigned> uploaded_;  // UI images (thumbnails)
+    std::map<std::string, unsigned> generated_;  // in-memory model textures (generated leaf atlas)
     float height_ = 1;
     std::string info_;
 };
