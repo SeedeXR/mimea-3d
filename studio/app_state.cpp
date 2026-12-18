@@ -102,8 +102,8 @@ bool Document::load(const std::string& p, std::string& err) {
     return true;
 }
 
-bool Document::save(const std::string& p, std::string& err) {
-    const std::string text = mimea::species_to_text(sp, header);
+bool Document::save(const std::string& p, std::string& err, const std::string& extra) {
+    const std::string text = mimea::species_to_text(sp, header) + extra;
     mimea::Species check;  // never write a file we cannot read back
     if (!mimea::parse_species(text, check, err)) return err = "internal: serialized preset does not parse: " + err, false;
     const std::string tmp = p + ".tmp";
@@ -203,6 +203,125 @@ std::vector<Check> evaluate(const Stats& s, const Budget& b) {
 }
 
 // ---------------------------------------------------------------- export
+// ---------------------------------------------------------------- .mimea projects
+namespace {
+std::string lower_ext(const std::string& p) {
+    std::string e = fs::path(p).extension().string();
+    std::transform(e.begin(), e.end(), e.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    return e;
+}
+std::string trim_ws(std::string s) {
+    const size_t a = s.find_first_not_of(" \t\r"), b = s.find_last_not_of(" \t\r");
+    return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
+}
+}  // namespace
+
+bool is_project(const std::string& path) { return lower_ext(path) == kProjectExt; }
+bool is_mimea_file(const std::string& path) { return is_project(path) || lower_ext(path) == kPresetExt; }
+
+std::string project_block(const ExportSettings& es, const std::string& project_path) {
+    std::string formats;
+    for (auto [on, name] : {std::pair{es.glb, "glb"}, {es.usda, "usda"}, {es.fbx, "fbx"}, {es.fbx_ascii, "fbx_ascii"}, {es.obj, "obj"}})
+        if (on) formats += (formats.empty() ? "" : " ") + std::string(name);
+    // Output folder relative to the project when it lives below it, so a project folder can move as a unit.
+    std::string out = es.out_dir;
+    std::error_code ec;
+    const fs::path base = fs::absolute(project_path).parent_path();
+    const fs::path rel = fs::relative(fs::absolute(es.out_dir), base, ec);
+    if (!ec && !rel.empty() && rel.begin()->string() != "..") out = rel.generic_string();
+    return "\n[project]\nformat = 1\nmimea = " MIMEA_VERSION "\nexport_formats = " + formats + "\nexport_lods = " + std::to_string(es.lods) +
+           "\nexport_dir = " + out + "\n";
+}
+
+void parse_project(const std::string& text, const std::string& project_path, ExportSettings& es) {
+    std::istringstream in(text);
+    bool inside = false;
+    for (std::string line; std::getline(in, line);) {
+        if (const size_t h = line.find('#'); h != std::string::npos) line.resize(h);
+        line = trim_ws(line);
+        if (line.empty()) continue;
+        if (line.front() == '[') {
+            inside = line == "[project]";
+            continue;
+        }
+        const size_t eq = line.find('=');
+        if (!inside || eq == std::string::npos) continue;
+        const std::string k = trim_ws(line.substr(0, eq)), v = trim_ws(line.substr(eq + 1));
+        if (k == "export_formats") {
+            es.glb = es.usda = es.fbx = es.fbx_ascii = es.obj = false;
+            std::istringstream f(v);
+            for (std::string w; f >> w;) {
+                if (w == "glb") es.glb = true;
+                else if (w == "usda") es.usda = true;
+                else if (w == "fbx") es.fbx = true;
+                else if (w == "fbx_ascii") es.fbx_ascii = true;
+                else if (w == "obj") es.obj = true;
+                else MIMEA_LOG_WARN("project: unknown export format '%s' ignored", w.c_str());
+            }
+        } else if (k == "export_lods") {
+            es.lods = std::clamp(std::atoi(v.c_str()), 1, 4);
+        } else if (k == "export_dir" && !v.empty()) {
+            const fs::path p(v);
+            es.out_dir = (p.is_absolute() ? p : fs::absolute(project_path).parent_path() / p).lexically_normal().string();
+        } else if (k == "format" && std::atoi(v.c_str()) > 1) {
+            MIMEA_LOG_WARN("project format %s is newer than this Mimea understands: unknown settings ignored", v.c_str());
+        }
+    }
+}
+
+// ---------------------------------------------------------------- datasets
+std::string datasets_root(const std::string& picked) {
+    if (picked.empty()) return "";
+    std::error_code ec;
+    auto ok = [&](const fs::path& p) { return fs::is_directory(p / "textures", ec); };
+    // Newest snapshot of a Hugging Face cache repo dir (datasets--<owner>--mimea-3d-assets/snapshots/<rev>).
+    auto newest_snapshot = [&](const fs::path& snaps) -> fs::path {
+        fs::path best;
+        fs::file_time_type t{};
+        for (fs::directory_iterator it(snaps, ec), end; !ec && it != end; it.increment(ec))
+            if (ok(it->path()) && (best.empty() || it->last_write_time() > t)) best = it->path(), t = it->last_write_time();
+        return best;
+    };
+    const fs::path p = fs::absolute(picked).lexically_normal();
+    for (const fs::path& c : {p, p / "datasets", p / "mimea-3d-assets"})
+        if (ok(c)) return c.string();
+    if (fs::path s = newest_snapshot(p / "snapshots"); !s.empty()) return s.string();  // picked the repo dir
+    if (fs::path s = newest_snapshot(p); !s.empty() && p.filename() == "snapshots") return s.string();
+    for (fs::directory_iterator it(p, ec), end; !ec && it != end; it.increment(ec)) {  // picked the hub dir
+        const std::string n = it->path().filename().string();
+        static const std::string suffix = "--mimea-3d-assets";
+        if (n.rfind("datasets--", 0) == 0 && n.size() > suffix.size() && n.compare(n.size() - suffix.size(), suffix.size(), suffix) == 0)
+            if (fs::path s = newest_snapshot(it->path() / "snapshots"); !s.empty()) return s.string();
+    }
+    return "";
+}
+
+bool load_image(const std::string& path, mimea::Image& out) {
+    int w = 0, h = 0, n = 0;
+    stbi_set_flip_vertically_on_load_thread(0);
+    unsigned char* px = stbi_load(path.c_str(), &w, &h, &n, 4);
+    if (!px) return false;
+    out.width = w, out.height = h;
+    out.rgba.assign(px, px + size_t(w) * size_t(h) * 4);
+    stbi_image_free(px);
+    return true;
+}
+
+DatasetInfo scan_datasets(const std::string& root) {
+    DatasetInfo d;
+    std::error_code ec;
+    if (root.empty() || !fs::is_directory(fs::path(root) / "textures", ec)) return d;
+    d.root = root;
+    for (fs::recursive_directory_iterator it(fs::path(root) / "textures", ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string e = lower_ext(it->path().string());
+        if (e == ".png" || e == ".jpg" || e == ".jpeg") ++d.textures;
+    }
+    d.scans = fs::is_directory(fs::path(root) / "scans", ec);
+    d.traits = fs::is_directory(fs::path(root) / "traits", ec);
+    d.assets = fs::is_directory(fs::path(root) / "assets", ec);
+    return d;
+}
+
 ExportResult export_species(const mimea::Species& in, const ExportSettings& es, const std::string& datasets_dir) {
     ExportResult r;
     const auto t0 = std::chrono::steady_clock::now();
@@ -401,6 +520,8 @@ App::App(std::string presets, std::string datasets, std::string assets)
     : presets_dir(std::move(presets)), datasets_dir(std::move(datasets)), assets_dir(std::move(assets)) {
     log_sink_ = mimea::add_log_sink([this](mimea::LogLevel l, const std::string& s) { log.push(l, s); });
     library = scan_library(presets_dir);
+    this->datasets = scan_datasets(datasets_root(datasets_dir));  // `datasets` alone is the constructor argument
+    if (!this->datasets.root.empty()) datasets_dir = this->datasets.root;
 }
 App::~App() { mimea::remove_log_sink(log_sink_); }
 
@@ -418,6 +539,36 @@ void App::set_config_dir(const std::string& dir) {
     for (std::string line; std::getline(f, line);)
         if (!line.empty() && fs::exists(line) && recent.size() < 10) recent.push_back(line);
     thumbs = std::make_unique<ThumbnailCache>((fs::path(dir) / "thumbnails").string());
+    settings.clear();
+    std::ifstream s(fs::path(dir) / "settings.ini");
+    for (std::string line; std::getline(s, line);)
+        if (const size_t eq = line.find('='); eq != std::string::npos) settings[trim_ws(line.substr(0, eq))] = trim_ws(line.substr(eq + 1));
+}
+
+void App::save_settings() const {
+    if (config_dir.empty()) return;
+    const fs::path p = fs::path(config_dir) / "settings.ini", tmp = fs::path(config_dir) / "settings.ini.tmp";
+    {
+        std::ofstream f(tmp);
+        f << "# Mimea Studio settings (written by the app)\n";
+        for (const auto& [k, v] : settings) f << k << " = " << v << "\n";
+    }
+    std::error_code ec;
+    fs::rename(tmp, p, ec);
+    if (ec) MIMEA_LOG_WARN("cannot save settings: %s", ec.message().c_str());
+}
+
+bool App::set_datasets_dir(const std::string& picked, std::string& err) {
+    const std::string root = datasets_root(picked);
+    if (root.empty()) return err = "no textures/ folder in " + picked + " (pick the downloaded dataset folder)", false;
+    datasets_dir = root;
+    datasets = scan_datasets(root);
+    ++datasets_gen;
+    regenerate_now();
+    settings["datasets_dir"] = root;
+    save_settings();
+    MIMEA_LOG_INFO("datasets: %s (%d textures)", root.c_str(), datasets.textures);
+    return true;
 }
 void App::push_recent(const std::string& p) {
     const std::string abs = fs::absolute(p).lexically_normal().string();
@@ -442,6 +593,13 @@ bool App::open(const std::string& p_in) {
         notify(ToastKind::Error, "Could not open preset: " + err, 0);
         return false;
     }
+    if (is_project(p)) {  // restore the project's export settings
+        std::ifstream f(p, std::ios::binary);
+        std::stringstream ss;
+        ss << f.rdbuf();
+        exp = ExportSettings{};
+        parse_project(ss.str(), p, exp);
+    }
     view.frame_request = true;
     regenerate_now();
     push_recent(p);
@@ -449,9 +607,10 @@ bool App::open(const std::string& p_in) {
     return true;
 }
 
-bool App::save(const std::string& p) {
+bool App::save(const std::string& p_in) {
+    const std::string p = fs::absolute(p_in).lexically_normal().string();
     std::string err;
-    if (!doc.save(p, err)) {
+    if (!doc.save(p, err, is_project(p) ? project_block(exp, p) : std::string())) {
         last_error = err;
         notify(ToastKind::Error, "Could not save: " + err, 0);
         return false;

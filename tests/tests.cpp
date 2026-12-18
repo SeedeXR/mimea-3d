@@ -67,6 +67,10 @@ static void test_parser() {
     CHECK(!parse_species("[level9]\n", s, err));
     CHECK(!parse_species("name = ../evil\n", s, err));  // names become file paths
     CHECK(!parse_species("levels = 7\n", s, err));
+    // .mimea projects: [project] keys belong to the app and are skipped; sections after it parse normally.
+    CHECK(parse_species("height = 7\n[project]\nformat = 1\nexport_formats = glb usda\n[level1]\nbranches = 4\n", s, err) && s.height == 7 &&
+          s.level[1].branches == 4);
+    CHECK(!parse_species("[projects]\n", s, err));
     CHECK(!parse_species("height = nan\n", s, err));
     CHECK(!parse_species("height = 0\n", s, err));
     CHECK(parse_species("seed = 123456789\n", s, err) && s.seed == 123456789u);  // no float round-trip

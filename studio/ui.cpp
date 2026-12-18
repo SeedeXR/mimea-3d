@@ -75,15 +75,19 @@ std::string doc_dir(const App& app) {
     return app.doc.path.empty() ? app.presets_dir : fs::path(app.doc.path).parent_path().string();
 }
 
+// New documents and projects save as .mimea (plant + export settings); an opened .species preset keeps
+// its format unless the user picks the other one in the dialog.
+std::string default_ext(const App& app) { return app.doc.path.empty() || is_project(app.doc.path) ? kProjectExt : kPresetExt; }
+
 void save_as(App& app, UiState& ui) {
     if (!ui.dialogs) {  // fallback: in-app path dialog
-        ui.save_as_path = app.doc.path.empty() ? (fs::path(app.presets_dir) / (app.doc.sp.name + ".species")).string() : app.doc.path;
+        ui.save_as_path = app.doc.path.empty() ? (fs::path(app.presets_dir).parent_path() / (app.doc.sp.name + kProjectExt)).string() : app.doc.path;
         ui.open_save_as = true;
         return;
     }
-    if (auto p = native([&] { return ui.dialogs->save_preset(doc_dir(app), app.doc.sp.name + ".species"); })) {
+    if (auto p = native([&] { return ui.dialogs->save_preset(doc_dir(app), app.doc.sp.name + default_ext(app)); })) {
         fs::path path(*p);
-        if (path.extension() != ".species") path += ".species";
+        if (!is_mimea_file(path.string())) path += default_ext(app);
         if (app.save(path.string())) {
             app.notify(ToastKind::Success, "Saved " + path.filename().string(), 0);
             app.library = scan_library(app.presets_dir);
@@ -95,7 +99,7 @@ void request_open(App& app, UiState& ui, const std::string& path);
 void open_dialog(App& app, UiState& ui) {
     if (!ui.dialogs) {
         ui.show_library = true;
-        app.notify(ToastKind::Info, "Pick a preset in the Library, or drop a .species file on the window", 0);
+        app.notify(ToastKind::Info, "Pick a preset in the Library, or drop a .mimea or .species file on the window", 0);
         return;
     }
     if (auto p = native([&] { return ui.dialogs->open_preset(doc_dir(app)); })) request_open(app, ui, *p);
@@ -104,6 +108,26 @@ void open_dialog(App& app, UiState& ui) {
 void pick_folder(UiState& ui, std::string& target) {
     if (!ui.dialogs) return;
     if (auto p = native([&] { return ui.dialogs->pick_folder(target); })) target = *p;
+}
+
+// Applies a datasets folder choice and reports the outcome as a toast.
+void apply_datasets(App& app, const std::string& picked) {
+    if (picked.empty()) return;
+    std::string err;
+    if (app.set_datasets_dir(picked, err))
+        app.notify(ToastKind::Success, "Datasets ready: " + std::to_string(app.datasets.textures) + " textures", 0);
+    else
+        app.notify(ToastKind::Error, err, 0);
+}
+
+void dataset_status(const App& app) {
+    if (app.datasets.root.empty()) {
+        ImGui::TextColored(v4(tok::kWarn), ICON_TRIANGLE_ALERT " No textures/ folder found yet");
+        return;
+    }
+    ImGui::TextColored(v4(tok::kOk), ICON_FOLDER_CHECK " %d textures%s%s%s", app.datasets.textures, app.datasets.scans ? ", scans" : "",
+                       app.datasets.traits ? ", traits" : "", app.datasets.assets ? ", assets" : "");
+    ImGui::SetItemTooltip("%s", app.datasets.root.c_str());
 }
 
 void reveal(App& app, const std::string& path) {
@@ -160,8 +184,14 @@ void handle_shortcuts(App& app, UiState& ui, double now) {
 // ------------------------------------------------------------------ menu + toolbar + status bar
 void draw_menu(App& app, UiState& ui, double now) {
     if (!ImGui::BeginMainMenuBar()) return;
+    if (ui.logo) {
+        const float s = ImGui::GetFontSize() * 1.15f;
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ImGui::GetFrameHeight() - s) * 0.5f - 1.0f);
+        ImGui::Image(ImTextureRef(ui.logo), ImVec2(s, s));
+        ImGui::SameLine(0, 6);
+    }
     ImGui::PushStyleColor(ImGuiCol_Text, tok::kAccent);
-    ImGui::TextUnformatted(ICON_SPROUT " Mimea");
+    ImGui::TextUnformatted(ui.logo ? "Mimea" : ICON_SPROUT " Mimea");
     ImGui::PopStyleColor();
     if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem(ICON_FILE_PLUS "  New preset")) {
@@ -219,6 +249,7 @@ void draw_menu(App& app, UiState& ui, double now) {
     }
     if (ImGui::BeginMenu("Help")) {
         if (ImGui::MenuItem(ICON_KEYBOARD "  Shortcuts", "F1")) ui.show_shortcuts = true;
+        if (ImGui::MenuItem(ICON_DATABASE "  Set up datasets...")) ui.show_datasets = true;
         if (ImGui::MenuItem(ICON_INFO "  About Mimea")) ui.show_about = true;
         w::menu_toggle(ICON_BUG "  ImGui demo (developer)", nullptr, &ui.show_demo);
         ImGui::EndMenu();
@@ -299,6 +330,17 @@ void draw_status(App& app, UiState& ui, double now) {
         if (!app.stats.tris.empty())
             ImGui::Text(ICON_TRIANGLE " %s tris  " ICON_SHAPES " %s verts (LOD%d)", human_count(app.stats.tris[size_t(std::min(app.view.lod, int(app.stats.tris.size()) - 1))]).c_str(),
                         human_count(app.stats.verts[size_t(std::min(app.view.lod, int(app.stats.verts.size()) - 1))]).c_str(), app.view.lod);
+        ImGui::SameLine();
+        ImGui::TextDisabled("  |  ");
+        ImGui::SameLine();
+        if (app.datasets.root.empty()) {
+            ImGui::TextColored(v4(tok::kWarn), ICON_DATABASE " No datasets");
+            ImGui::SetItemTooltip("Plants generate without textures. Click to set up the dataset folder.");
+        } else {
+            ImGui::TextDisabled(ICON_DATABASE " %d textures", app.datasets.textures);
+            ImGui::SetItemTooltip("Datasets: %s\nClick to change.", app.datasets.root.c_str());
+        }
+        if (ImGui::IsItemClicked()) ui.show_datasets = true;
         char right[96];
         std::snprintf(right, sizeof right, "%.0f FPS   Mimea %s", ui.fps, MIMEA_VERSION);
         ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::CalcTextSize(right).x - 12.0f);
@@ -405,11 +447,12 @@ void draw_library(App& app, UiState& ui, ViewportRenderer* vr) {
 }
 
 // ------------------------------------------------------------------ properties
-const std::vector<std::string>& texture_files(const std::string& datasets_dir) {
-    static std::map<std::string, std::vector<std::string>> cache;
-    auto it = cache.find(datasets_dir);
+const std::vector<std::string>& texture_files(const std::string& datasets_dir, int gen) {
+    static std::map<std::string, std::vector<std::string>> cache;  // per folder and rescan generation
+    const std::string key = datasets_dir + '\n' + std::to_string(gen);
+    auto it = cache.find(key);
     if (it != cache.end()) return it->second;
-    std::vector<std::string>& v = cache[datasets_dir];
+    std::vector<std::string>& v = cache[key];
     std::error_code ec;
     const fs::path root = fs::path(datasets_dir) / "textures";
     for (fs::recursive_directory_iterator d(root, ec), end; !ec && d != end; d.increment(ec)) {
@@ -504,7 +547,7 @@ void param_row(App& app, const mimea::ParamInfo& p, int level, double now) {
                 if (!ok) ImGui::PopStyleColor();
                 ImGui::SetItemTooltip("Letters, digits, _ and - (it becomes file and node names)");
             } else {
-                const auto& files = texture_files(app.datasets_dir);
+                const auto& files = texture_files(app.datasets_dir, app.datasets_gen);
                 if (w::begin_combo("##v", s->empty() ? "(none)" : s->c_str(), ImGuiComboFlags_HeightLarge)) {
                     if (ImGui::Selectable("(none)", s->empty())) s->clear(), changed = true;
                     for (const std::string& f : files)
@@ -514,7 +557,7 @@ void param_row(App& app, const mimea::ParamInfo& p, int level, double now) {
                 if (!s->empty() && !fs::exists(fs::path(app.datasets_dir) / *s)) {
                     ImGui::SameLine(0, 2);
                     ImGui::TextColored(v4(tok::kWarn), ICON_TRIANGLE_ALERT);
-                    ImGui::SetItemTooltip("Not found under %s - run scripts/fetch_datasets.py", app.datasets_dir.c_str());
+                    ImGui::SetItemTooltip("Not found under %s - set up datasets in Preferences", app.datasets_dir.c_str());
                 }
             }
             break;
@@ -605,9 +648,10 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
     ImGui::PopStyleVar();
     if (!open) return ImGui::End();
     ViewState& v = app.view;
-    if (app.model && ui.uploaded_serial != app.shown_serial) {
+    if (app.model && (ui.uploaded_serial != app.shown_serial || ui.uploaded_datasets_gen != app.datasets_gen)) {
         if (vr) vr->set_model(app.model.get(), app.doc.sp, app.datasets_dir);
         ui.uploaded_serial = app.shown_serial;
+        ui.uploaded_datasets_gen = app.datasets_gen;
         if (v.frame_request) frame_camera(v, app.stats);
     }
     if (v.frame_request && app.model) frame_camera(v, app.stats);
@@ -937,15 +981,15 @@ void draw_dialogs(App& app, UiState& ui, double now) {
 
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     if (ImGui::BeginPopupModal("Save preset as", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextUnformatted("Preset file (.species):");
+        ImGui::TextUnformatted("Project (.mimea: plant + export settings) or preset (.species: plant only):");
         ImGui::SetNextItemWidth(520);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         const bool enter = ImGui::InputText("##path", &ui.save_as_path, ImGuiInputTextFlags_EnterReturnsTrue);
         const fs::path p(ui.save_as_path);
         const bool dir_ok = !p.parent_path().empty() && fs::is_directory(p.parent_path());
-        const bool ext_ok = p.extension() == ".species";
+        const bool ext_ok = is_mimea_file(p.string());
         if (!dir_ok) ImGui::TextColored(v4(tok::kError), ICON_CIRCLE_X " Folder does not exist");
-        else if (!ext_ok) ImGui::TextColored(v4(tok::kWarn), ICON_TRIANGLE_ALERT " Use the .species extension");
+        else if (!ext_ok) ImGui::TextColored(v4(tok::kWarn), ICON_TRIANGLE_ALERT " Use .mimea or .species");
         else if (fs::exists(p)) ImGui::TextColored(v4(tok::kWarn), ICON_TRIANGLE_ALERT " The file exists and will be replaced");
         const bool can = dir_ok && ext_ok;
         if (!can) ImGui::BeginDisabled();
@@ -986,12 +1030,19 @@ void draw_dialogs(App& app, UiState& ui, double now) {
 
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     if (ImGui::BeginPopupModal("About Mimea", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextColored(v4(tok::kAccent), ICON_SPROUT "  Mimea %s", MIMEA_VERSION);
+        if (ui.logo) {
+            ImGui::Image(ImTextureRef(ui.logo), ImVec2(56, 56));
+            ImGui::SameLine(0, 12);
+            ImGui::BeginGroup();
+            ImGui::Dummy(ImVec2(0, 8));
+        }
+        ImGui::TextColored(v4(tok::kAccent), "%sMimea %s", ui.logo ? "" : ICON_SPROUT "  ", MIMEA_VERSION);
+        if (ui.logo) ImGui::TextDisabled("Procedural vegetation studio"), ImGui::EndGroup();
         ImGui::TextUnformatted("Procedural vegetation with proper LODs for Unity, Unreal, Maya and Blender.");
         ImGui::TextDisabled("Code: Apache-2.0. Clean-room implementation.");
         ImGui::SeparatorText("Third-party");
         ImGui::BulletText("Dear ImGui (MIT), GLFW (zlib), glad (MIT), stb_image (public domain)");
-        ImGui::BulletText("Lucide icons (ISC), Inter font (OFL-1.1)");
+        ImGui::BulletText("Lucide icons (ISC), Inter font (OFL-1.1), nativefiledialog-extended (zlib)");
         ImGui::BulletText("Autodesk FBX SDK (proprietary, optional): %s", mimea::fbx_available() ? "linked" : "not built");
         if (mimea::fbx_available()) {  // FBX SDK licence section 1.1.5: required notice in the About box
             ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34);
@@ -1031,12 +1082,19 @@ void draw_dialogs(App& app, UiState& ui, double now) {
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     if (ImGui::BeginPopupModal("Preferences", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::SetNextItemWidth(420);
-        ImGui::InputText("##datasets", &app.datasets_dir);
+        static std::string typed;
+        if (ImGui::IsWindowAppearing()) typed = app.datasets_dir;
+        if (ImGui::InputText("##datasets", &typed, ImGuiInputTextFlags_EnterReturnsTrue)) apply_datasets(app, typed);
         ImGui::SameLine(0, 4);
-        if (icon_button(ICON_FOLDER_SEARCH, "Choose datasets folder...", false, ui.dialogs != nullptr)) pick_folder(ui, app.datasets_dir);
+        if (icon_button(ICON_FOLDER_SEARCH, "Choose datasets folder...", false, ui.dialogs != nullptr)) {
+            pick_folder(ui, typed);
+            apply_datasets(app, typed);
+        }
         ImGui::SameLine();
         ImGui::TextUnformatted("Datasets folder");
-        ImGui::SetItemTooltip("Textures referenced by presets are resolved here (scripts/fetch_datasets.py fills it)");
+        ImGui::SetItemTooltip("Textures referenced by presets resolve here. Pick the downloaded dataset folder\n"
+                              "(or its parent, or a Hugging Face cache folder): Mimea finds textures/ inside.");
+        dataset_status(app);
         ImGui::SetNextItemWidth(420);
         if (ImGui::InputText("##presets", &app.presets_dir, ImGuiInputTextFlags_EnterReturnsTrue)) app.library = scan_library(app.presets_dir);
         ImGui::SameLine(0, 4);
@@ -1052,7 +1110,54 @@ void draw_dialogs(App& app, UiState& ui, double now) {
         }
         ImGui::SetNextItemWidth(200);
         w::slider_float("Wind strength", &app.view.wind_strength, 0.0f, 2.0f, "%.2f");
-        if (ImGui::Button("Close", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        if (ImGui::Button("Close", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            app.settings["ui_scale"] = std::to_string(ui.ui_scale);
+            app.settings["wind_strength"] = std::to_string(app.view.wind_strength);
+            app.save_settings();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    // First run (no textures found) and on demand: where the dataset comes from and where it is.
+    if (ui.show_datasets) ImGui::OpenPopup("Set up datasets"), ui.show_datasets = false;
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal("Set up datasets", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        const float wrap = ImGui::GetFontSize() * 32;
+        if (ui.logo) ImGui::Image(ImTextureRef(ui.logo), ImVec2(40, 40)), ImGui::SameLine(0, 12);
+        ImGui::BeginGroup();
+        ImGui::TextUnformatted("Bark and leaf textures, scans and trait data");
+        ImGui::TextDisabled("Plants generate without them; textures make them look real.");
+        ImGui::EndGroup();
+        ImGui::Spacing();
+        ImGui::PushTextWrapPos(wrap);
+        ImGui::SeparatorText("1  Download");
+        if (std::strlen(MIMEA_DATASET_URL) > 0) {
+            ImGui::TextUnformatted("Download the Mimea dataset (open-licence textures, scans and traits).");
+            if (ImGui::Button(ICON_HARD_DRIVE_DOWNLOAD "  Open download page")) {
+                std::string err;
+                if (!open_url(MIMEA_DATASET_URL, err)) app.notify(ToastKind::Error, "Could not open the browser: " + err, 0);
+            }
+        } else {
+            ImGui::TextUnformatted("Fetch the open datasets with the script in the Mimea source tree:");
+        }
+        ImGui::TextDisabled(ICON_TERMINAL_SQUARE "  python3 scripts/fetch_datasets.py");
+        ImGui::SeparatorText("2  Choose the folder");
+        ImGui::TextUnformatted("Pick the downloaded folder. Mimea finds textures/ inside it, in a datasets/ "
+                               "subfolder, or in a Hugging Face cache, and remembers it.");
+        ImGui::PopTextWrapPos();
+        if (ImGui::Button(ICON_FOLDER_SEARCH "  Choose folder...", ImVec2(0, 0)) && ui.dialogs) {
+            std::string picked = app.datasets_dir;
+            pick_folder(ui, picked);
+            if (picked != app.datasets_dir) apply_datasets(app, picked);
+        }
+        ImGui::SameLine();
+        dataset_status(app);
+        ImGui::Spacing();
+        bool dont_ask = app.settings["datasets_prompt"] == "off";
+        if (w::checkbox("Don't show at startup", &dont_ask)) app.settings["datasets_prompt"] = dont_ask ? "off" : "on", app.save_settings();
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 110);
+        if (ImGui::Button(app.datasets.root.empty() ? "Later" : "Done", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 }

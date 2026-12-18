@@ -17,7 +17,9 @@ std::optional<std::string> take(nfdresult_t r, nfdu8char_t* out, const char* wha
     if (r == NFD_ERROR) MIMEA_LOG_ERROR("%s dialog: %s", what, NFD_GetError());
     return std::nullopt;  // NFD_CANCEL: user closed the dialog
 }
-const nfdu8filteritem_t kPresetFilter[] = {{"Mimea preset", "species"}};
+const nfdu8filteritem_t kOpenFilter[] = {{"Mimea project or preset", "mimea,species"}};
+const nfdu8filteritem_t kSaveProject[] = {{"Mimea project", "mimea"}, {"Mimea preset", "species"}};
+const nfdu8filteritem_t kSavePreset[] = {{"Mimea preset", "species"}, {"Mimea project", "mimea"}};
 }  // namespace
 
 NativeDialogs::NativeDialogs() {
@@ -29,11 +31,12 @@ NativeDialogs::~NativeDialogs() {
 }
 std::optional<std::string> NativeDialogs::open_preset(const std::string& start) {
     nfdu8char_t* out = nullptr;
-    return take(NFD_OpenDialogU8(&out, kPresetFilter, 1, start.empty() ? nullptr : start.c_str()), out, "open");
+    return take(NFD_OpenDialogU8(&out, kOpenFilter, 1, start.empty() ? nullptr : start.c_str()), out, "open");
 }
 std::optional<std::string> NativeDialogs::save_preset(const std::string& start, const std::string& name) {
     nfdu8char_t* out = nullptr;
-    return take(NFD_SaveDialogU8(&out, kPresetFilter, 1, start.empty() ? nullptr : start.c_str(), name.c_str()), out, "save");
+    const bool project = name.size() >= 6 && name.compare(name.size() - 6, 6, ".mimea") == 0;  // first filter = default type
+    return take(NFD_SaveDialogU8(&out, project ? kSaveProject : kSavePreset, 2, start.empty() ? nullptr : start.c_str(), name.c_str()), out, "save");
 }
 std::optional<std::string> NativeDialogs::pick_folder(const std::string& start) {
     nfdu8char_t* out = nullptr;

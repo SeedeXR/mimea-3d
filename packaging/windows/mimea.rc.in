@@ -1,0 +1,29 @@
+// Windows resources for Mimea.exe: icon (also used for .mimea files) and version information.
+#include <winver.h>
+IDI_ICON1 ICON "@MIMEA_ICO@"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Mimea contributors"
+      VALUE "FileDescription", "Mimea Studio"
+      VALUE "FileVersion", "@MIMEA_VERSION@"
+      VALUE "InternalName", "Mimea"
+      VALUE "LegalCopyright", "Apache-2.0"
+      VALUE "OriginalFilename", "Mimea.exe"
+      VALUE "ProductName", "Mimea"
+      VALUE "ProductVersion", "@MIMEA_VERSION@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

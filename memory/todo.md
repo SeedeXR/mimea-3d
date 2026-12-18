@@ -52,7 +52,11 @@ Legend:
 - [x] Studio headless tests + CI builds the studio on Linux/macOS/Windows (Linux verified in Docker).
 - [x] All 230 presets pass `mimea verify` (leaf/petal ground lift at emit time; tube vertices clamped to the ground; catalog seedlings/litter use small single cards; 4 presets brought inside budgets).
 - [x] FBX SDK licence reviewed: Mimea binaries linking the SDK may be redistributed (section 1.1.3) with the section 1.1.5 notice (CLI `--licenses`, About box, THIRD_PARTY.md); the SDK files themselves stay out of the repo.
-- [ ] Release packaging: signed binaries per OS with the FBX SDK linked (needs the SDK on the build machine, so not public CI).
+- [x] Release packaging: `scripts/package.py` (DMG / NSIS+ZIP / DEB+TGZ, `--with-datasets`), app icon from the Mimea logo, `.mimea` + `.species` file associations with the icon, CI builds and uploads installers.
+- [ ] Developer ID signing + notarization run (needs an Apple Developer account; code path written, untested).
+- [ ] Windows installer: click through install, `.mimea` double-click and uninstall on a real Windows machine (CI only builds it).
+- [ ] Linux release DEBs on the oldest supported distro (ubuntu-22.04 runner) so glibc requirements stay low; AppImage.
+- [ ] Decide the public dataset download URL (`MIMEA_DATASET_URL`); the Hugging Face dataset is private today.
 - [x] Studio: native Open/Save As/folder dialogs (nativefiledialog-extended; Linux via xdg-desktop-portal), Open Recent (persisted), Library thumbnails (list + grid, disk-cached), side-by-side LOD compare, Reveal in file manager.
 - [ ] Native dialogs and Reveal on Windows and Linux desktops: built and unit-tested with fakes, but not yet clicked through by a person.
 

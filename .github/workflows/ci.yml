@@ -15,8 +15,43 @@ jobs:
       # The Autodesk FBX SDK cannot be downloaded in public CI (licence click-through): FBX is tested locally,
       # where the SDK readback test runs. Release binaries are built where the SDK is installed.
       - name: Configure
-        run: cmake -S . -B build -DMIMEA_WITH_FBXSDK=OFF -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -DMIMEA_WITH_FBXSDK=OFF -DCMAKE_BUILD_TYPE=Release -DMIMEA_DEV_PATHS=OFF
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Test (core, CLI, verify harness, MCP, headless studio)
         run: ctest --test-dir build -C Release --output-on-failure
+      # Installers exactly as users get them (FBX off: the SDK is not downloadable in public CI).
+      # macOS: Mimea.dmg; Windows: NSIS installer + zip; Linux: .deb + .tar.gz.
+      - name: Package
+        run: cpack --config build/CPackConfig.cmake -C Release -B dist
+      - name: Check package
+        shell: bash
+        run: |
+          set -e
+          ls -la dist
+          case "${{ runner.os }}" in
+            macOS)
+              dmg=$(ls dist/*.dmg); mnt=$(mktemp -d)
+              hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg"
+              codesign --verify --deep --strict "$mnt/Mimea.app"
+              "$mnt/Mimea.app/Contents/Helpers/mimea" --version
+              test -f "$mnt/Mimea.app/Contents/Resources/mimea.icns"
+              plutil -p "$mnt/Mimea.app/Contents/Info.plist" | grep -q mimea.project
+              hdiutil detach "$mnt" ;;
+            Linux)
+              dpkg-deb -I dist/*.deb | grep -E "Package|Depends"
+              dpkg-deb -c dist/*.deb | grep -E "applications/mimea.desktop|mime/packages/mimea.xml|bin/mimea-studio" ;;
+            Windows)
+              ls dist/*.exe dist/*.zip ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mimea-${{ runner.os }}
+          path: |
+            dist/*.dmg
+            dist/*.exe
+            dist/*.zip
+            dist/*.deb
+            dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14

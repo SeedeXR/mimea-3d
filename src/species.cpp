@@ -1,4 +1,5 @@
 // Preset parser: `key = value` lines, `# comments`, `[levelN]` sections (N = 0..3).
+// A `[project]` section (Mimea Studio's .mimea project files) holds app settings: its keys are skipped here.
 // Keys, types and limits come from the parameter registry (params.cpp).
 #include <cctype>
 #include <fstream>
@@ -26,7 +27,7 @@ bool valid_name(std::string_view n) {
 
 bool parse_species(std::string_view text, Species& out, std::string& err) {
     Species S;
-    int section = -1;  // -1 = globals
+    int section = -1;  // -1 = globals, -2 = [project] (skipped)
     int line_no = 0;
     while (!text.empty()) {
         size_t nl = text.find('\n');
@@ -46,11 +47,16 @@ bool parse_species(std::string_view text, Species& out, std::string& err) {
                 section = line[6] - '0';
                 continue;
             }
-            return fail("bad section '" + std::string(line) + "', expected [level0]..[level3]");
+            if (line == "[project]") {
+                section = -2;
+                continue;
+            }
+            return fail("bad section '" + std::string(line) + "', expected [level0]..[level3] or [project]");
         }
         size_t eq = line.find('=');
         if (eq == std::string_view::npos) return fail("expected key = value");
         std::string_view k = trim(line.substr(0, eq)), v = trim(line.substr(eq + 1));
+        if (section == -2) continue;  // project settings belong to the app, not the plant
         const ParamInfo* p = find_param(k, section >= 0);
         if (!p) return fail("unknown key '" + std::string(k) + "'" + (section >= 0 ? " in [level" + std::to_string(section) + "]" : ""));
         std::string why;

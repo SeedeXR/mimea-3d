@@ -9,6 +9,11 @@
 
 #define GLAD_GL_IMPLEMENTATION
 #include <glad/gl.h>
+#if defined(_WIN32)
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 #include <GLFW/glfw3.h>
 
 #include "imgui.h"
@@ -19,7 +24,9 @@
 #include "mimea_version.h"
 #include "theme.h"
 #include "ui.h"
+#include "app_state.h"
 #include "dialogs_native.h"
+#include "platform.h"
 #include "viewport.h"
 
 namespace fs = std::filesystem;
@@ -44,15 +51,77 @@ std::string config_dir() {  // per-user settings: layout (imgui.ini) and log fil
     return p.string();
 }
 
+// The running executable, independent of argv[0] (which is just "mimea-studio" when launched from PATH
+// or a .desktop file).
+fs::path executable_path(const char* argv0) {
+#if defined(_WIN32)
+    wchar_t buf[32768];
+    const DWORD n = GetModuleFileNameW(nullptr, buf, DWORD(std::size(buf)));
+    if (n > 0 && n < std::size(buf)) return fs::path(std::wstring(buf, n));
+#elif defined(__APPLE__)
+    char buf[4096];
+    uint32_t size = sizeof buf;
+    if (_NSGetExecutablePath(buf, &size) == 0) return fs::weakly_canonical(buf);
+#else
+    std::error_code ec;
+    if (fs::path p = fs::read_symlink("/proc/self/exe", ec); !ec) return p;
+#endif
+    return fs::absolute(argv0);
+}
+
 std::string first_existing(const std::vector<fs::path>& c) {
     for (const fs::path& p : c)
-        if (fs::exists(p)) return fs::absolute(p).string();
+        if (fs::exists(p)) return fs::absolute(p).lexically_normal().string();
     return c.empty() ? "" : c.front().string();
+}
+
+// Read-only resources (fonts, icons, presets, bundled datasets) for every layout Mimea ships in:
+// macOS bundle (Contents/MacOS -> Contents/Resources), installed prefix (bin -> share/mimea),
+// portable folder (next to the exe), and the build tree (MIMEA_REPO_DIR last, for development).
+std::vector<fs::path> resource_dirs(const fs::path& exe_dir) {
+    return {exe_dir / "../Resources", exe_dir / "../share/mimea", exe_dir};
+}
+
+// Datasets: first folder that holds textures/. Order: saved choice, MIMEA_DATASETS, bundled copy,
+// build tree, ~/Documents/Mimea/datasets, Hugging Face cache (hf download without --local-dir).
+std::string find_datasets(const std::string& saved, const fs::path& exe_dir) {
+    std::vector<std::string> c{saved};
+    if (const char* e = std::getenv("MIMEA_DATASETS")) c.push_back(e);
+    for (const fs::path& r : resource_dirs(exe_dir)) c.push_back((r / "datasets").string());
+    if (*MIMEA_REPO_DIR) c.push_back((fs::path(MIMEA_REPO_DIR) / "datasets").string());
+#if defined(_WIN32)
+    const char* home = std::getenv("USERPROFILE");
+#else
+    const char* home = std::getenv("HOME");
+#endif
+    if (home) c.push_back((fs::path(home) / "Documents/Mimea/datasets").string());
+    if (const char* h = std::getenv("HF_HUB_CACHE")) c.push_back(h);
+    if (const char* h = std::getenv("HF_HOME")) c.push_back((fs::path(h) / "hub").string());
+    if (home) c.push_back((fs::path(home) / ".cache/huggingface/hub").string());
+    for (const std::string& p : c)
+        if (std::string r = studio::datasets_root(p); !r.empty()) return r;
+    return "";
+}
+
+void set_window_icon(GLFWwindow* win, const std::string& assets_dir) {
+#if defined(__APPLE__)
+    studio::mac_set_dock_icon((fs::path(assets_dir) / "mimea-256.png").string());  // unbundled dev runs
+    (void)win;
+#else
+    std::vector<mimea::Image> imgs;
+    for (int s : {16, 32, 48, 256}) {
+        mimea::Image im;
+        if (studio::load_image((fs::path(assets_dir) / ("mimea-" + std::to_string(s) + ".png")).string(), im)) imgs.push_back(std::move(im));
+    }
+    std::vector<GLFWimage> g;
+    for (mimea::Image& im : imgs) g.push_back({im.width, im.height, im.rgba.data()});
+    if (!g.empty()) glfwSetWindowIcon(win, int(g.size()), g.data());
+#endif
 }
 
 int usage(int code) {
     std::fprintf(code ? stderr : stdout,
-                 "Mimea Studio %s\nusage: mimea_studio [preset.species] [--presets DIR] [--datasets DIR] [--log-level L]\n"
+                 "Mimea Studio %s\nusage: mimea_studio [project.mimea | preset.species] [--presets DIR] [--datasets DIR] [--log-level L]\n"
                  "                    [--log-file PATH] [--frames N] [--screenshot out.png]\n"
                  "  --frames N          run N frames and exit (smoke test)\n"
                  "  --screenshot PATH   save the window as PNG after the last frame (needs --frames)\n"
@@ -91,10 +160,15 @@ int main(int argc, char** argv) {
     if (!mimea::set_log_file(log_file.empty() ? (fs::path(cfg) / "studio.log").string() : log_file, err)) std::fprintf(stderr, "warning: %s\n", err.c_str());
     MIMEA_LOG_INFO("Mimea Studio %s starting (config %s)", MIMEA_VERSION, cfg.c_str());
 
-    const fs::path exe_dir = fs::absolute(fs::path(argv[0])).parent_path();
-    if (presets_dir.empty()) presets_dir = first_existing({fs::path(MIMEA_REPO_DIR) / "presets", exe_dir / "../share/mimea/presets", exe_dir / "presets"});
-    if (datasets_dir.empty()) datasets_dir = first_existing({fs::path(MIMEA_REPO_DIR) / "datasets", exe_dir / "../share/mimea/datasets", exe_dir / "datasets"});
-    const std::string assets_dir = (exe_dir / "studio_assets").string();
+    const fs::path exe_dir = executable_path(argv[0]).parent_path();
+    std::vector<fs::path> presets_c, assets_c;
+    for (const fs::path& r : resource_dirs(exe_dir)) presets_c.push_back(r / "presets"), assets_c.push_back(r / "studio_assets");
+    if (*MIMEA_REPO_DIR) presets_c.push_back(fs::path(MIMEA_REPO_DIR) / "presets");
+    if (presets_dir.empty()) presets_dir = first_existing(presets_c);
+    const std::string assets_dir = first_existing(assets_c);
+    MIMEA_LOG_INFO("resources: presets %s, assets %s", presets_dir.c_str(), assets_dir.c_str());
+
+    studio::mac_install_open_handler(&g_dropped);  // Finder double-click on .mimea, before glfwInit
 
     glfwSetErrorCallback([](int code, const char* desc) { MIMEA_LOG_ERROR("GLFW %d: %s", code, desc); });
     if (!glfwInit()) return std::fprintf(stderr, "error: GLFW init failed (no display?)\n"), 1;
@@ -103,8 +177,11 @@ int main(int argc, char** argv) {
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
+    glfwWindowHintString(GLFW_X11_CLASS_NAME, "mimea");  // matches StartupWMClass in mimea.desktop (taskbar icon)
+    glfwWindowHintString(GLFW_X11_INSTANCE_NAME, "mimea");
     GLFWwindow* win = glfwCreateWindow(1600, 960, "Mimea Studio", nullptr, nullptr);
     if (!win) return glfwTerminate(), std::fprintf(stderr, "error: cannot create an OpenGL 3.3 window\n"), 1;
+    set_window_icon(win, assets_dir);
     glfwMakeContextCurrent(win);
     glfwSwapInterval(1);
     if (!gladLoadGL(glfwGetProcAddress)) return glfwTerminate(), std::fprintf(stderr, "error: OpenGL loader failed\n"), 1;
@@ -136,10 +213,20 @@ int main(int argc, char** argv) {
     }
     studio::NativeDialogs dialogs;  // after the window exists (macOS needs NSApplication)
     ui.dialogs = dialogs.ok() ? &dialogs : nullptr;
+    {
+        mimea::Image logo;
+        if (studio::load_image((fs::path(assets_dir) / "mimea-128.png").string(), logo)) ui.logo = viewport.upload_image(logo);
+    }
     int rc = 0;
     try {
-        studio::App app(presets_dir, datasets_dir, assets_dir);
-        app.set_config_dir(cfg);  // recent files + thumbnail cache
+        studio::App app(presets_dir, "", assets_dir);
+        app.set_config_dir(cfg);  // recent files, thumbnail cache, settings.ini
+        // Datasets: --datasets, else the remembered folder, else auto-discovery (see find_datasets).
+        const std::string found = datasets_dir.empty() ? find_datasets(app.settings["datasets_dir"], exe_dir) : datasets_dir;
+        if (!found.empty() && !app.set_datasets_dir(found, err)) MIMEA_LOG_WARN("%s", err.c_str());
+        if (app.datasets.root.empty() && app.settings["datasets_prompt"] != "off" && frames < 0) ui.show_datasets = true;
+        if (float s = std::strtof(app.settings["ui_scale"].c_str(), nullptr); s >= 0.75f && s <= 2.0f) ui.ui_scale = s, ImGui::GetStyle().FontScaleMain = s;
+        if (float s = std::strtof(app.settings["wind_strength"].c_str(), nullptr); s > 0.0f && s <= 2.0f) app.view.wind_strength = s;
         ui.library_grid = start_grid;
         app.view.compare = start_compare;
         app.exp.out_dir = (fs::current_path() / "out").string();
@@ -163,7 +250,7 @@ int main(int argc, char** argv) {
             if (animating) glfwPollEvents();
             else glfwWaitEventsTimeout(0.5);
             for (const std::string& p : g_dropped)
-                if (fs::path(p).extension() == ".species") {
+                if (studio::is_mimea_file(p)) {
                     if (app.doc.dirty) ui.pending_open = p, ui.open_discard = true;
                     else app.open(p);
                 }

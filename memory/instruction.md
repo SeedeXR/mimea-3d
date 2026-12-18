@@ -32,7 +32,7 @@ Mimea links the static library, so the binary is self-contained.
 ## Mimea Studio
 - Built by default (`MIMEA_BUILD_STUDIO=ON`). The first configure downloads pinned GLFW 3.4, Dear ImGui 1.93.1-docking, stb, Lucide 1.94.0 and Inter 4.1 (needs network). Use `-DMIMEA_BUILD_STUDIO=OFF` for the core and CLI only.
 - Linux needs `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev`.
-- Run with `./build/studio/mimea_studio [preset]`. Settings and log live in the per-user config folder (macOS `~/Library/Application Support/Mimea`, Linux `~/.config/mimea`, Windows `%APPDATA%/Mimea`).
+- Run with `build/studio/Mimea.app/Contents/MacOS/Mimea [file]` (macOS bundle), `build/studio/mimea-studio` (Linux) or `build\studio\Mimea.exe` (Windows). Release installers: `python3 scripts/package.py [--with-datasets]` (see README > Install). Settings and log live in the per-user config folder (macOS `~/Library/Application Support/Mimea`, Linux `~/.config/mimea`, Windows `%APPDATA%/Mimea`).
 - UI code must stay GL-free (`ui.cpp` talks to `ViewportRenderer`) so `studio_tests.cpp` can drive every panel headless. A new panel or dialog gets a frame in the headless test.
 
 ## Coding standards

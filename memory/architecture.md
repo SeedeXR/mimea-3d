@@ -40,7 +40,7 @@ flowchart LR
   - `mimea verify`: budgets, LOD chain, validity, ground, files, textures, glb re-read; JSON; exit 3 on failure.
   - `mimea render`: PNG "eyes", flat-shaded via `render_view`.
   - MCP tools `verify_plant`, `render_plant` (image content) and `inspect_asset`.
-  - `mimea_studio --frames N --screenshot` captures the real UI.
+  - `Mimea --frames N --screenshot` (the studio executable) captures the real UI.
 - **Studio** (`studio/`):
   - `app_state.*`: document + undo, library, async latest-wins generator, export, budgets, log buffer, toasts. No UI or GL.
   - `ui.*`: every panel, drawn against an abstract `ViewportRenderer`.
@@ -49,6 +49,18 @@ flowchart LR
   - `main.cpp`: GLFW loop that sleeps on events when idle.
   - `studio_tests.cpp`: headless via ImGui's null backend.
 - **Dependencies:** fetched by CMake (FetchContent, pinned) and never vendored. Studio is optional: `-DMIMEA_BUILD_STUDIO=OFF`.
+
+## Distribution, projects, datasets (0.3)
+- **Branding:** `branding/` holds the supplied sources (`mimea-icon.svg` glyph, `mimea-logo.png` 2160 px). `scripts/make_icons.sh` (ImageMagick + iconutil) writes `branding/icons/`: `mimea.icns` (Apple 824/1024 grid), `mimea.ico` (16-256), `png/mimea-N.png`. Outputs are committed, so builds need no image tools.
+- **Install layouts** (`cmake/Packaging.cmake`), all found by `main.cpp resource_dirs()`:
+  - macOS `Mimea.app`: `MacOS/Mimea`, `Helpers/mimea` (CLI; `MacOS/mimea` would overwrite `Mimea` on case-insensitive APFS), `Resources/{studio_assets,presets,mcp,integrations,datasets?}`. Info.plist declares `io.github.seedexr.mimea.project` (.mimea) and `.preset` (.species).
+  - Windows: flat folder `Mimea.exe` (icon + VERSIONINFO resource, GUI subsystem), `mimea.exe`, resources beside them. NSIS writes the HKCR associations.
+  - Linux: `bin/{mimea,mimea-studio}`, `share/mimea/...`, `.desktop`, shared-mime-info XML, hicolor icons.
+- **Installers:** CPack DragNDrop (DMG, ad-hoc or Developer ID signed at install time), NSIS + ZIP, DEB + TGZ. `scripts/package.py` = configure, build, ctest, cpack, optional notarization, SHA256SUMS.
+- **Release hygiene:** `-ffile-prefix-map` on Clang/GCC and `MIMEA_DEV_PATHS=OFF` keep build-machine paths out of shipped binaries (verified with `strings`).
+- **`.mimea` projects:** plant keys + trailing `[project]` block (format 1: export formats, LODs, output folder relative to the project). The core parser skips `[project]`, so the CLI/MCP read projects; the studio restores the export settings.
+- **Datasets:** `datasets_root()` accepts the folder, a parent with `datasets/` or `mimea-3d-assets/`, or a Hugging Face cache (hub, repo or snapshots dir; newest snapshot). Discovery order: `--datasets`, saved choice (`settings.ini`), `MIMEA_DATASETS`, bundled copy, source tree (dev builds), `~/Documents/Mimea/datasets`, HF cache. `MIMEA_BUNDLE_DATASETS=ON` ships open data only: `proprietary/` is always excluded.
+- **macOS document opening:** `platform_mac.mm` adds `application:openURLs:` to GLFW's `GLFWApplicationDelegate` class before `glfwInit`, so Finder double-clicks (also at launch) reach the app.
 
 ## Data model
 - `Species`: global parameters plus `LevelParams level[4]`. See `presets/README.md`.

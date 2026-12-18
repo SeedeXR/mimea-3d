@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Mimea
+GenericName=Vegetation Generator
+Comment=Procedural plants with LODs for Unity, Unreal, Maya and Blender
+Exec=mimea-studio %f
+Icon=mimea
+Terminal=false
+Categories=Graphics;3DGraphics;
+MimeType=application/x-mimea-project;application/x-mimea-preset;
+StartupWMClass=mimea
+Keywords=tree;plant;vegetation;foliage;lod;procedural;

@@ -82,6 +82,6 @@ A regression of more than 20% in time, or any regression in the memory budget, b
   - shortcuts driven by real key events (Ctrl+Z, Ctrl+S, Ctrl+E), all dialogs closed with Escape, auto LOD, and the error path (a bad preset keeps the last model).
 
   ImGui assertions stay on in release builds (`imconfig_mimea.h`), so misuse fails the test.
-- **Real UI:** `mimea_studio --frames 90 --screenshot ui.png` is reviewed after UI changes (it caught icons rendering as Inter glyphs).
+- **Real UI:** `Mimea --frames 90 --screenshot ui.png` (studio executable) is reviewed after UI changes (it caught icons rendering as Inter glyphs).
 - **Full sweep:** run `mimea verify` over all 230 presets before a release. On 2026-12-18 all 230 passed after the fixes below.
 - **Linux check:** Docker `gcc:14` with the X11 packages builds the full stack and passes all ctest suites. It catches missing standard headers that libc++ hides.

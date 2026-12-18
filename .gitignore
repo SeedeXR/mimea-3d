@@ -1,8 +1,10 @@
+
+__pycache__/
+.cache/
+.DS_Store
+*.part
+build-release/
 build/
 datasets/
+dist/
 out/
-*.part
-.DS_Store
-__pycache__/
-
-.cache/

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Mimea.app: app identity, icon, and the .mimea / .species document types (Finder icons + double-click). -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Mimea</string>
+  <key>CFBundleDisplayName</key><string>Mimea</string>
+  <key>CFBundleIdentifier</key><string>io.github.seedexr.mimea</string>
+  <key>CFBundleExecutable</key><string>Mimea</string>
+  <key>CFBundleIconFile</key><string>mimea</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>@MIMEA_VERSION@</string>
+  <key>CFBundleVersion</key><string>@MIMEA_VERSION@</string>
+  <key>LSMinimumSystemVersion</key><string>@CMAKE_OSX_DEPLOYMENT_TARGET@</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSHumanReadableCopyright</key><string>Mimea contributors. Apache-2.0.</string>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Mimea Project</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>CFBundleTypeIconFile</key><string>mimea</string>
+      <key>CFBundleTypeIconSystemGenerated</key><integer>1</integer>
+      <key>LSItemContentTypes</key><array><string>io.github.seedexr.mimea.project</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Mimea Preset</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>CFBundleTypeIconFile</key><string>mimea</string>
+      <key>CFBundleTypeIconSystemGenerated</key><integer>1</integer>
+      <key>LSItemContentTypes</key><array><string>io.github.seedexr.mimea.preset</string></array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>io.github.seedexr.mimea.project</string>
+      <key>UTTypeDescription</key><string>Mimea Project</string>
+      <key>UTTypeIconFile</key><string>mimea</string>
+      <key>UTTypeConformsTo</key><array><string>public.plain-text</string><string>public.data</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>mimea</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>io.github.seedexr.mimea.preset</string>
+      <key>UTTypeDescription</key><string>Mimea Preset</string>
+      <key>UTTypeIconFile</key><string>mimea</string>
+      <key>UTTypeConformsTo</key><array><string>public.plain-text</string><string>public.data</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>species</string></array></dict>
+    </dict>
+  </array>
+</dict>
+</plist>

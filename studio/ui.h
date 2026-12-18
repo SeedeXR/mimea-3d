@@ -29,6 +29,9 @@ struct UiState {
     bool show_about = false, show_shortcuts = false, show_prefs = false, show_demo = false;
     bool reset_layout = false, want_quit = false, quit_confirmed = false;
     bool open_save_as = false, open_discard = false;
+    bool show_datasets = false;                // "Set up datasets" dialog (first run, status bar, Preferences)
+    ImTextureID logo = ImTextureID(0);         // Mimea logo (menu bar, About, datasets dialog); 0 = icon fallback
+    int uploaded_datasets_gen = -1;            // datasets folder the viewport textures were loaded from
     std::string pending_open;      // preset waiting for "discard changes?" confirmation
     std::string save_as_path;
     std::string library_filter;

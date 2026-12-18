@@ -32,6 +32,9 @@ if(NOT EXISTS "${MIMEA_ASSETS}/InterVariable.ttf")
   endif()
 endif()
 configure_file("${lucide_SOURCE_DIR}/font/lucide.ttf" "${MIMEA_ASSETS}/lucide.ttf" COPYONLY)
+foreach(_s 16 32 48 128 256)  # window icon sizes + the in-app logo (branding/icons, made by scripts/make_icons.sh)
+  configure_file("${CMAKE_SOURCE_DIR}/branding/icons/png/mimea-${_s}.png" "${MIMEA_ASSETS}/mimea-${_s}.png" COPYONLY)
+endforeach()
 
 # Dear ImGui (core + GLFW/OpenGL3 backends). IMGUI_USER_CONFIG keeps IM_ASSERT on in release builds.
 add_library(mimea_imgui STATIC
@@ -44,25 +47,57 @@ target_compile_definitions(mimea_imgui PUBLIC IMGUI_USER_CONFIG="imconfig_mimea.
 add_library(mimea_studio_ui STATIC app_state.cpp ui.cpp theme.cpp platform.cpp widgets.cpp)
 target_include_directories(mimea_studio_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${stb_SOURCE_DIR})
 target_link_libraries(mimea_studio_ui PUBLIC mimea_core mimea_imgui)
-target_compile_definitions(mimea_studio_ui PUBLIC MIMEA_REPO_DIR="${CMAKE_SOURCE_DIR}")
+# Where people download the Mimea dataset (shown in "Set up datasets"). Empty: the dialog points to
+# scripts/fetch_datasets.py instead. Release builds set it, e.g. -DMIMEA_DATASET_URL=https://...
+set(MIMEA_DATASET_URL "" CACHE STRING "Download page of the Mimea dataset (https://), shown in the studio")
+# Development fallback: the app finds presets/ and datasets/ in this source tree. Release packages turn it
+# off so no build-machine path is compiled into shipped binaries.
+option(MIMEA_DEV_PATHS "Let the studio fall back to presets/datasets in the source tree (development)" ON)
+set(_repo "")
+if(MIMEA_DEV_PATHS)
+  set(_repo "${CMAKE_SOURCE_DIR}")
+endif()
+target_compile_definitions(mimea_studio_ui PUBLIC MIMEA_REPO_DIR="${_repo}" MIMEA_DATASET_URL="${MIMEA_DATASET_URL}")
 
-add_executable(mimea_studio WIN32 main.cpp viewport.cpp dialogs_native.cpp
+add_executable(mimea_studio WIN32 main.cpp viewport.cpp dialogs_native.cpp $<$<PLATFORM_ID:Darwin>:platform_mac.mm>
   ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
 target_include_directories(mimea_studio PRIVATE ${imgui_SOURCE_DIR}/backends ${glfw_SOURCE_DIR}/deps)
 target_link_libraries(mimea_studio PRIVATE mimea_studio_ui glfw nfd)
+# Product identity per platform: Mimea.app (bundle, Info.plist, icns), Mimea.exe (icon + version
+# resource), mimea-studio on Linux (icon via .desktop + window icon). Resources live where main.cpp's
+# resource_dirs() looks: Contents/Resources, next to the exe, or share/mimea.
+set(MIMEA_ICONS "${CMAKE_SOURCE_DIR}/branding/icons")
 if(APPLE)
-  target_link_libraries(mimea_studio PRIVATE "-framework OpenGL")
+  target_link_libraries(mimea_studio PRIVATE "-framework OpenGL" "-framework Cocoa")
+  configure_file("${CMAKE_SOURCE_DIR}/packaging/macos/Info.plist.in" "${CMAKE_CURRENT_BINARY_DIR}/Info.plist" @ONLY)
+  target_sources(mimea_studio PRIVATE "${MIMEA_ICONS}/mimea.icns")
+  set_source_files_properties("${MIMEA_ICONS}/mimea.icns" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  set_target_properties(mimea_studio PROPERTIES MACOSX_BUNDLE ON OUTPUT_NAME Mimea
+                        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/Info.plist")
+  set(MIMEA_STUDIO_RES "$<TARGET_BUNDLE_CONTENT_DIR:mimea_studio>/Resources")
 elseif(WIN32)
+  set(MIMEA_ICO "${MIMEA_ICONS}/mimea.ico")
+  configure_file("${CMAKE_SOURCE_DIR}/packaging/windows/mimea.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/mimea.rc" @ONLY)
+  target_sources(mimea_studio PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/mimea.rc")
   target_link_libraries(mimea_studio PRIVATE opengl32)
-  set_target_properties(mimea_studio PROPERTIES WIN32_EXECUTABLE OFF)  # keep the console for logs
+  # GUI subsystem (no console window); logs go to %APPDATA%/Mimea/studio.log and the Console panel.
+  set_target_properties(mimea_studio PROPERTIES OUTPUT_NAME Mimea)
+  if(MSVC)
+    target_link_options(mimea_studio PRIVATE /ENTRY:mainCRTStartup)  # keep int main() with WIN32
+  endif()
+  set(MIMEA_STUDIO_RES "$<TARGET_FILE_DIR:mimea_studio>")
+else()
+  set_target_properties(mimea_studio PROPERTIES OUTPUT_NAME mimea-studio)
+  set(MIMEA_STUDIO_RES "$<TARGET_FILE_DIR:mimea_studio>")
 endif()
 add_custom_command(TARGET mimea_studio POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory "${MIMEA_ASSETS}" "$<TARGET_FILE_DIR:mimea_studio>/studio_assets")
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${MIMEA_ASSETS}" "${MIMEA_STUDIO_RES}/studio_assets")
+set(MIMEA_ASSETS "${MIMEA_ASSETS}" PARENT_SCOPE)
 
 if(BUILD_TESTING)
   add_executable(mimea_studio_tests studio_tests.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_null.cpp)
   target_include_directories(mimea_studio_tests PRIVATE ${imgui_SOURCE_DIR}/backends)
   target_link_libraries(mimea_studio_tests PRIVATE mimea_studio_ui)
-  target_compile_definitions(mimea_studio_tests PRIVATE MIMEA_ASSETS_DIR="${MIMEA_ASSETS}")
+  target_compile_definitions(mimea_studio_tests PRIVATE MIMEA_ASSETS_DIR="${MIMEA_ASSETS}" MIMEA_TEST_REPO="${CMAKE_SOURCE_DIR}")
   add_test(NAME studio_headless COMMAND mimea_studio_tests)
 endif()

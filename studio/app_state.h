@@ -4,6 +4,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -57,7 +58,8 @@ public:
 
     Document();
     bool load(const std::string& path, std::string& err);
-    bool save(const std::string& path, std::string& err);
+    // `extra` is appended after the plant (the [project] block of a .mimea file).
+    bool save(const std::string& path, std::string& err, const std::string& extra = "");
     void reset_to(const mimea::Species& s, const std::vector<std::string>& hdr, const std::string& p);
     // Record the current state as an undo step. Repeated edits of the same `key` within a short window
     // (one slider drag) collapse into one step.
@@ -104,6 +106,29 @@ struct ExportSettings {
     int lods = 4;
     std::string out_dir = "out";
 };
+// ---- .mimea projects: a plant (same keys as .species) plus a trailing [project] block with the studio's
+// export settings. Format 1. The core parser skips [project], so the CLI and MCP read projects too.
+constexpr const char* kProjectExt = ".mimea";
+constexpr const char* kPresetExt = ".species";
+bool is_project(const std::string& path);
+bool is_mimea_file(const std::string& path);  // .mimea or .species
+std::string project_block(const ExportSettings& es, const std::string& project_path);
+void parse_project(const std::string& text, const std::string& project_path, ExportSettings& es);
+
+// ---- datasets: a folder with textures/ (and optionally scans/, traits/, assets/). Accepts the folder
+// itself, a parent holding datasets/ or mimea-3d-assets/, or a Hugging Face cache (hub dir, repo dir or
+// snapshots dir). Returns the resolved root, or "" when no textures/ folder is found.
+std::string datasets_root(const std::string& picked);
+struct DatasetInfo {
+    std::string root;  // empty: none
+    int textures = 0;  // .png/.jpg under textures/
+    bool scans = false, traits = false, assets = false;
+};
+DatasetInfo scan_datasets(const std::string& root);
+
+// RGBA8 PNG/JPG from disk, top row first (UI images: logo, window icons). False when unreadable.
+bool load_image(const std::string& path, mimea::Image& out);
+
 struct ExportResult {
     bool ok = false;
     std::string error;
@@ -194,6 +219,9 @@ struct ViewState {
 struct App {
     std::string presets_dir, datasets_dir, assets_dir;
     std::string config_dir;            // per-user settings; empty = no persistence (tests)
+    std::map<std::string, std::string> settings;  // <config>/settings.ini: datasets_dir, ui_scale, ...
+    DatasetInfo datasets;              // what datasets_dir holds (textures found, ...)
+    int datasets_gen = 0;              // bumps when datasets_dir changes: texture lists and GPU textures reload
     std::vector<std::string> recent;   // most recent first, at most 10
     std::unique_ptr<ThumbnailCache> thumbs;
     Library library;
@@ -228,6 +256,10 @@ struct App {
     void set_config_dir(const std::string& dir);  // loads recent files, enables the thumbnail cache
     void push_recent(const std::string& path);
     void clear_recent();
+    void save_settings() const;
+    // Points the app at a datasets folder (resolved with datasets_root) and remembers it. False + err when
+    // the folder has no textures/.
+    bool set_datasets_dir(const std::string& picked, std::string& err);
     bool busy() const { return gen.busy() || regen_at >= 0; }
 
 private:

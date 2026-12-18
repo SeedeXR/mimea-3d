@@ -2,7 +2,16 @@ cmake_minimum_required(VERSION 3.16)
 # VERSION (repo root) is the single source of truth for the version number.
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" MIMEA_VERSION LIMIT_COUNT 1)
 string(STRIP "${MIMEA_VERSION}" MIMEA_VERSION)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS Mimea runs on (Big Sur)")  # before project()
 project(mimea VERSION ${MIMEA_VERSION} LANGUAGES CXX)
+# Reproducible, privacy-safe binaries: __FILE__ and debug paths are written relative to the source and
+# build trees, never as the build machine's absolute paths (e.g. a home folder).
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+  add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=" "-ffile-prefix-map=${CMAKE_BINARY_DIR}/=")
+endif()
+if(APPLE)
+  enable_language(OBJCXX)  # studio/platform_mac.mm (Finder open-document handler)
+endif()
 configure_file(src/version.h.in "${CMAKE_BINARY_DIR}/generated/mimea_version.h" @ONLY)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -102,5 +111,4 @@ if(MIMEA_BUILD_STUDIO)
   add_subdirectory(studio)
 endif()
 
-install(TARGETS mimea RUNTIME DESTINATION bin)
-install(DIRECTORY presets/ DESTINATION share/mimea/presets)
+include(cmake/Packaging.cmake)  # install layout + installers (dmg / NSIS / deb)

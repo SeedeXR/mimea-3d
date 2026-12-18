@@ -4,6 +4,36 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1h: 2026-12-18 23:08:30 → 23:37:18 (requests: Mimea icon/logo as app icon, installers for every OS, .mimea file icon, dataset download + folder auto-pickup; "option to compile everything with the dataset")
+
+### Built
+- Branding: `branding/` (supplied SVG + logo), `scripts/make_icons.sh`, committed icns/ico/png. Window/Dock icon at runtime, logo in the menu bar, About and dataset dialog.
+- `.mimea` projects (format 1): parser skips `[project]`; studio saves/opens export settings; Save As defaults to .mimea; dialogs, drag-drop and Finder accept both types.
+- Datasets: `datasets_root`/`scan_datasets`, discovery chain, `settings.ini` persistence, "Set up datasets" dialog (first run, Help menu, status-bar chip), Preferences folder picker with status. `MIMEA_DATASET_URL` build option (empty by default: points to `scripts/fetch_datasets.py`).
+- Packaging: `cmake/Packaging.cmake`, `packaging/{macos,windows,linux}`, `scripts/package.py` (`--with-datasets`, `--sign`, `--notarize`, `--universal`). CI packages and uploads installers per OS. Version 0.3.0.
+
+### Bugs (root cause → fix)
+1. HF cache folders never matched: suffix length hand-counted as 18 (it is 17). Now computed from the string. Caught by the new test.
+2. DMG mount cancelled: CPack attached the Apache licence as a click-through SLA. Disabled.
+3. Bundle had no app executable: CLI `MacOS/mimea` overwrote `MacOS/Mimea` (case-insensitive APFS); also broke the signature. CLI moved to `Contents/Helpers`.
+4. Release binaries contained the build machine's home path (ImGui `__FILE__`, dev fallback). `-ffile-prefix-map` + `MIMEA_DEV_PATHS=OFF`; `strings` count now 0.
+5. Deployment target set in a subdirectory: core objects built for macOS 27. Moved before `project()`.
+6. DEB missed X11/GL deps (GLFW dlopens them). Declared explicitly.
+7. NSIS would have pointed shortcuts at `bin\Mimea.exe` and used an .icns as header image. Fixed before CI.
+
+### Verification
+- macOS: ctest 8/8; DMG 8.0 MB mounts without prompts, `codesign --verify --deep --strict` passes, bundled app runs from the read-only volume with a clean HOME (resources from Contents/Resources), bundled MCP server answers `verify_plant` and exports to ~/Documents/Mimea/out.
+- Finder: LaunchServices-registered copy opened `finder_test.mimea` via `open` (log: "opened …/finder_test.mimea"); test registration removed afterwards.
+- `--with-datasets`: 291 MB DMG, 327 MB datasets inside, `proprietary/` absent, texture zips dropped; clean-HOME launch auto-picks the bundled datasets (121 textures).
+- Linux (Docker): ctest 8/8, DEB + TGZ built; DEB installs on Debian trixie, desktop file validates, MIME globs registered, CLI exports. (Built on trixie, so it needs glibc 2.38: release DEBs should be built on an older distro.)
+- Screenshots reviewed: menu-bar logo, dataset chip, "Set up datasets" dialog.
+
+### Open
+- Windows installer built only by CI (NSIS) — not clicked through on Windows. Developer ID signing/notarization untested (no account here).
+- Public dataset URL undecided (HF dataset is private).
+
+---
+
 ## Session 1g: 2026-12-18 22:59:12 → 23:08:30 (request: "use lucide icons for components, border radius max 2.5 px, improve the checkbox, premium")
 
 ### Built

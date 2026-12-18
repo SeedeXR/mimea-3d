@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <optional>
 #include <thread>
 
@@ -30,7 +31,7 @@ static int g_fail = 0;
         }                                                                     \
     } while (0)
 
-static const fs::path kRepo = MIMEA_REPO_DIR;
+static const fs::path kRepo = MIMEA_TEST_REPO;  // test binary only, never shipped
 
 // The app stores canonical paths (absolute, lexically normal: backslashes on Windows), so compare files, not spellings.
 static bool same_file(const std::string& a, const std::string& b) {
@@ -172,6 +173,63 @@ static void test_recent_and_thumbnails(const fs::path& tmp) {
     CHECK(third.recent.size() == 2);
     third.clear_recent();
     CHECK(third.recent.empty());
+}
+
+static void test_projects_and_datasets(const fs::path& tmp) {
+    // .mimea: plant + export settings round trip; output folder stored relative to the project.
+    const fs::path proj_dir = tmp / "proj";
+    fs::create_directories(proj_dir);
+    {
+        App app((kRepo / "presets").string(), "", MIMEA_ASSETS_DIR);
+        CHECK(app.open((kRepo / "presets/baobab.species").string()));
+        app.exp.glb = false, app.exp.usda = true, app.exp.obj = true, app.exp.lods = 3;
+        app.exp.out_dir = (proj_dir / "exports").string();
+        CHECK(app.save((proj_dir / "my_baobab.mimea").string()));
+        std::ifstream f(proj_dir / "my_baobab.mimea");
+        std::stringstream ss;
+        ss << f.rdbuf();
+        CHECK(ss.str().find("[project]") != std::string::npos && ss.str().find("export_dir = exports") != std::string::npos);
+        mimea::Species sp;  // the core (CLI, MCP) reads projects as plants
+        std::string err;
+        CHECK(mimea::load_species((proj_dir / "my_baobab.mimea").string(), sp, err) && sp.name == "baobab");
+    }
+    fs::rename(proj_dir, tmp / "proj_moved");  // a project folder moves as a unit
+    {
+        App app((kRepo / "presets").string(), "", MIMEA_ASSETS_DIR);
+        CHECK(app.open((tmp / "proj_moved/my_baobab.mimea").string()));
+        CHECK(!app.exp.glb && app.exp.usda && app.exp.obj && app.exp.lods == 3);
+        CHECK(same_file(fs::path(app.exp.out_dir).parent_path().string(), (tmp / "proj_moved").string()) &&
+              fs::path(app.exp.out_dir).filename() == "exports");
+        CHECK(is_mimea_file("A.MIMEA") && is_mimea_file("b.species") && !is_mimea_file("c.txt"));
+    }
+    // Datasets: the folder itself, a parent with datasets/, a Hugging Face cache (hub, repo, snapshots).
+    const fs::path ds = tmp / "ds";
+    fs::create_directories(ds / "plain/textures/bark");
+    std::ofstream(ds / "plain/textures/bark/a.jpg") << "x";
+    fs::create_directories(ds / "parent/datasets/textures");
+    const fs::path hub = ds / "hub", repo = hub / "datasets--someone--mimea-3d-assets";
+    fs::create_directories(repo / "snapshots/abc123/textures");
+    fs::create_directories(ds / "nothing");
+    CHECK(datasets_root((ds / "plain").string()) == fs::absolute(ds / "plain").lexically_normal().string());
+    CHECK(datasets_root((ds / "parent").string()) == fs::absolute(ds / "parent/datasets").lexically_normal().string());
+    const std::string snap = fs::absolute(repo / "snapshots/abc123").lexically_normal().string();
+    CHECK(datasets_root(hub.string()) == snap && datasets_root(repo.string()) == snap && datasets_root((repo / "snapshots").string()) == snap);
+    CHECK(datasets_root((ds / "nothing").string()).empty() && datasets_root((ds / "missing").string()).empty() && datasets_root("").empty());
+    CHECK(scan_datasets(datasets_root((ds / "plain").string())).textures == 1);
+    // Choosing a folder is remembered in settings.ini across sessions.
+    const fs::path cfg = tmp / "cfg_ds";
+    fs::create_directories(cfg);
+    {
+        App app((kRepo / "presets").string(), "", MIMEA_ASSETS_DIR);
+        app.set_config_dir(cfg.string());
+        std::string err;
+        CHECK(!app.set_datasets_dir((ds / "nothing").string(), err) && !err.empty() && app.datasets.root.empty());
+        const int gen = app.datasets_gen;
+        CHECK(app.set_datasets_dir((ds / "parent").string(), err) && app.datasets_gen == gen + 1);
+    }
+    App again((kRepo / "presets").string(), "", MIMEA_ASSETS_DIR);
+    again.set_config_dir(cfg.string());
+    CHECK(again.settings["datasets_dir"] == fs::absolute(ds / "parent/datasets").lexically_normal().string());
 }
 
 static void frame(App& app, UiState& ui, double& t) {
@@ -414,6 +472,7 @@ int main() {
     test_document(tmp);
     test_generator_and_export(tmp);
     test_recent_and_thumbnails(tmp);
+    test_projects_and_datasets(tmp);
     test_widgets();
     test_ui_headless(tmp);
     std::printf(g_fail ? "%d studio check(s) FAILED\n" : "all studio checks passed\n", g_fail);

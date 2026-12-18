@@ -3,21 +3,42 @@
 
 Register with an MCP client, e.g. Claude Code:
   claude mcp add mimea -- python3 /path/to/codebase/mcp/mimea_mcp.py
-Env: MIMEA_BIN (default build/mimea[.exe]), MIMEA_OUT (default out/).
+Env: MIMEA_BIN (the CLI), MIMEA_OUT (exports), MIMEA_DATASETS (textures). Defaults work both in the source
+tree (build/mimea, out/, datasets/) and in installed packages (Mimea.app/Contents/Helpers/mimea,
+<install>/mimea.exe, /usr/bin/mimea; exports to ~/Documents/Mimea/out).
 """
 import base64
 import json
 import os
 import struct
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PRESETS = os.path.join(ROOT, "presets")
-EXE = os.environ.get("MIMEA_BIN") or os.path.join(ROOT, "build", "mimea" + (".exe" if os.name == "nt" else ""))
-OUT = os.environ.get("MIMEA_OUT") or os.path.join(ROOT, "out")
+_EXE_NAME = "mimea" + (".exe" if os.name == "nt" else "")
+_SOURCE_TREE = os.path.isfile(os.path.join(ROOT, "CMakeLists.txt"))
+
+
+def _find_cli():
+    candidates = [os.environ.get("MIMEA_BIN"), os.path.join(ROOT, "build", _EXE_NAME),
+                  os.path.join(ROOT, "..", "Helpers", _EXE_NAME),      # macOS: Mimea.app/Contents/Resources -> Helpers
+                  os.path.join(ROOT, _EXE_NAME),                       # Windows: flat install folder
+                  os.path.join(ROOT, "..", "..", "bin", _EXE_NAME)]    # Linux: <prefix>/share/mimea -> <prefix>/bin
+    for c in candidates:
+        if c and os.path.isfile(c):
+            return os.path.abspath(c)
+    return shutil.which("mimea") or os.path.join(ROOT, "build", _EXE_NAME)
+
+
+EXE = _find_cli()
+DATASETS = os.environ.get("MIMEA_DATASETS") or os.path.join(ROOT, "datasets")
+# Installed packages are read-only (app bundle, Program Files): export to the user's documents instead.
+OUT = os.environ.get("MIMEA_OUT") or (os.path.join(ROOT, "out") if _SOURCE_TREE
+                                     else os.path.join(os.path.expanduser("~"), "Documents", "Mimea", "out"))
 try:
     with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as _fh:
         VERSION = _fh.read().strip()
@@ -27,7 +48,7 @@ except OSError:
 def texture_root(out_dir):
     """datasets/ relative to out_dir, so exported files reference textures portably. realpath: macOS temp dirs
     are /var -> /private/var. Different drives on Windows have no relative path: fall back to absolute."""
-    ds = os.path.realpath(os.path.join(ROOT, "datasets"))
+    ds = os.path.realpath(DATASETS)
     try:
         return os.path.relpath(ds, os.path.realpath(out_dir)).replace("\\", "/") + "/"
     except ValueError:

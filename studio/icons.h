@@ -85,3 +85,8 @@
 #define ICON_LOADER "\xee\x84\x89"  // U+E109
 #define ICON_CHEVRON_DOWN "\xee\x81\xad"  // U+E06D
 #define ICON_MINUS "\xee\x84\x9c"  // U+E11C
+#define ICON_DATABASE "\xee\x82\xad"  // U+E0AD
+#define ICON_HARD_DRIVE_DOWNLOAD "\xee\x93\xa5"  // U+E4E5
+#define ICON_FOLDER_CHECK "\xee\x8c\xae"  // U+E32E
+#define ICON_TERMINAL_SQUARE "\xee\x88\x8a"  // U+E20A
+#define ICON_BOOK_OPEN "\xee\x81\x9f"  // U+E05F

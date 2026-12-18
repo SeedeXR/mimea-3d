@@ -1,3 +1,5 @@
+<p align="center"><img src="branding/icons/png/mimea-128.png" width="96" alt="Mimea logo"></p>
+
 # Mimea
 
 A lightweight, cross-platform procedural vegetation generator: text presets go in, and plants with a proper LOD chain come out for Unity, Unreal, Maya and Blender. It is a C++17 clean-room research project; see `project_context.md` for background.
@@ -18,11 +20,30 @@ python3 -I scripts/fetch_datasets.py          # CC0 textures + trait data (~100 
 ```
 Output: `out/oak.glb`, `out/oak.fbx`, `out/oak.usda` and `out/oak_impostor.png`, each containing nodes `oak_LOD0` to `oak_LOD3`.
 
+## Install
+Download the installer for your OS from a release (or the CI artifacts), or build it yourself:
+```sh
+python3 scripts/package.py                  # macOS Mimea-<v>.dmg | Windows installer + zip | Linux .deb + .tar.gz -> dist/
+python3 scripts/package.py --with-datasets  # same, with the open datasets inside (offline, local use)
+```
+The script configures a Release build (FBX SDK linked when installed; `--no-fbx` to skip), runs the tests,
+packages with CPack and writes `dist/SHA256SUMS`. macOS builds are ad-hoc signed; pass
+`--sign "Developer ID Application: …" --notarize <profile>` for distribution. Installers register `.mimea`
+projects and `.species` presets with the Mimea icon, so a double-click opens them.
+
+**Datasets.** Textures, scans and trait data are a separate download (`scripts/fetch_datasets.py`, or the
+Mimea dataset). On first run, *Set up datasets* asks for the folder; Mimea finds `textures/` inside it, in a
+`datasets/` subfolder, or in a Hugging Face cache (`hf download` without `--local-dir`), and remembers it. It
+also looks in `MIMEA_DATASETS`, next to the app and in `~/Documents/Mimea/datasets`.
+
 ## Mimea Studio
 ```sh
-./build/studio/mimea_studio presets/marula.species          # Dear ImGui app: library, live properties, LOD viewport, export
-./build/studio/mimea_studio --frames 60 --screenshot ui.png # smoke test + "eyes" for CI and agents
+open build/studio/Mimea.app --args presets/marula.species     # macOS (Linux: build/studio/mimea-studio, Windows: build\studio\Mimea.exe)
+build/studio/Mimea.app/Contents/MacOS/Mimea --frames 60 --screenshot ui.png   # smoke test + "eyes" for CI and agents
 ```
+**Projects (`.mimea`).** Save writes a project: the plant (same keys as a `.species` preset) plus a
+trailing `[project]` block with export formats, LOD count and output folder (stored relative to the project,
+so a project folder can move). The CLI and MCP read `.mimea` files like presets.
 Library (230 presets in 13 PlantFactory categories), registry-driven properties with reset, undo/redo, a viewport (orbit/pan/zoom, LOD 0-3 or auto, wireframe, wind preview from the exported UV2 weights), Inspect (per-LOD triangles, sizes and budget checks), async export, a log console, toasts and shortcuts (F1).
 
 ## Verify and render ("eyes")
