@@ -15,6 +15,8 @@
 #include "params.h"
 #include "theme.h"
 #include "ui.h"
+#include "icons.h"
+#include "widgets.h"
 
 namespace fs = std::filesystem;
 using namespace studio;
@@ -29,6 +31,12 @@ static int g_fail = 0;
     } while (0)
 
 static const fs::path kRepo = MIMEA_REPO_DIR;
+
+// The app stores canonical paths (absolute, lexically normal: backslashes on Windows), so compare files, not spellings.
+static bool same_file(const std::string& a, const std::string& b) {
+    std::error_code ec;
+    return fs::equivalent(a, b, ec);
+}
 
 static bool wait_for(App& app, double& t, int max_ms = 10000) {  // drive update() until generation settles
     for (int i = 0; i < max_ms / 5; ++i) {
@@ -192,6 +200,71 @@ static void release(ImGuiKey k) {
     io.AddKeyEvent(ImGuiMod_Shift, false);
 }
 
+// Components (widgets.h): real clicks through ImGui's input queue, one window, no App.
+static void test_widgets() {
+    ImGui::CreateContext();
+    ImGui::GetIO().IniFilename = nullptr;
+    ImGui_ImplNullPlatform_Init();
+    ImGui_ImplNullRender_Init();
+    apply_theme(1.0f);
+    load_fonts(MIMEA_ASSETS_DIR, 15.0f);
+    bool box = false, toggle = false, sec_open = false, tree_open = false;
+    float f = 0.5f;
+    int pick = 0;
+    ImVec2 at[4];  // centres of: checkbox, section header, tree header, menu toggle
+    auto run = [&](ImVec2 mouse, bool down) {
+        ImGui_ImplNullPlatform_NewFrame();
+        ImGui_ImplNullRender_NewFrame();
+        ImGuiIO& io = ImGui::GetIO();
+        io.DisplaySize = ImVec2(800, 600);
+        io.DeltaTime = 1.0f / 60.0f;
+        io.AddMousePosEvent(mouse.x, mouse.y);
+        io.AddMouseButtonEvent(0, down);
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(0, 0));
+        ImGui::SetNextWindowSize(ImVec2(800, 600));
+        ImGui::Begin("w", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
+        auto centre = [] { const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax(); return ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f); };
+        w::checkbox("Check me", &box);
+        at[0] = centre();
+        sec_open = w::section(ICON_LEAF, "Leaves", false);
+        at[1] = centre();
+        tree_open = w::tree_header("Palms  (3)###palms", false, false);
+        at[2] = centre();
+        w::slider_float("##f", &f, 0.0f, 1.0f);
+        const char* items[] = {"a", "b"};
+        w::combo("##c", &pick, items, 2);
+        w::menu_toggle("Grid", "G", &toggle);  // outside a menu it is a plain selectable row: enough to test the toggle
+        at[3] = centre();
+        ImGui::End();
+        ImGui::Render();
+    };
+    auto click = [&](int i) {
+        const ImVec2 p = at[i];
+        run(p, false);
+        run(p, true);
+        run(p, false);
+    };
+    run(ImVec2(-1, -1), false);
+    run(ImVec2(-1, -1), false);
+    CHECK(!box && !sec_open && !tree_open);
+    click(0);
+    CHECK(box);
+    click(0);
+    CHECK(!box);
+    click(1);
+    CHECK(sec_open);
+    run(ImVec2(-1, -1), false);
+    CHECK(sec_open);  // state persists in window storage across frames
+    click(2);
+    CHECK(tree_open);
+    click(3);
+    CHECK(toggle);
+    ImGui_ImplNullRender_Shutdown();
+    ImGui_ImplNullPlatform_Shutdown();
+    ImGui::DestroyContext();
+}
+
 static void test_ui_headless(const fs::path& tmp) {
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
@@ -282,18 +355,18 @@ static void test_ui_headless(const fs::path& tmp) {
         key(ImGuiKey_O, true);
         frame(app, ui, t);
         release(ImGuiKey_O);
-        CHECK(wait_for(app, t) && app.doc.sp.name == "palm" && app.doc.path == *dialogs.open_path);
+        CHECK(wait_for(app, t) && app.doc.sp.name == "palm" && same_file(app.doc.path, *dialogs.open_path));
         dialogs.save_path = (tmp / "via_dialog").string();  // no extension: the UI adds .species
         key(ImGuiKey_S, true, true);
         frame(app, ui, t);
         release(ImGuiKey_S);
         frame(app, ui, t);
-        CHECK(fs::exists(tmp / "via_dialog.species") && app.doc.path == (tmp / "via_dialog.species").string());
+        CHECK(fs::exists(tmp / "via_dialog.species") && same_file(app.doc.path, (tmp / "via_dialog.species").string()));
         dialogs.open_path.reset();  // cancel: nothing changes
         key(ImGuiKey_O, true);
         frame(app, ui, t);
         release(ImGuiKey_O);
-        CHECK(app.doc.path == (tmp / "via_dialog.species").string());
+        CHECK(same_file(app.doc.path, (tmp / "via_dialog.species").string()));
         // Library: grid view with thumbnails uploaded through the renderer.
         app.set_config_dir((tmp / "ui_config").string());
         ui.library_grid = true;
@@ -341,6 +414,7 @@ int main() {
     test_document(tmp);
     test_generator_and_export(tmp);
     test_recent_and_thumbnails(tmp);
+    test_widgets();
     test_ui_headless(tmp);
     std::printf(g_fail ? "%d studio check(s) FAILED\n" : "all studio checks passed\n", g_fail);
     return g_fail ? 1 : 0;

@@ -41,7 +41,7 @@ target_include_directories(mimea_imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE
 target_compile_definitions(mimea_imgui PUBLIC IMGUI_USER_CONFIG="imconfig_mimea.h")
 
 # UI and state, no windowing or GL: shared by the app and the headless tests.
-add_library(mimea_studio_ui STATIC app_state.cpp ui.cpp theme.cpp platform.cpp)
+add_library(mimea_studio_ui STATIC app_state.cpp ui.cpp theme.cpp platform.cpp widgets.cpp)
 target_include_directories(mimea_studio_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${stb_SOURCE_DIR})
 target_link_libraries(mimea_studio_ui PUBLIC mimea_core mimea_imgui)
 target_compile_definitions(mimea_studio_ui PUBLIC MIMEA_REPO_DIR="${CMAKE_SOURCE_DIR}")

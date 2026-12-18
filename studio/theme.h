@@ -15,7 +15,19 @@ constexpr ImU32 kError = IM_COL32(248, 113, 113, 255);
 constexpr ImU32 kOk = IM_COL32(74, 222, 128, 255);
 constexpr ImU32 kTextDim = IM_COL32(150, 158, 172, 255);
 constexpr ImU32 kViewportBg = IM_COL32(30, 33, 40, 255);
-constexpr float kRadius = 6.0f;
+constexpr ImU32 kText = IM_COL32(230, 232, 238, 255);
+constexpr ImU32 kFrame = IM_COL32(38, 42, 51, 255);           // input and control fill
+constexpr ImU32 kFrameHover = IM_COL32(47, 53, 65, 255);
+constexpr ImU32 kFrameActive = IM_COL32(56, 63, 77, 255);
+constexpr ImU32 kSection = IM_COL32(34, 38, 46, 255);         // Properties group header bar
+constexpr ImU32 kBorderStrong = IM_COL32(74, 81, 96, 255);    // unchecked checkbox outline
+constexpr ImU32 kBorderHover = IM_COL32(110, 120, 138, 255);
+constexpr ImU32 kFill = IM_COL32(74, 222, 128, 46);         // slider value bar
+constexpr ImU32 kFillHover = IM_COL32(74, 222, 128, 66);
+constexpr ImU32 kAccentHover = IM_COL32(134, 239, 172, 255);
+constexpr ImU32 kOnAccent = IM_COL32(8, 28, 16, 255);         // glyphs drawn on the accent fill
+// Corner radius for every surface: windows, frames, popups, tabs, cards, overlays. Design cap is 2.5 px.
+constexpr float kRadius = 2.5f;
 }  // namespace tok
 
 struct Fonts {

@@ -1,5 +1,6 @@
 #include "theme.h"
 
+#include <cfloat>
 #include <cstdlib>
 #include <filesystem>
 
@@ -18,14 +19,16 @@ void apply_theme(float ui_scale) {
     s.ItemInnerSpacing = ImVec2(6, 4);
     s.IndentSpacing = 14;
     s.ScrollbarSize = 12;
-    s.GrabMinSize = 10;
-    s.WindowRounding = 8;
+    s.GrabMinSize = 8;
+    s.WindowRounding = tok::kRadius;
     s.ChildRounding = tok::kRadius;
     s.FrameRounding = tok::kRadius;
     s.PopupRounding = tok::kRadius;
-    s.ScrollbarRounding = 8;
+    s.ScrollbarRounding = tok::kRadius;
     s.GrabRounding = tok::kRadius;
     s.TabRounding = tok::kRadius;
+    s.TabCloseButtonMinWidthSelected = 0.0f;         // close cross only on hover: quieter tab bars
+    s.TabCloseButtonMinWidthUnselected = FLT_MAX;
     s.WindowBorderSize = 1;
     s.FrameBorderSize = 0;
     s.PopupBorderSize = 1;
@@ -90,6 +93,8 @@ void apply_theme(float ui_scale) {
     c[ImGuiCol_NavCursor] = accent;
     c[ImGuiCol_ModalWindowDimBg] = rgb(0, 0, 0, 0.55f);
     s.ScaleAllSizes(ui_scale);
+    // Radii are a design cap, not a size: keep them at kRadius whatever the UI scale.
+    s.WindowRounding = s.ChildRounding = s.FrameRounding = s.PopupRounding = s.ScrollbarRounding = s.GrabRounding = s.TabRounding = tok::kRadius;
 }
 
 Fonts load_fonts(const std::string& dir, float size_px) {

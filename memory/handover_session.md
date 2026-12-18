@@ -4,6 +4,22 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1g: 2026-12-18 22:59:12 → 23:08:30 (request: "use lucide icons for components, border radius max 2.5 px, improve the checkbox, premium")
+
+### Built
+- `studio/widgets.*`: checkbox, section, tree_header, begin_combo/combo, slider_float/slider_int (value bar), menu_toggle. All stock ImGui checkboxes, combos, sliders, collapsing headers, tree nodes and menu checkmarks in the UI were replaced (8 checkboxes, 8 sliders, 3 combos, 10 menu toggles).
+- Radius cap: `tok::kRadius = 2.5f`, re-applied after `ScaleAllSizes`; every hard-coded radius in ui.cpp now uses the token.
+- Dock chrome cleanup (NoWindowMenuButton, NoCloseButton; tab close on hover).
+
+### Bugs
+- Windows CI (`05093f8`): the new path canonicalisation made `doc.path` use backslashes while the test compared a forward-slash string. App behaviour correct; test now compares with `fs::equivalent`.
+
+### Verification
+- `test_widgets`: real mouse clicks through ImGui's input queue toggle checkbox (on/off), section (and it stays open next frame), tree header, menu toggle.
+- ctest 8/8 on macOS. Screenshots reviewed: Properties (sections, value-bar sliders, seed stepper), Export/Console checkboxes, View menu ticks.
+
+---
+
 ## Session 1f: 2026-12-18 22:05:06 → 22:59:12 (request: "don't forget the native dialogs, etc")
 
 ### Built

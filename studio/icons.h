@@ -83,3 +83,5 @@
 #define ICON_FOLDER_INPUT "\xee\x8c\xb4"  // U+E334
 #define ICON_IMAGE_OFF "\xee\x87\x80"  // U+E1C0
 #define ICON_LOADER "\xee\x84\x89"  // U+E109
+#define ICON_CHEVRON_DOWN "\xee\x81\xad"  // U+E06D
+#define ICON_MINUS "\xee\x84\x9c"  // U+E11C

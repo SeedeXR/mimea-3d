@@ -87,7 +87,16 @@ Output scales by data, not UI: from 4 LODs down to 1, preset complexity bounded 
   - background `#16181d`, panel `#1d2027`, frame `#262a33`, border `#2a2e37`;
   - text `#e6e8ee`, dim text `#969eac`;
   - accent (Mimea green) `#4ade80`, warning `#fbbf24`, error `#f87171`.
-- **Shape:** radius 6 (windows 8); padding 10/8.
+- **Shape:** one corner radius, `tok::kRadius` = **2.5 px maximum**, for windows, frames, popups, tabs, scrollbars, cards and overlays. It is not scaled with UI scale. Padding 10/8.
+- **Components (`studio/widgets.*`):** ImGui behaviour (IDs, keyboard nav, disabled state, IsItemEdited) with Mimea drawing and Lucide glyphs only:
+  - Checkbox: square (font size x 1.07), unchecked = frame fill + 1 px strong border (lighter on hover); checked = accent fill + Lucide `check` in `kOnAccent`.
+  - Section header (Properties groups): subtle bar, Lucide chevron right/down, accent group icon. Open state in window storage.
+  - Tree header (Library categories): chevron + label, background only on hover; search forces open without changing the stored state.
+  - Combo: Lucide `chevron-down` cell instead of ImGui's arrow block.
+  - Slider: value bar (Blender-style fill from the left, 2 px accent handle) so numbers are never covered by a grab block.
+  - Menu toggles: Lucide `check` in the menu's check column.
+  - Seed stepper: Lucide `minus` / `plus` icon buttons.
+- **Dock chrome:** no node window-menu triangle and no duplicate node close cross; tab close crosses appear on hover only.
 - **Type and icons:** Inter 15 px; Lucide icons merged (fixed advance, so icons align); ProggyClean for the console.
 
 ### Accessibility

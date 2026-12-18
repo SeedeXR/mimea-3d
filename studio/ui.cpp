@@ -14,6 +14,7 @@
 #include "imgui_stdlib.h"
 #include "mimea_version.h"
 #include "params.h"
+#include "widgets.h"
 
 namespace fs = std::filesystem;
 
@@ -201,16 +202,16 @@ void draw_menu(App& app, UiState& ui, double now) {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("View")) {
-        ImGui::MenuItem(ICON_LIBRARY "  Library", nullptr, &ui.show_library);
-        ImGui::MenuItem(ICON_SLIDERS_HORIZONTAL "  Properties", nullptr, &ui.show_properties);
-        ImGui::MenuItem(ICON_SHIELD_CHECK "  Inspect", nullptr, &ui.show_inspect);
-        ImGui::MenuItem(ICON_DOWNLOAD "  Export", nullptr, &ui.show_export);
-        ImGui::MenuItem(ICON_TERMINAL "  Console", nullptr, &ui.show_console);
+        w::menu_toggle(ICON_LIBRARY "  Library", nullptr, &ui.show_library);
+        w::menu_toggle(ICON_SLIDERS_HORIZONTAL "  Properties", nullptr, &ui.show_properties);
+        w::menu_toggle(ICON_SHIELD_CHECK "  Inspect", nullptr, &ui.show_inspect);
+        w::menu_toggle(ICON_DOWNLOAD "  Export", nullptr, &ui.show_export);
+        w::menu_toggle(ICON_TERMINAL "  Console", nullptr, &ui.show_console);
         ImGui::Separator();
-        ImGui::MenuItem(ICON_BOX_SELECT "  Wireframe", "W", &app.view.wireframe);
-        ImGui::MenuItem(ICON_WIND "  Wind preview", "Space", &app.view.wind);
-        ImGui::MenuItem(ICON_GRID_3X3 "  Grid", "G", &app.view.grid);
-        ImGui::MenuItem(ICON_COLUMNS_3 "  Compare LODs", "C", &app.view.compare);
+        w::menu_toggle(ICON_BOX_SELECT "  Wireframe", "W", &app.view.wireframe);
+        w::menu_toggle(ICON_WIND "  Wind preview", "Space", &app.view.wind);
+        w::menu_toggle(ICON_GRID_3X3 "  Grid", "G", &app.view.grid);
+        w::menu_toggle(ICON_COLUMNS_3 "  Compare LODs", "C", &app.view.compare);
         if (ImGui::MenuItem(ICON_SCAN "  Frame plant", "F")) app.view.frame_request = true;
         ImGui::Separator();
         if (ImGui::MenuItem(ICON_ROTATE_CCW "  Reset layout")) ui.reset_layout = true;
@@ -219,7 +220,7 @@ void draw_menu(App& app, UiState& ui, double now) {
     if (ImGui::BeginMenu("Help")) {
         if (ImGui::MenuItem(ICON_KEYBOARD "  Shortcuts", "F1")) ui.show_shortcuts = true;
         if (ImGui::MenuItem(ICON_INFO "  About Mimea")) ui.show_about = true;
-        ImGui::MenuItem(ICON_BUG "  ImGui demo (developer)", nullptr, &ui.show_demo);
+        w::menu_toggle(ICON_BUG "  ImGui demo (developer)", nullptr, &ui.show_demo);
         ImGui::EndMenu();
     }
     ImGui::EndMainMenuBar();
@@ -360,9 +361,9 @@ void draw_library(App& app, UiState& ui, ViewportRenderer* vr) {
         std::snprintf(label, sizeof label, "%s  (%zu)###cat_%s", cat.c_str(), items.size(), cat.c_str());
         bool has_current = false;
         for (const LibraryEntry* e : items) has_current |= e->path == app.doc.path;
-        if (!q.empty()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);  // searching: show every match
-        else if (has_current) ImGui::SetNextItemOpen(true, ImGuiCond_Once);  // start where the open preset lives
-        if (!ImGui::TreeNodeEx(label, ImGuiTreeNodeFlags_SpanAvailWidth)) continue;
+        // Searching shows every match; otherwise the category holding the open preset starts expanded.
+        if (!w::tree_header(label, has_current, !q.empty())) continue;
+        ImGui::Indent(ImGui::GetFontSize());
         if (ui.library_grid) {  // thumbnail cards, wrapping to the panel width
             const float cell = float(ThumbnailCache::kSize), label_h = ImGui::GetTextLineHeight() + 4;
             const float avail = ImGui::GetContentRegionAvail().x;
@@ -375,8 +376,8 @@ void draw_library(App& app, UiState& ui, ViewportRenderer* vr) {
                 if (ImGui::Selectable("##card", e.path == app.doc.path, 0, ImVec2(cell, cell + label_h))) request_open(app, ui, e.path);
                 ImGui::SetItemTooltip("%s\n%s", e.title.c_str(), e.path.c_str());
                 const ImTextureID t = thumb_of(e);
-                if (t) dl->AddImageRounded(ImTextureRef(t), p0, ImVec2(p0.x + cell, p0.y + cell), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6);
-                else dl->AddRectFilled(p0, ImVec2(p0.x + cell, p0.y + cell), tok::kViewportBg, 6);
+                if (t) dl->AddImageRounded(ImTextureRef(t), p0, ImVec2(p0.x + cell, p0.y + cell), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, tok::kRadius);
+                else dl->AddRectFilled(p0, ImVec2(p0.x + cell, p0.y + cell), tok::kViewportBg, tok::kRadius);
                 std::string name = e.name.size() > 14 ? e.name.substr(0, 13) + "..." : e.name;
                 dl->AddText(ImVec2(p0.x + 2, p0.y + cell + 2), ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
                 ImGui::PopID();
@@ -389,13 +390,13 @@ void draw_library(App& app, UiState& ui, ViewportRenderer* vr) {
                 if (ImGui::Selectable("##row", e->path == app.doc.path, 0, ImVec2(0, row))) request_open(app, ui, e->path);
                 ImGui::SetItemTooltip("%s\n%s", e->title.c_str(), e->path.c_str());
                 const ImTextureID t = thumb_of(*e);
-                if (t) dl->AddImageRounded(ImTextureRef(t), p0, ImVec2(p0.x + row, p0.y + row), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 4);
+                if (t) dl->AddImageRounded(ImTextureRef(t), p0, ImVec2(p0.x + row, p0.y + row), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, tok::kRadius);
                 else dl->AddText(ImVec2(p0.x + row * 0.25f, p0.y + row * 0.25f), tok::kTextDim, e->catalog ? ICON_PACKAGE : ICON_SPROUT);
                 dl->AddText(ImVec2(p0.x + row + 8, p0.y + (row - ImGui::GetTextLineHeight()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), e->name.c_str());
                 ImGui::PopID();
             }
         }
-        ImGui::TreePop();
+        ImGui::Unindent(ImGui::GetFontSize());
     }
     if (shown == 0) ImGui::TextDisabled("No presets match \"%s\".", ui.library_filter.c_str());
     if (app.thumbs && !app.thumbs->idle()) ImGui::TextDisabled(ICON_LOADER " Rendering thumbnails...");
@@ -464,7 +465,7 @@ void param_row(App& app, const mimea::ParamInfo& p, int level, double now) {
     switch (p.type) {
         case mimea::ParamType::Float: {
             float* v = mimea::param_float(sp, p, level);
-            changed = ImGui::SliderFloat("##v", v, p.ui_min, p.ui_max, "%.3g");
+            changed = w::slider_float("##v", v, p.ui_min, p.ui_max, "%.3g");
             *v = std::clamp(*v, p.min, p.max);
             break;
         }
@@ -474,15 +475,15 @@ void param_row(App& app, const mimea::ParamInfo& p, int level, double now) {
             const char* const* names = enum_names(p.key, n);
             if (p.min == 0 && p.max == 1 && !names) {
                 bool b = *v != 0;
-                if ((changed = ImGui::Checkbox("##v", &b))) *v = b ? 1 : 0;
+                if ((changed = w::checkbox("##v", &b))) *v = b ? 1 : 0;
             } else if (names) {
-                changed = ImGui::Combo("##v", v, names, n);
+                changed = w::combo("##v", v, names, n);
             } else if (!std::strcmp(p.key, "fruit_level")) {
                 const char* lv[] = {"Last level", "Trunk", "Level 1", "Level 2", "Level 3"};
                 int idx = *v + 1;
-                if ((changed = ImGui::Combo("##v", &idx, lv, 5))) *v = idx - 1;
+                if ((changed = w::combo("##v", &idx, lv, 5))) *v = idx - 1;
             } else {
-                changed = ImGui::SliderInt("##v", v, int(p.ui_min), int(p.ui_max));
+                changed = w::slider_int("##v", v, int(p.ui_min), int(p.ui_max));
             }
             *v = std::clamp(*v, int(p.min), int(p.max));
             break;
@@ -504,7 +505,7 @@ void param_row(App& app, const mimea::ParamInfo& p, int level, double now) {
                 ImGui::SetItemTooltip("Letters, digits, _ and - (it becomes file and node names)");
             } else {
                 const auto& files = texture_files(app.datasets_dir);
-                if (ImGui::BeginCombo("##v", s->empty() ? "(none)" : s->c_str(), ImGuiComboFlags_HeightLarge)) {
+                if (w::begin_combo("##v", s->empty() ? "(none)" : s->c_str(), ImGuiComboFlags_HeightLarge)) {
                     if (ImGui::Selectable("(none)", s->empty())) s->clear(), changed = true;
                     for (const std::string& f : files)
                         if (ImGui::Selectable(f.c_str(), f == *s)) *s = f, changed = true;
@@ -520,8 +521,13 @@ void param_row(App& app, const mimea::ParamInfo& p, int level, double now) {
         }
         case mimea::ParamType::Seed: {
             int seed = int(sp.seed);
-            ImGui::SetNextItemWidth(-reset_w * 2);
-            if (ImGui::InputInt("##v", &seed)) sp.seed = uint64_t(std::max(0, seed)), changed = true;
+            const float bw = ImGui::GetFrameHeight();
+            ImGui::SetNextItemWidth(-(bw + 4) * 3);
+            if (ImGui::InputInt("##v", &seed, 0, 0)) sp.seed = uint64_t(std::max(0, seed)), changed = true;
+            ImGui::SameLine(0, 4);
+            if (icon_button(ICON_MINUS, "Previous seed", false, sp.seed > 0)) --sp.seed, changed = true;
+            ImGui::SameLine(0, 4);
+            if (icon_button(ICON_PLUS, "Next seed")) ++sp.seed, changed = true;
             ImGui::SameLine(0, 4);
             if (icon_button(ICON_DICES, "New random seed (Ctrl+R)")) sp.seed = (sp.seed * 2654435761ull + 12345) % 100000, changed = true;
             break;
@@ -559,9 +565,7 @@ void draw_properties(App& app, UiState& ui, double now) {
                                {"Leaves", ICON_LEAF, true},         {"Rosette", ICON_FLOWER_2, false},     {"Flowers", ICON_FLOWER, false},
                                {"Fruit", ICON_CHERRY, false},       {"Forces", ICON_COMPASS, false},       {"Materials", ICON_PALETTE, false}};
     for (const G& g : groups) {
-        char header[64];
-        std::snprintf(header, sizeof header, "%s  %s", g.icon, g.name);
-        if (!ImGui::CollapsingHeader(header, g.open ? ImGuiTreeNodeFlags_DefaultOpen : 0)) continue;
+        if (!w::section(g.icon, g.name, g.open)) continue;
         if (!std::strcmp(g.name, "Branching")) {
             if (ImGui::BeginTabBar("##levels", ImGuiTabBarFlags_FittingPolicyShrink)) {
                 const char* tabs[] = {"Trunk", "Branch 1", "Branch 2", "Branch 3"};
@@ -666,7 +670,7 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
     if (app.model && !app.stats.tris.empty()) {
         ImGui::SetCursorScreenPos(ImVec2(origin.x + 12, origin.y + 12));
         ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(18, 20, 25, 210));
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8);
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, tok::kRadius);
         if (ImGui::BeginChild("##stats", ImVec2(230, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
                               ImGuiWindowFlags_NoScrollbar)) {
             const size_t l = size_t(v.lod);
@@ -717,7 +721,7 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
             const ImVec2 ts = ImGui::CalcTextSize(t);
             const float cx = origin.x + size.x * (float(i) + 0.5f) / float(n);
             const ImVec2 a(cx - ts.x * 0.5f - 8, origin.y + size.y - ts.y - 22), b(cx + ts.x * 0.5f + 8, origin.y + size.y - 10);
-            dl->AddRectFilled(a, b, IM_COL32(18, 20, 25, 210), 6);
+            dl->AddRectFilled(a, b, IM_COL32(18, 20, 25, 210), tok::kRadius);
             dl->AddText(ImVec2(a.x + 8, a.y + 6), i == v.lod ? tok::kAccent : IM_COL32(230, 232, 238, 255), t);
             if (i > 0) dl->AddLine(ImVec2(origin.x + size.x * float(i) / float(n), origin.y), ImVec2(origin.x + size.x * float(i) / float(n), origin.y + size.y), IM_COL32(255, 255, 255, 30));
         }
@@ -777,10 +781,10 @@ void draw_inspect(App& app, UiState& ui) {
     }
     if (ImGui::TreeNode(ICON_GAUGE "  Budgets")) {
         int tris = int(app.budget.lod0_max_tris);
-        bool ch = ImGui::SliderInt("LOD0 max triangles", &tris, 1000, 500000);
+        bool ch = w::slider_int("LOD0 max triangles", &tris, 1000, 500000);
         float ms = float(app.budget.max_generate_ms), mb = float(app.budget.max_glb_mb);
-        ch |= ImGui::SliderFloat("Max generation ms", &ms, 10, 2000, "%.0f");
-        ch |= ImGui::SliderFloat("Max glb MB", &mb, 1, 64, "%.0f");
+        ch |= w::slider_float("Max generation ms", &ms, 10, 2000, "%.0f");
+        ch |= w::slider_float("Max glb MB", &mb, 1, 64, "%.0f");
         if (ch) {
             app.budget = {size_t(tris), double(ms), double(mb)};
             app.checks = evaluate(app.stats, app.budget);
@@ -810,23 +814,23 @@ void draw_inspect(App& app, UiState& ui) {
 void draw_export(App& app, UiState& ui) {
     if (!ImGui::Begin(kExport, &ui.show_export)) return ImGui::End();
     ImGui::SeparatorText("Formats");
-    ImGui::Checkbox("glTF binary (.glb)", &app.exp.glb);
+    w::checkbox("glTF binary (.glb)", &app.exp.glb);
     ImGui::SetItemTooltip("Blender, Unreal, Unity (glTFast), three.js");
-    ImGui::Checkbox("USD (.usda)", &app.exp.usda);
+    w::checkbox("USD (.usda)", &app.exp.usda);
     ImGui::SetItemTooltip("Maya, Houdini, Omniverse; LODs as a variant set");
     const bool fbx_ok = mimea::fbx_available();
     if (!fbx_ok) ImGui::BeginDisabled();
-    ImGui::Checkbox("FBX binary", &app.exp.fbx);
+    w::checkbox("FBX binary", &app.exp.fbx);
     ImGui::SameLine();
-    ImGui::Checkbox("FBX ascii", &app.exp.fbx_ascii);
+    w::checkbox("FBX ascii", &app.exp.fbx_ascii);
     if (!fbx_ok) {
         ImGui::EndDisabled();
         ImGui::SetItemTooltip("Built without the Autodesk FBX SDK (-DMIMEA_WITH_FBXSDK=ON)");
     }
-    ImGui::Checkbox("OBJ (one file per LOD)", &app.exp.obj);
+    w::checkbox("OBJ (one file per LOD)", &app.exp.obj);
     ImGui::SeparatorText("Options");
     ImGui::SetNextItemWidth(-1);
-    ImGui::SliderInt("##lods", &app.exp.lods, 1, 4, "%d LODs");
+    w::slider_int("##lods", &app.exp.lods, 1, 4, "%d LODs");
     ImGui::SetItemTooltip("The last LOD is a billboard with a baked impostor texture");
     ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - 6);
     ImGui::InputTextWithHint("##out", "output folder", &app.exp.out_dir);
@@ -856,13 +860,13 @@ void draw_console(App& app, UiState& ui) {
     if (!ImGui::Begin(kConsole, &ui.show_console)) return ImGui::End();
     const char* names[] = {"trace", "debug", "info", "warn", "error"};
     for (int i = 1; i < 5; ++i) {
-        ImGui::Checkbox(names[i], &ui.console_levels[i]);
+        w::checkbox(names[i], &ui.console_levels[i]);
         ImGui::SameLine();
     }
     ImGui::SetNextItemWidth(160);
     ImGui::InputTextWithHint("##filter", ICON_FILTER " filter", &ui.console_filter);
     ImGui::SameLine();
-    ImGui::Checkbox("Auto-scroll", &ui.console_autoscroll);
+    w::checkbox("Auto-scroll", &ui.console_autoscroll);
     ImGui::SameLine();
     const std::vector<LogLine> lines = app.log.snapshot();
     if (icon_button(ICON_COPY, "Copy all")) {
@@ -1043,20 +1047,23 @@ void draw_dialogs(App& app, UiState& ui, double now) {
         ImGui::SameLine();
         ImGui::TextUnformatted("Presets folder");
         ImGui::SetNextItemWidth(200);
-        if (ImGui::SliderFloat("UI scale", &ui.ui_scale, 0.75f, 2.0f, "%.2f")) {
+        if (w::slider_float("UI scale", &ui.ui_scale, 0.75f, 2.0f, "%.2f")) {
             ImGui::GetStyle().FontScaleMain = ui.ui_scale;
         }
         ImGui::SetNextItemWidth(200);
-        ImGui::SliderFloat("Wind strength", &app.view.wind_strength, 0.0f, 2.0f, "%.2f");
+        w::slider_float("Wind strength", &app.view.wind_strength, 0.0f, 2.0f, "%.2f");
         if (ImGui::Button("Close", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 }
 
+// No per-node window-menu triangle or duplicate close cross: tabs carry their own (on hover).
+constexpr ImGuiDockNodeFlags kDockFlags = ImGuiDockNodeFlags(ImGuiDockNodeFlags_NoWindowMenuButton | ImGuiDockNodeFlags_NoCloseButton);
+
 void build_layout(ImGuiID id) {
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::DockBuilderRemoveNode(id);
-    ImGui::DockBuilderAddNode(id, ImGuiDockNodeFlags_DockSpace);
+    ImGui::DockBuilderAddNode(id, ImGuiDockNodeFlags_DockSpace | kDockFlags);
     ImGui::DockBuilderSetNodeSize(id, vp->WorkSize);
     ImGuiID center = id;
     ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.26f, nullptr, &center);
@@ -1092,7 +1099,7 @@ void draw_ui(App& app, UiState& ui, ViewportRenderer* vr, double now) {
     draw_status(app, ui, now);
     const ImGuiID dock = ImGui::GetID("MimeaDockSpace");
     if (ui.reset_layout || !ImGui::DockBuilderGetNode(dock)) build_layout(dock), ui.reset_layout = false;
-    ImGui::DockSpaceOverViewport(dock, ImGui::GetMainViewport());
+    ImGui::DockSpaceOverViewport(dock, ImGui::GetMainViewport(), kDockFlags);
     if (ui.show_library) draw_library(app, ui, vr);
     else pump_thumbnails(app, ui, vr);
     draw_viewport(app, ui, vr, now);
