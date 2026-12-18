@@ -1,0 +1,125 @@
+// FBX export through the Autodesk FBX SDK (the reference implementation of the format).
+// Scene: <name> (FbxLODGroup) -> <name>_LOD<i> (FbxMesh, one material per part, ByPolygon).
+// Maya, Unreal ("Import Mesh LODs") and Unity read the LOD group / _LOD<i> naming natively.
+#include "log.h"
+#include "mimea.h"
+
+#ifdef MIMEA_WITH_FBXSDK
+#include <fbxsdk.h>
+
+namespace mimea {
+
+bool fbx_available() { return true; }
+
+bool write_fbx(const Model& m, const std::string& path, bool binary, std::string& err) {
+    FbxManager* mgr = FbxManager::Create();
+    if (!mgr) return err = "FbxManager::Create failed", false;
+    struct Guard { FbxManager* m; ~Guard() { m->Destroy(); } } guard{mgr};  // frees every SDK object
+    FbxIOSettings* ios = FbxIOSettings::Create(mgr, IOSROOT);
+    mgr->SetIOSettings(ios);
+    ios->SetBoolProp(EXP_FBX_EMBEDDED, false);
+
+    FbxScene* scene = FbxScene::Create(mgr, m.name.c_str());
+    FbxAxisSystem::MayaYUp.ConvertScene(scene);  // Y-up, right-handed (matches our geometry)
+    FbxSystemUnit::m.ConvertScene(scene);         // 1 unit = 1 metre; importers rescale to cm
+
+    std::vector<FbxSurfaceLambert*> mats;
+    for (const Material& mt : m.materials) {
+        FbxSurfaceLambert* l = FbxSurfaceLambert::Create(scene, mt.name.c_str());
+        l->Diffuse.Set(FbxDouble3(mt.color[0], mt.color[1], mt.color[2]));
+        if (!mt.texture.empty()) {
+            FbxFileTexture* t = FbxFileTexture::Create(scene, (mt.name + "_tex").c_str());
+            t->SetFileName(mt.texture.c_str());
+            t->SetMaterialUse(FbxFileTexture::eModelMaterial);
+            l->Diffuse.ConnectSrcObject(t);
+            if (mt.alpha_mask) l->TransparentColor.ConnectSrcObject(t);
+        }
+        if (!mt.normal_texture.empty()) {
+            FbxFileTexture* n = FbxFileTexture::Create(scene, (mt.name + "_normal").c_str());
+            n->SetFileName(mt.normal_texture.c_str());
+            n->SetMaterialUse(FbxFileTexture::eModelMaterial);
+            l->NormalMap.ConnectSrcObject(n);
+        }
+        mats.push_back(l);
+    }
+
+    FbxNode* root = FbxNode::Create(scene, m.name.c_str());
+    FbxLODGroup* group = FbxLODGroup::Create(scene, (m.name + "_lodgroup").c_str());
+    group->ThresholdsUsedAsPercentage.Set(true);  // must be set before AddThreshold
+    for (size_t i = 0; i + 1 < m.lods.size(); ++i) group->AddThreshold(m.lod_settings[i].screen_size * 100.0);
+    root->SetNodeAttribute(group);
+    scene->GetRootNode()->AddChild(root);
+
+    for (size_t li = 0; li < m.lods.size(); ++li) {
+        const std::string name = m.name + "_LOD" + std::to_string(li);
+        size_t verts = 0;
+        for (const Part& p : m.lods[li]) verts += p.vertex_count();
+        FbxMesh* mesh = FbxMesh::Create(scene, (name + "_mesh").c_str());
+        mesh->InitControlPoints(int(verts));
+        FbxGeometryElementNormal* en = mesh->CreateElementNormal();
+        en->SetMappingMode(FbxGeometryElement::eByControlPoint);
+        en->SetReferenceMode(FbxGeometryElement::eDirect);
+        FbxGeometryElementUV* euv = mesh->CreateElementUV("map1");
+        euv->SetMappingMode(FbxGeometryElement::eByControlPoint);
+        euv->SetReferenceMode(FbxGeometryElement::eDirect);
+        bool has_wind = true;
+        for (const Part& p : m.lods[li]) has_wind &= p.uv2.size() == 2 * p.vertex_count();
+        FbxGeometryElementUV* ewind = has_wind ? mesh->CreateElementUV("mimea_wind") : nullptr;  // UV2: wind weight, phase
+        if (ewind) {
+            ewind->SetMappingMode(FbxGeometryElement::eByControlPoint);
+            ewind->SetReferenceMode(FbxGeometryElement::eDirect);
+            ewind->GetDirectArray().Resize(int(verts));
+        }
+        FbxGeometryElementMaterial* em = mesh->CreateElementMaterial();
+        em->SetMappingMode(FbxGeometryElement::eByPolygon);
+        em->SetReferenceMode(FbxGeometryElement::eIndexToDirect);
+
+        FbxVector4* cp = mesh->GetControlPoints();
+        en->GetDirectArray().Resize(int(verts));
+        euv->GetDirectArray().Resize(int(verts));
+        FbxNode* node = FbxNode::Create(scene, name.c_str());
+        int base = 0;
+        for (size_t pi = 0; pi < m.lods[li].size(); ++pi) {
+            const Part& p = m.lods[li][pi];
+            for (size_t i = 0; i < p.vertex_count(); ++i) {
+                const int v = base + int(i);
+                cp[v] = FbxVector4(p.pos[i].x, p.pos[i].y, p.pos[i].z);
+                en->GetDirectArray().SetAt(v, FbxVector4(p.nrm[i].x, p.nrm[i].y, p.nrm[i].z));
+                euv->GetDirectArray().SetAt(v, FbxVector2(p.uv[2 * i], p.uv[2 * i + 1]));
+                if (ewind) ewind->GetDirectArray().SetAt(v, FbxVector2(p.uv2[2 * i], p.uv2[2 * i + 1]));
+            }
+            for (size_t t = 0; t < p.idx.size(); t += 3) {
+                mesh->BeginPolygon(int(pi));  // material slot = part order on this node
+                for (int k = 0; k < 3; ++k) mesh->AddPolygon(base + int(p.idx[t + size_t(k)]));
+                mesh->EndPolygon();
+            }
+            node->AddMaterial(mats[size_t(p.material)]);
+            base += int(p.vertex_count());
+        }
+        node->SetNodeAttribute(mesh);
+        root->AddChild(node);
+    }
+
+    FbxExporter* ex = FbxExporter::Create(mgr, "");
+    FbxIOPluginRegistry* reg = mgr->GetIOPluginRegistry();
+    int fmt = binary ? reg->GetNativeWriterFormat() : reg->FindWriterIDByDescription("FBX ascii (*.fbx)");
+    if (!ex->Initialize(path.c_str(), fmt, ios))
+        return err = std::string("FBX export init failed: ") + ex->GetStatus().GetErrorString(), false;
+    if (!ex->Export(scene)) return err = std::string("FBX export failed: ") + ex->GetStatus().GetErrorString(), false;
+    MIMEA_LOG_INFO("wrote %s (%s FBX, %zu LODs)", path.c_str(), binary ? "binary" : "ascii", m.lods.size());
+    return true;
+}
+
+}  // namespace mimea
+
+#else  // built without the Autodesk FBX SDK
+
+namespace mimea {
+bool fbx_available() { return false; }
+bool write_fbx(const Model&, const std::string&, bool, std::string& err) {
+    err = "FBX export needs the Autodesk FBX SDK: reconfigure with -DMIMEA_WITH_FBXSDK=ON -DFBXSDK_ROOT=<sdk dir>";
+    return false;
+}
+}  // namespace mimea
+
+#endif

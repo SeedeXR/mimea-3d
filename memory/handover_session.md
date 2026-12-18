@@ -1,0 +1,135 @@
+# Handover Log
+
+Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:mm:ss`.
+
+---
+
+## Session 1d: 2026-12-18 17:51:02 → 20:58:13 (requests: improve weak presets; review ez-tree repo and eztree.dev)
+
+### ez-tree review (MIT, github.com/dgreenheck/ez-tree v2.0.0, live demo eztree.dev)
+- Read: `options.js`, `tree.js` (skeleton then meshing, stratified child placement, double billboards, rounded leaf normals, growth force scaled by 1/radius, per-vertex wind factor, LODs from one skeleton), CHANGELOG, texture LICENSE.md. The demo is an editor: presets, seed, Bark/Branches/Leaves/Trellis panels, triangle/vertex/build-ms readout, LOD preview, GLB export.
+- Adopted (own C++, no code copied): `leaf_cross`, `leaf_normal_round`, `force`/`force_strength`, `bark_tile`, `bark_roughness`, `leaf_tint`/`bark_tint`, per-vertex wind in UV2 (glb TEXCOORD_1, USD primvar, FBX UV set), its texture sources (ambientCG CC0 Bark001-015; ez-tree leaf sprays, MIT, with LICENSE kept).
+- Not adopted: trellis (Sylva `planar` covers wall climbers), instanced grass field (scene-level). Live editor recorded as a todo.
+
+### Also built
+- `crown_flatten`/`crown_base` envelope (umbrella crowns), `flowers_per_stem` (flowering crowns), impostor dithering for spray cards.
+
+### Incidents
+- `build/` disappeared between sessions (not deleted by the agent; likely a disk clean-up). Rebuilt; nothing else was missing.
+- A parser edit referenced `int_in` before its definition. The build failed, and the test binary was missing until it was fixed.
+
+### Verification
+- Linux (gcc:14, no FBX SDK): 0 warnings, ctest 3/3, so the regression baseline matches across platforms.
+- ctest 3/3 (FBX readback now checks 2 UV sets); 230/230 glb files report 0 errors and 0 warnings (TEXCOORD_1, TANGENT, metallicRoughness); renders reviewed for the oak/pine/spruce/baobab sprays, African compound-leaf trees, umbrella thorn LODs, gums, poinciana, jacaranda, bottle palm, nest spruce and colonised oak.
+
+---
+
+## Session 1c: 2026-12-18 17:15:34 → 17:51:02 (requests: African realism, Ghidra, "match PlantFactory 100%")
+
+### Decisions
+- **Ghidra / reverse engineering of PlantFactory: declined.** The EULA restricts it (§7), and code or data derived from it would contaminate the Apache-2.0 clean room. Alternatives: user manual, literature, field data, Bentley's source release.
+- **"Match 100%"** is interpreted as 100% species and variant coverage of the PlantCatalog with original geometry. Visual identity is impossible without copying proprietary assets, and the assets are not inspectable (`.zeon`).
+- The catalog is generated from data (`scripts/make_catalog.py`). Size priority: Tallo species p90 (not for cultivars or var.) > table height > Tallo genus p90. Genus values misled for shrubs (Erica 15.6 m, Vaccinium 5.2 m), and the Tallo sequoia sample (n=13, 13 m) is young trees: overridden.
+
+### Research (sources)
+- Tendaguru belongs to the Lindi District Coastal Forests KBA. Lindi coastal mosaic: lowland forest, Brachystegia forest, thicket, miombo; miombo is dominated by Brachystegia and Julbernardia (BirdLife/KBA factsheets, TFCG 2013 Lindi survey, Kew TIPAs).
+- Coconut: 10-20 m (tall cultivars 24-30), base dia 0.4-0.5 m, fronds 4-7 m (USDA, CTAHR, ICRAF). Baobab: usually < 18 m (max 25), trunk 7-9 m (Wikipedia, FAO EcoCrop, SANBI).
+- PlantCatalog inventory (sub-agent): 187 entries from archived e-on species-list PDFs and 2022-2023 release posts, saved as `scripts/plantcatalog_inventory.txt`.
+
+### Built
+- Generator: fruits, wobble, trunk bulge (+ position), umbrella crown, prop roots, elevation, basal spread, fruit on axis, a lying single trunk, tip caps, normal maps (glb/usda/obj/fbx) and glTF tangents.
+- 21 African presets; 187 catalog presets; MCP `list_presets` filter and `catalog/` lookup.
+
+### Bugs (root cause → fix)
+1. Fruit stalks could reach below ground (cashew): stalk length capped by the height above ground.
+2. With `elevation`, the ground clamp used the lifted origin: the clamp now uses the true ground.
+3. Catalog: `.replace("x ", "")` meant for the hybrid sign also stripped the final x of Salix/Phoenix/Tamarix/Hedera helix; now a word-boundary regex.
+4. Dwarf cultivars inherited full-size spruce structure (380k tris, 3.4 s): organs scale with the height ratio, and multi-stem dwarfs branch less (now ≤ 214 ms).
+5. Upscaled presets inflated trunks (lotus stems): radius scales only down.
+6. Pinnate leaf rows read edge-on as bare crowns: trees use spiral cluster cards; pinnate is kept for fronds.
+
+### Verification
+- ctest 3/3 on macOS; Linux gcc:14: 0 warnings, 3/3, so the 230-preset regression baseline matches across platforms.
+- Khronos glTF validator: 230/230 glb files report 0 errors and 0 warnings (including the TANGENT attribute).
+- Blender renders reviewed: African groups, oak variants, palms, succulents, conifers, broadleaf, small plants.
+
+### Open
+- The weakest presets need a reference-photo pass (see todo). The Bentley download is still running (proprietary, local only).
+
+---
+
+## Session 1b: 2026-12-18 16:35:00 → 17:15:34 (request: "all vegetation found on PlantFactory")
+
+### Findings
+- `app/` holds no readable plant list. Plants ship inside the Bentley catalogs' `.zeon` archives (proprietary; not decoded, per EULA §7). `app/Environment/categories.xml` (plain XML) gives the vegetation categories: Broadleaf Trees, Coniferous, Palms, Bushes, Climbers, Ground Covers, Grasses & Weeds, Perennials, Flowers, Succulents, Water Plants, Houseplants, Tropical.
+- A research sub-agent is collecting species names from public Bentley/e-on pages.
+- The docs were moved into `codebase/memory/` by the user (16:23-17:15). The README and cross-references still use root paths.
+
+### Built
+- Generator: basal rosettes, `trunks = 0`, pinnate leaflets, curved/ellipse/blade leaf strips, solid succulent leaves, flower heads, ribbed stems, planar climbers, ground clamp for stems and leaf tips.
+- 14 new presets: grass, fern, daisy, tulip, lavender, agave, aloe, saguaro, ivy, clover, water_lily, bamboo, banana, rose. All 13 categories are now covered (table in `presets/README.md`).
+
+### Bugs (root cause → fix)
+1. **NaN vertices on every ellipse leaf.** `pow(sin(π·s), 0.7)` returns NaN because `sin(π)` is slightly negative in float. Clamped to ≥ 0. Missed because the tests used a hard-coded 8-preset list; they now scan `presets/`.
+2. **Tulip LOD2 = LOD3.** The absolute 30 mm stem cull removed small plants' stems. `min_radius` is now a fraction of the trunk radius (0.04 / 0.15). The baseline changed deliberately: oak/pine/spruce/birch by 1-7%, and shrub LOD1/2 went up because thin stems are now kept.
+3. **Aloe LOD2 = LOD1.** Shaped leaves were forced to 3 segments; the minimum is now 2.
+4. **Preview script:** the layout width used Blender's Z (height), and the camera sat 1000 m away with default clipping, which produced streaks. Fixed.
+
+### Verification
+- ctest 3/3 passed; all 22 presets pass mesh validity, ground and LOD-monotonic checks; baseline updated.
+- Khronos validator: all 14 new glb files report 0 errors and 0 warnings.
+- Visual: Blender renders of all 14 reviewed.
+
+---
+
+## Session 1: 2026-12-18 15:58:31 → 16:25:00 (agent: Claude, lead; 1 research sub-agent)
+
+### Context and decisions
+- **15:58:31** Inspected `../app/`. It is the commercial PlantFactory install: 626 MB of `.dylib`s, a proprietary EULA, no source. ASWF TAC issue #1059 was read in full: the TAC declined it, and the release is planned via the Linux Foundation (cleanup "nearing completion"). No public repo exists. **Decision:** clean-room engine in `codebase/`, named "Sylva" to avoid the PlantFactory trademark. User chose C++17 + CMake and all four formats (glb, usda, FBX, OBJ).
+- **16:00** Built a probe against the FBX SDK 2020.3.9 to capture the exact ASCII layout of an `FbxLODGroup`.
+- **16:02** **User directive: the Autodesk FBX SDK is the key dependency.** The hand-written FBX writer was dropped. The SDK is required by default (`SYLVA_WITH_FBXSDK=ON`, static `libfbxsdk.a`), and an explicit OFF switch remains because the SDK may not be vendored or fetched in public CI.
+- **16:05** **User directive: download the Bentley catalogs** ("same as downloading manually"). They are fetched into git-ignored `datasets/proprietary/bentley/`. They will not be redistributed or reverse-engineered (EULA §6, §7), and the `.zeon` archives are not parsed.
+- **16:06** **User directive: provide a CLI and an MCP server.** MCP is stdlib Python over stdio JSON-RPC and wraps the CLI, so the core stays dependency-free.
+
+### Research findings (sub-agent; spot-checked by downloading)
+All entries below are verified by download (sizes and licences in `datasets/manifest.lock.json`).
+- **Textures:** Poly Haven bark, CC0, 1k (bark_willow, pine_bark, bark_platanus, japanese_zelkova_bark). ambientCG leaf sets, CC0 (LeafSet024 is a green 3×3 atlas with alpha PNG; LeafSet030 is sideways dried oak; Foliage001 is grass; PineNeedles001 is dead needles).
+- **Traits:** Tallo v1.0 (Zenodo 6637599, CC-BY-4.0, 46.8 MB) and BAAD v1.0.1 (CC0).
+- **Presets:** weber-penn-py `presets.json` (MIT). The provenance of its values is unverified.
+- **Scans:** Zenodo 10817201 Quercus.zip (CC-BY-4.0, 159 MB), which holds TLS point clouds.
+- **Bentley:** 13 Plant Catalogs, 19.6 GB, behind signed CDN links that expire in 2027-07. Extra_Content packs (8.9 GB) were skipped (content unverified; the disk was 90% full).
+- **Rejected:** Arbaro (GPL-2.0) and Blender Sapling (GPL-3.0), both incompatible with Apache-2.0 bundling; TRY (needs registration).
+
+### Built
+- `src/`: vecmath.h, sylva.h, species.cpp, generator.cpp, impostor.cpp, export_gltf.cpp, export_text.cpp (usda + obj), export_fbx.cpp, main.cpp.
+- `presets/`: 8 species, with heights and DBH from Tallo genus p90 (computed this session).
+- `tests/`: tests.cpp, test_mcp.py, baseline.txt. `mcp/sylva_mcp.py`. `integrations/` for blender, unity, unreal and maya. `scripts/`: fetch_datasets.py and render_preview.py. CI workflow, LICENSE, and the 12 governance docs.
+
+### Bugs found and fixed (root causes)
+1. **`src/math.h` shadowed the system `<math.h>`,** so `<cmath>` broke. Renamed to `vecmath.h`.
+2. **glTF accessor min/max mismatch** (Khronos validator: 33-50 errors per file). `%.7g` does not round-trip a float. Fixed in the shared `num()` with `%.9g`. Now 0 errors and 0 warnings on all 8 presets.
+3. **Leaves rendered dark.** glTF multiplies baseColorFactor by the texture, and the leaf tint was dark green. Textured materials now use white; the tint is used only for untextured parts and the impostor.
+4. **Sparse crowns and invisible conifer needles** (seen in Blender renders). Raised branch and leaf counts and increased needle card size.
+5. **Billboard LOD was flat colour.** Added the CPU impostor bake and PNG writer. Crossed-quad normals are biased upward.
+6. **Bentley download truncated** at 144 MB of 636 MB (CDN dropped the connection). Added retry with HTTP Range resume (8 attempts).
+
+7. **Hostile review:**
+   - Integer preset values were parsed via `float`, so seeds above 2^24 silently changed. Now parsed with `strtoll`, with a test added.
+   - `--seed -5` was silently ignored; it is now a usage error.
+   - The JSON report listed a glob (`_LOD*.obj`) instead of the real OBJ files.
+
+### Verification (real output, 2026-12-18)
+- `ctest`: 3/3 passed (`unit_integration_regression`, `cli_smoke`, `mcp_e2e`). FBX binary and ASCII were read back by the SDK: LOD group, 4 children, polygon and material counts match.
+- Khronos gltf-validator: all 8 `.glb` files report `errors=0 warnings=0`.
+- Blender 5.3 import of oak: USD gives 56,240 triangles (= LOD0, the default variant); OBJ LOD0 gives 56,240; FBX gives 4 LOD meshes totalling 84,272 (= sum of the baseline).
+- Performance (Release, Apple Silicon), per preset: generate 4-30 ms, export (glb+usda+fbx) 26-233 ms, peak RSS 16-41 MB. LOD0 4.8k-63k triangles. Binary 7.5 MB.
+- Visual: `scripts/render_preview.py` renders of every preset and of the oak and birch LOD chains were reviewed.
+
+### Blockers / open
+- **16:30** Linux (Docker `gcc:14`, `-DSYLVA_WITH_FBXSDK=OFF`): 0 warnings, ctest 3/3 passed on the final code.
+- Unity, Unreal and Maya integrations: **UNTESTED in host apps.** Windows build: **UNVERIFIED.** Linux with the FBX SDK: UNVERIFIED.
+- Bentley download is running in the background. PlantCatalog_2019.1 and 2019.3 are partial; rerun `python3 -I scripts/fetch_datasets.py --only bentley` to resume. The fetcher stops if free disk would fall below 10 GB.
+- `codebase/` is not yet a git repo (nothing committed this session).
+
+### Next
+See `todo.md` M1: verify in Unity, Unreal and Maya; Windows/MSVC; usdchecker; git init plus CI.

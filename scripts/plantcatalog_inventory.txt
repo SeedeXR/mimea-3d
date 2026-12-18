@@ -1,0 +1,188 @@
+# Category | Common name | Scientific name | Source/release   (PC=PlantCatalog plant type; 'PDF 2019 Q1' etc = 'Released in' column of e-on PlantCatalog Species list PDF dated 08/12/2021; 'blog 20xx.x' = e-on blog post naming that plant archive)
+Broadleaf Trees | African continental baobab | Adansonia digitata | PDF 2019 Q1
+Broadleaf Trees | Black poplar | Populus nigra | PDF 2021.2
+Broadleaf Trees | Blue jacaranda | Jacaranda mimosifolia | PDF 2019 Q3
+Broadleaf Trees | Chinaberry tree | Melia azedarach | PDF 2019 Q2
+Broadleaf Trees | Chinese flame tree | Koelreuteria bipinnata | PDF 2019 Q2
+Broadleaf Trees | Columnar swamp oak | Quercus palustris 'Green Pillar' | PDF 2021.2
+Broadleaf Trees | Common fig tree | Ficus carica | PDF 2019 Q3
+Broadleaf Trees | Dwarf red horse chestnut | Aesculus pavia | PDF 2019 Q1
+Broadleaf Trees | English oak dead | Quercus robur dead | blog 2022.1
+Broadleaf Trees | English oak dead branch | Quercus robur dead branch | blog 2022.1
+Broadleaf Trees | English oak dead colonised | Quercus robur dead colonised | blog 2022.1
+Broadleaf Trees | English oak forest | Quercus robur forest | blog 2022.1
+Broadleaf Trees | English oak forest colonised | Quercus robur forest colonised | blog 2022.1
+Broadleaf Trees | English oak leaf litter | Quercus robur leaf litter | blog 2022.1
+Broadleaf Trees | English oak lone | Quercus robur lone | blog 2022.1
+Broadleaf Trees | English oak seedling | Quercus robur seedling | blog 2022.1
+Broadleaf Trees | English oak urban | Quercus robur urban | blog 2022.1
+Broadleaf Trees | Frangipani tree | Plumeria rubra pink | PDF 2019 Q2
+Broadleaf Trees | Generic gum leaf litter | Eucalyptus leaf litter | PDF 2020 Q3
+Broadleaf Trees | Hong Kong orchid tree | Bauhinia blakeana | PDF 2019 Q1
+Broadleaf Trees | Lemon tree | Citrus x limon | PDF 2019 Q3
+Broadleaf Trees | Lombardy poplar | Populus nigra 'Italica' | PDF 2021.2
+Broadleaf Trees | Manna gum | Eucalyptus viminalis | PDF 2020 Q3
+Broadleaf Trees | Northern red oak | Quercus rubra | PDF 2021.1
+Broadleaf Trees | Northern red oak branch | Quercus rubra branch | PDF 2021.1
+Broadleaf Trees | Northern red oak leaf litter | Quercus rubra leaf litter | PDF 2021.1
+Broadleaf Trees | Northern red oak seedlings | Quercus rubra seedlings | PDF 2021.1
+Broadleaf Trees | Olive tree | Olea europaea | PDF 2020 Q3
+Broadleaf Trees | Ornamental Olive tree | Olea europaea ornamental | PDF 2020 Q3
+Broadleaf Trees | Red horse chestnut | Aesculus x carnea | PDF 2019 Q1
+Broadleaf Trees | Red river gum | Eucalyptus camaldulensis | PDF 2020 Q3
+Broadleaf Trees | Royal poinciana | Delonix regia | PDF 2019 Q1
+Broadleaf Trees | Snow gum | Eucalyptus pauciflora | PDF 2021.1
+Broadleaf Trees | Sour orange | Citrus x aurantium | PDF 2019 Q3
+Broadleaf Trees | Swamp oak | Quercus palustris | PDF 2021.2
+Broadleaf Trees | Umbrella acacia | Vachellia tortilis | PDF 2019 Q1
+Broadleaf Trees | Weeping willow | Salix babylonica | PDF 2021.3
+Broadleaf Trees | Weeping willow pollarded | Salix babylonica pollarded | blog 2022.1
+Broadleaf Trees | White willow | Salix alba | PDF 2021.3
+Broadleaf Trees | White willow pollarded | Salix alba pollarded | blog 2022.1
+Broadleaf Trees? [PC page gives no type] | Mangrove tree forest | Rhizophora forest | blog 2023.3
+Broadleaf Trees? [PC page gives no type] | Mangrove tree lone | Rhizophora lone | blog 2023.3
+Broadleaf Trees? [PC page gives no type] | Mangrove tree seedling | Rhizophora seedling | blog 2023.3
+Bushes | 'Fairway Mosaic' coleus | Plectranthus scutellarioides 'Fairway Mosaic' | PDF 2021.1
+Bushes | 'Fairway Yellow' coleus | Plectranthus scutellarioides 'Fairway Yellow' | PDF 2021.1
+Bushes | 'Kong Rose' coleus | Plectranthus scutellarioides 'Kong Rose' | PDF 2021.1
+Bushes | 'Premium Sun Dark Chocolate' coleus | Plectranthus scutellarioides 'Premium Sun Dark Chocolate' | PDF 2021.1
+Bushes | 'Saturn' coleus | Plectranthus scutellarioides 'Saturn' | PDF 2021.1
+Bushes | 'Vulcan' coleus | Plectranthus scutellarioides 'Vulcan' | PDF 2019 Q2
+Bushes | 'Wizard Jade' coleus | Plectranthus scutellarioides 'Wizard Jade' | PDF 2021.1
+Bushes | 'Wizard Velvet Red' coleus | Plectranthus scutellarioides 'Wizard Velvet Red' | PDF 2021.1
+Bushes | Alpenrose | Rhododendron ferrugineum | blog 2023.2
+Bushes | Bilberry | Vaccinium myrtillus | browse page; 2023.2 blog prose
+Bushes | Bottlebrush laevis | Callistemon laevis | PDF 2019 Q3
+Bushes | Bottlebrush rigidus | Callistemon rigidus | PDF 2019 Q3
+Bushes | Chinese fringe flower | Loropetalum chinense var rubrum | PDF 2019 Q1
+Bushes | Chinese hibiscus | Hibiscus rosa-sinensis | PDF 2019 Q3
+Bushes | Chinese jungle geranium | Ixora chinensis red | PDF 2019 Q1
+Bushes | Common heather dark pink | Calluna vulgaris dark pink | blog 2023.2
+Bushes | Common heather light pink | Calluna vulgaris light pink | blog 2023.2
+Bushes | Common heather silver | Calluna vulgaris silver | blog 2023.2
+Bushes | Common heather white | Calluna vulgaris white | blog 2023.2
+Bushes | Dwarf bottlebrush | Callistemon viminalis 'Little John' | PDF 2019 Q3
+Bushes | French tamarisk | Tamarix gallica | PDF 2019 Q4
+Bushes | Golden dewberry | Duranta repens | PDF 2019 Q1
+Bushes | Great rhododendron | Rhododendron maximum | blog 2023.2
+Bushes | Green coleus | Plectranthus scutellarioides | PDF 2021.1
+Bushes | Green ivy bushy | Hedera helix 'Erecta' | PDF 2019 Q2
+Bushes | Magnificent angel's trumpet | Brugmansia x insignis | PDF 2019 Q1
+Bushes | Mexican orange blossom | Choisya ternata | PDF 2019 Q1
+Bushes | Mountain rosebay | Rhododendron catawbiense | blog 2023.2
+Bushes | Rhododendron 'Boule de neige' | Rhododendron 'Boule de neige' | blog 2023.2
+Bushes | Rhododendron 'Everestianum' | Rhododendron 'Everestianum' | blog 2023.2
+Bushes | Rhododendron 'Nova Zembla' | Rhododendron 'Nova Zembla' | blog 2023.2
+Bushes | Rosemary willow | Salix elaeagnos | PDF 2021.3
+Bushes | Spring heath dark pink | Erica carnea dark pink | blog 2023.2
+Bushes | Spring heath light pink | Erica carnea light pink | blog 2023.2
+Bushes | Spring heath white | Erica carnea white | blog 2023.2
+Bushes | Turk's cap mallow | Malvaviscus penduliflorus | PDF 2019 Q3
+Bushes | Yellow bush lupine | Lupinus arboreus | PDF 2019 Q4
+Climbers | Green ivy wall climber | Hedera helix wall climber green | PDF 2019 Q2
+Coniferous | Baldcypress forest | Taxodium distichum forest | blog 2023.3
+Coniferous | Baldcypress lone | Taxodium distichum lone | blog 2023.3
+Coniferous | Baldcypress urban | Taxodium distichum urban | blog 2023.3
+Coniferous | Bird's Nest spruce | Picea abies 'Nidiformis' | PDF 2020 Q2
+Coniferous | Black spruce | Picea mariana | PDF 2020 Q2
+Coniferous | Blue Nest spruce | Picea mariana 'Ericoides' | PDF 2020 Q2
+Coniferous | Colorado Blue spruce | Picea pungens | PDF 2020 Q2
+Coniferous | Colorado Blue spruce 'Glauca Globosa' | Picea pungens 'Glauca Globosa' | PDF 2020 Q2
+Coniferous | Colorado Blue spruce 'Koster' | Picea pungens 'Koster' | PDF 2020 Q2
+Coniferous | Dead lodgepole pine forest | Pinus contorta dead forest | blog 2023.1
+Coniferous | Dead lodgepole pine lone | Pinus contorta dead lone | blog 2023.1
+Coniferous | Dead ponderosa pine forest | Pinus ponderosa dead forest | blog 2023.1
+Coniferous | Dead ponderosa pine lone | Pinus ponderosa dead lone | blog 2023.1
+Coniferous | Engelmann spruce | Picea engelmannii | PDF 2020 Q2
+Coniferous | Generic pine cone engine |  | blog 2023.1
+Coniferous | Giant sequoia | Sequoiadendron giganteum | PDF 2019 Q4
+Coniferous | Jeffrey pine forest | Pinus jeffreyi forest | blog 2023.1
+Coniferous | Jeffrey pine juvenile | Pinus jeffreyi juvenile | blog 2023.1
+Coniferous | Jeffrey pine lone | Pinus jeffreyi lone | blog 2023.1
+Coniferous | Long-needle pine litter |  | blog 2023.1
+Coniferous | Maritime pine forest | Pinus pinaster forest | blog 2023.2
+Coniferous | Maritime pine lone | Pinus pinaster lone | blog 2023.2
+Coniferous | Maxwell's Norway spruce | Picea abies 'Maxwellii' | PDF 2020 Q2
+Coniferous | Mountain hemlock | Tsuga mertensiana | PDF 2019 Q4
+Coniferous | Norway spruce | Picea abies | PDF 2019 Q4
+Coniferous | Ponderosa pine branch | Pinus ponderosa branch | blog 2023.1
+Coniferous | Ponderosa pine forest | Pinus ponderosa forest | blog 2023.1
+Coniferous | Ponderosa pine juvenile | Pinus ponderosa juvenile | blog 2023.1
+Coniferous | Ponderosa pine lone | Pinus ponderosa lone | blog 2023.1
+Coniferous | Ponderosa pine uprooted | Pinus ponderosa uprooted | blog 2023.1
+Coniferous | Rocky mountain lodgepole pine forest | Pinus contorta var latifolia forest | blog 2023.1
+Coniferous | Rocky mountain lodgepole pine lone | Pinus contorta var latifolia lone | blog 2023.1
+Coniferous | Short-needle pine litter |  | blog 2023.1
+Coniferous | Slash pine forest | Pinus elliottii forest | blog 2023.1
+Coniferous | Slash pine lone | Pinus elliottii lone | blog 2023.1
+Coniferous | Western red cedar | Thuja plicata | PDF 2019 Q4
+Grasses & Weeds | Blue fescue | Festuca glauca | PDF 2020 Q3
+Grasses & Weeds | Common cattail | Typha latifolia | PDF 2021.3
+Grasses & Weeds | Common reed | Phragmites australis | PDF 2021.3
+Grasses & Weeds | Corkscrew rush | Juncus effusus 'Spiralis' | PDF 2019 Q4
+Grasses & Weeds | English ray grass | Lolium perenne | PDF 2020 Q3
+Grasses & Weeds | Generic grass and lawn engine | Generic grass lawn | PDF 2020 Q3
+Grasses & Weeds | Papyrus sedge | Cyperus papyrus | PDF 2021.3
+Grasses & Weeds | Red fescue | Festuca rubra | PDF 2020 Q3
+Grasses & Weeds | Reed canary grass | Phalaris arundinacea | PDF 2020 Q2
+Grasses & Weeds | Sea rush | Juncus rigidus | PDF 2019 Q3
+Grasses & Weeds | Spiky fescue | Festuca gautieri | PDF 2020 Q3
+Grasses & Weeds | Tall fescue | Festuca arundinacea | PDF 2020 Q3
+Grasses & Weeds | Umbrella sedge | Cyperus alternifolius | PDF 2021.3
+Ground Covers | Green ivy ground cover | Hedera helix ground cover green | PDF 2019 Q2
+Ground Covers | Peanut plant | Arachis duranensis | PDF 2019 Q1
+Palms | Alexander palm | Archontophoenix alexandrae | PDF 2019 Q1
+Palms | Bamboo palm | Rhapis excelsa | PDF 2019 Q2
+Palms | Bottle palm | Hyophorbe lagenicaulis | PDF 2019 Q4
+Palms | Butterfly palm | Dypsis lutescens | PDF 2021.2
+Palms | California fan palm | Washingtonia filifera | PDF 2019 Q1
+Palms | Canary Island date palm | Phoenix canariensis | PDF 2019 Q3
+Palms | Christmas palm | Adonidia merrillii | PDF 2021.2
+Palms | Date palm | Phoenix dactylifera | PDF 2021.2
+Palms | Japanese sago palm | Cycas revoluta | PDF 2019 Q1
+Palms | Jelly palm | Butia capitata | PDF 2019 Q1
+Palms | Mediterranean fan palm | Chamaerops humilis | PDF 2019 Q1
+Palms | Mexican fan palm | Washingtonia robusta | PDF 2019 Q3
+Palms | Royal palm | Roystonea regia | PDF 2021.2
+Palms | Windmill palm | Trachycarpus fortunei | PDF 2019 Q2
+Perennials | American lotus | Nelumbo lutea | PDF 2021.3
+Perennials | Bird of paradise | Strelitzia reginae | PDF 2020 Q3
+Perennials | Canna lily | Canna x generalis orange | PDF 2019 Q1
+Perennials | Common daisy | Bellis perennis | PDF 2019 Q4
+Perennials | Common haircap moss | Polytrichum commune | PDF 2020 Q2
+Perennials | Deer fern | Blechnum spicant | PDF 2020 Q2
+Perennials | Dwarf periwinkle | Vinca minor | PDF 2020 Q2
+Perennials | Fireweed | Chamerion angustifolium | PDF 2020 Q2
+Perennials | Flaming sword | Vriesea splendens | blog 2023.3
+Perennials | Giant airplant | Tillandsia utriculata | blog 2023.3
+Perennials | Giant horsetail | Equisetum telmateia | PDF 2021.3
+Perennials | Hart's tongue fern | Asplenium scolopendrium | PDF 2020 Q2
+Perennials | Large-leaved lupine | Lupinus polyphyllus | PDF 2019 Q4
+Perennials | Lobster claw | Vriesea carinata | blog 2023.3
+Perennials | Narrow leaved bird of paradise | Strelitzia juncea | PDF 2020 Q3
+Perennials | Sacred lotus | Nelumbo nucifera | PDF 2021.2
+Perennials | Scarlet star fuchsia | Guzmania lingulata fuchsia | blog 2023.3
+Perennials | Scarlet star pink | Guzmania lingulata pink | blog 2023.3
+Perennials | Scarlet star red | Guzmania lingulata red | blog 2023.3
+Perennials | Scarlet star white | Guzmania lingulata white | blog 2023.3
+Perennials | Scarlet star yellow | Guzmania lingulata yellow | blog 2023.3
+Perennials | Scouring rush | Equisetum hyemale | PDF 2021.3
+Perennials | Spanish moss | Tillandsia usneoides | blog 2023.3
+Perennials | Spider lily | Crinum asiaticum | PDF 2019 Q1
+Perennials | Tamarisk moss | Thuidium tamariscinum | PDF 2020 Q2
+Perennials | White arum lily | Zantedeschia aethiopica | PDF 2019 Q1
+Perennials | White water lily | Nymphaea alba | PDF 2021.2
+Perennials [PC type: Fern] | Common polypody fern | Polypodium vulgare | blog 2022.1
+Perennials [PC type: Fern] | Male fern | Dryopteris filix-mas | blog 2022.1
+Static Plants? [PC type: Mushroom; no PF equivalent] | Brown crumbly | Fomitopsis pinicola | blog 2022.1
+Static Plants? [PC type: Mushroom; no PF equivalent] | Cep | Boletus edulis | blog 2022.1
+Succulents | Barbary fig | Opuntia ficus-indica | PDF 2021.1
+Succulents | Beaked yucca | Yucca rostrata | PDF 2019 Q2
+Succulents | Cabbage tree | Cordyline australis | PDF 2019 Q2
+Succulents | Candelabra tree | Euphorbia candelabrum | PDF 2019 Q3
+Succulents | Dragon tree | Dracaena draco | PDF 2019 Q3
+Succulents | Elephant Foot | Beaucarnea recurvata | PDF 2019 Q3
+Succulents | Golden barrel cactus | Echinocactus grusonii | PDF 2019 Q2
+Succulents | Joshua tree | Yucca brevifolia | PDF 2019 Q2
+Succulents | Saguaro cactus | Carnegiea gigantea | PDF 2019 Q2
+Succulents | Spineless yucca | Yucca elephantipes | PDF 2019 Q2

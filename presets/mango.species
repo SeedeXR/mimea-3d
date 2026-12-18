@@ -1,0 +1,70 @@
+# Broadleaf Trees / Tropical (coastal Tanzania farms): mango (Mangifera indica), with fruit.
+# Height 20.0 m, DBH 49.2 cm, crown radius 5.4 m: Tallo v1.0 (CC-BY-4.0) species p90. Shape and fruit hand-tuned.
+name = mango
+seed = 13
+height = 16
+height_var = 2
+base_radius = 0.26
+flare = 0.3
+levels = 4
+crown_shape = 1
+leaves_per_stem = 30
+leaf_size = 0.26
+leaf_size_var = 0.05
+leaf_aspect = 1
+leaf_shape = 0
+leaf_segments = 1
+leaf_bend = 10
+leaf_down_angle = 55
+leaf_color = 0.34 0.50 0.18
+bark_color = 0.30 0.27 0.24
+fruits_per_stem = 2
+fruit_size = 0.05
+fruit_elong = 1.4
+fruit_hang = 0.3
+fruit_color = 0.78 0.62 0.18
+leaf_start = 0.15
+leaf_texture = textures/leaves/LeafSet024_1K-JPG/LeafSet024.png
+leaf_atlas_cols = 3
+leaf_atlas_rows = 3
+fruit_level = 2
+leaf_cross = 1
+leaf_normal_round = 0.5
+bark_texture = textures/bark/Bark002_1K-JPG/Bark002_1K-JPG_Color.jpg
+bark_normal = textures/bark/Bark002_1K-JPG/Bark002_1K-JPG_NormalGL.jpg
+bark_roughness = textures/bark/Bark002_1K-JPG/Bark002_1K-JPG_Roughness.jpg
+bark_tile = 1.0
+
+[level0]
+length = 0.55
+taper = 0.8
+curve_var = 10
+wobble = 4
+segments = 8
+branches = 10
+start = 0.45
+
+[level1]
+length = 0.9
+radius_ratio = 0.55
+down_angle = 45
+down_angle_var = 12
+gravity = 10
+wobble = 10
+segments = 8
+branches = 12
+start = 0.2
+
+[level2]
+length = 0.4
+radius_ratio = 0.5
+down_angle = 45
+wobble = 12
+segments = 4
+branches = 5
+start = 0.2
+length = 0.45
+radius_ratio = 0.5
+down_angle = 45
+wobble = 15
+segments = 2

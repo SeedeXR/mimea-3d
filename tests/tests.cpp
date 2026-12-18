@@ -1,0 +1,279 @@
+// Unit + integration + regression + performance checks. No framework: CHECK counts failures.
+// Regression baseline: tests/baseline.txt (triangle counts per preset/LOD). After an intended
+// geometry change, rerun with MIMEA_UPDATE_BASELINE=1 and commit the diff with a reason.
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <algorithm>
+#include <map>
+#include <vector>
+#include <sstream>
+
+#include "mimea.h"
+#include "params.h"
+#include "log.h"
+
+#ifdef MIMEA_WITH_FBXSDK
+#include <fbxsdk.h>
+#endif
+
+namespace fs = std::filesystem;
+using namespace mimea;
+
+static int g_fail = 0;
+#define CHECK(c)                                                              \
+    do {                                                                      \
+        if (!(c)) {                                                           \
+            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); \
+            ++g_fail;                                                         \
+        }                                                                     \
+    } while (0)
+
+static const fs::path kSrc = MIMEA_SOURCE_DIR;
+// Every preset in presets/ is tested: a new preset cannot skip validation.
+static std::vector<std::string> all_presets() {
+    std::vector<std::string> v;
+    for (const auto& e : fs::recursive_directory_iterator(kSrc / "presets"))  // includes presets/catalog/
+        if (e.path().extension() == ".species")
+            v.push_back(fs::relative(e.path(), kSrc / "presets").replace_extension().generic_string());
+    std::sort(v.begin(), v.end());
+    return v;
+}
+static const std::vector<std::string> kPresets = all_presets();
+
+static Species load(const std::string& name) {
+    Species sp;
+    std::string err;
+    bool ok = load_species((kSrc / "presets" / (name + ".species")).string(), sp, err);
+    if (!ok) std::fprintf(stderr, "%s\n", err.c_str());
+    CHECK(ok);
+    return sp;
+}
+static size_t tris(const Mesh& m) {
+    size_t t = 0;
+    for (const Part& p : m) t += p.triangle_count();
+    return t;
+}
+
+static void test_parser() {
+    Species s;
+    std::string err;
+    CHECK(parse_species("height = 5\n[level1]\nbranches = 3 # comment\n", s, err));
+    CHECK(s.height == 5 && s.level[1].branches == 3);
+    CHECK(!parse_species("hieght = 5\n", s, err) && err.find("line 1") != std::string::npos);  // typo caught
+    CHECK(!parse_species("[level9]\n", s, err));
+    CHECK(!parse_species("name = ../evil\n", s, err));  // names become file paths
+    CHECK(!parse_species("levels = 7\n", s, err));
+    CHECK(!parse_species("height = nan\n", s, err));
+    CHECK(!parse_species("height = 0\n", s, err));
+    CHECK(parse_species("seed = 123456789\n", s, err) && s.seed == 123456789u);  // no float round-trip
+    CHECK(!parse_species("[level0]\nbranches = 2.5\n", s, err));
+    CHECK(valid_name("oak_LOD-1") && !valid_name("") && !valid_name("a b"));
+}
+
+static void test_registry_roundtrip() {
+    // Every preset survives parse -> species_to_text -> parse with identical geometry.
+    for (const std::string& name : kPresets) {
+        Species a = load(name), b;
+        std::string err;
+        const std::string text = species_to_text(a, {"round-trip"});
+        bool ok = parse_species(text, b, err);
+        if (!ok) std::fprintf(stderr, "  round-trip %s: %s\n", name.c_str(), err.c_str());
+        CHECK(ok);
+        if (!ok) continue;
+        CHECK(species_to_text(b, {"round-trip"}) == text);
+        Model ma = build_model(a, 2), mb = build_model(b, 2);
+        CHECK(tris(ma.lods[0]) == tris(mb.lods[0]) && ma.lods[0][0].pos.size() == mb.lods[0][0].pos.size());
+        CHECK(std::memcmp(ma.lods[0][0].pos.data(), mb.lods[0][0].pos.data(), ma.lods[0][0].pos.size() * sizeof(Vec3)) == 0);
+    }
+    // Registry sanity: unique keys per scope, ui range inside hard range, help text present.
+    for (const ParamInfo& p : param_registry()) {
+        CHECK(find_param(p.key, p.level) == &p);
+        CHECK(p.help && *p.help && p.label && *p.label && p.group && *p.group);
+        if (p.type == ParamType::Float || p.type == ParamType::Int) CHECK(p.ui_min >= p.min && p.ui_max <= p.max && p.ui_min < p.ui_max);
+    }
+    Species s;
+    std::string err;
+    CHECK(!parse_species("crown_flatten = 0.99\n", s, err) && err.find("crown_flatten") != std::string::npos);
+    CHECK(!parse_species("[level1]\nheight = 3\n", s, err) && err.find("unknown key 'height' in [level1]") != std::string::npos);
+}
+
+static void test_logging() {
+    std::vector<std::string> got;
+    const int id = add_log_sink([&](LogLevel, const std::string& line) { got.push_back(line); });
+    set_log_stderr(false);
+    set_log_level(LogLevel::Info);
+    MIMEA_LOG_DEBUG("hidden %d", 1);
+    MIMEA_LOG_WARN("shown %d", 2);
+    set_log_level(LogLevel::Warn);
+    set_log_stderr(true);
+    remove_log_sink(id);
+    CHECK(got.size() == 1 && got[0].find("warn") != std::string::npos && got[0].find("shown 2") != std::string::npos);
+    LogLevel l;
+    CHECK(parse_log_level("debug", l) && l == LogLevel::Debug && !parse_log_level("loud", l));
+}
+
+static void test_mesh_validity_and_lods() {
+    for (const std::string& name : kPresets) {
+        Species sp = load(name);
+        Model m = build_model(sp, 4);
+        CHECK(m.lods.size() == 4);
+        for (const Mesh& mesh : m.lods)
+            for (const Part& p : mesh) {
+                CHECK(p.nrm.size() == p.pos.size() && p.uv.size() == 2 * p.pos.size());
+                CHECK(p.uv2.size() == 2 * p.pos.size());  // wind weights on every vertex
+                CHECK(p.idx.size() % 3 == 0);
+                bool ok = true;
+                for (uint32_t i : p.idx) ok &= i < p.pos.size();
+                for (Vec3 n : p.nrm) ok &= std::fabs(length(n) - 1.0f) < 1e-3f;
+                for (Vec3 v : p.pos) ok &= std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+                if (!ok) std::fprintf(stderr, "  invalid mesh data in %s\n", name.c_str());
+                CHECK(ok);
+            }
+        for (size_t i = 1; i < m.lods.size(); ++i) {
+            if (tris(m.lods[i]) >= tris(m.lods[i - 1])) std::fprintf(stderr, "  %s: LOD%zu not lighter\n", name.c_str(), i);
+            CHECK(tris(m.lods[i]) < tris(m.lods[i - 1]));
+        }
+        CHECK(tris(m.lods[3]) == 6);  // billboard: 3 crossed quads
+        Skeleton sk = generate(sp);
+        if (sp.trunks > 0 && !sp.planar && sp.level[0].gravity < 60 && sp.trunk_spread < 60 && sk.bmax.y <= 0.5f * sp.height)
+            std::fprintf(stderr, "  %s: bmax.y %.3f <= half height\n", name.c_str(), double(sk.bmax.y));
+        if (sk.bmin.y < -1e-4f) std::fprintf(stderr, "  %s: bmin.y %.4f below ground\n", name.c_str(), double(sk.bmin.y));
+        if (sp.trunks > 0 && !sp.planar && sp.level[0].gravity < 60 && sp.trunk_spread < 60)  // not creepers
+            CHECK(sk.bmax.y > 0.5f * sp.height);  // upright plants actually grow up
+        CHECK(sk.bmin.y >= -1e-4f);  // nothing below ground (0.1 mm float tolerance)
+    }
+}
+
+static void test_determinism() {
+    Species sp = load("oak");
+    Model a = build_model(sp, 2), b = build_model(sp, 2);
+    CHECK(a.lods[0][0].pos.size() == b.lods[0][0].pos.size());
+    CHECK(std::memcmp(a.lods[0][0].pos.data(), b.lods[0][0].pos.data(), a.lods[0][0].pos.size() * sizeof(Vec3)) == 0);
+    sp.seed += 1;
+    Model c = build_model(sp, 1);
+    CHECK(c.lods[0][0].pos.size() != a.lods[0][0].pos.size() ||
+          std::memcmp(c.lods[0][0].pos.data(), a.lods[0][0].pos.data(), a.lods[0][0].pos.size() * sizeof(Vec3)) != 0);
+}
+
+static std::string slurp(const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    std::stringstream s;
+    s << f.rdbuf();
+    return s.str();
+}
+
+static void test_exporters(const fs::path& out) {
+    Species sp = load("oak");
+    sp.leaf_texture = "leaf.png";
+    Model m = build_model(sp, 4);
+    std::string err;
+
+    const fs::path glb = out / "oak.glb";
+    CHECK(write_glb(m, glb.string(), err));
+    std::string g = slurp(glb);
+    CHECK(g.size() > 20 && g.compare(0, 4, "glTF") == 0);
+    uint32_t total = 0;
+    if (g.size() >= 12) std::memcpy(&total, g.data() + 8, 4);
+    CHECK(total == g.size());
+    CHECK(g.find("\"oak_LOD3\"") != std::string::npos && g.find("\"alphaMode\":\"MASK\"") != std::string::npos);
+    CHECK(g.find("\"normalTexture\"") != std::string::npos);  // oak preset sets bark_normal
+    CHECK(g.find("\"TEXCOORD_1\"") != std::string::npos);      // wind weights for engine shaders
+
+    const fs::path usda = out / "oak.usda";
+    CHECK(write_usda(m, usda.string(), err));
+    std::string u = slurp(usda);
+    CHECK(u.rfind("#usda 1.0", 0) == 0 && u.find("variantSet \"lod\"") != std::string::npos);
+    CHECK(u.find("UsdUVTexture") != std::string::npos);
+
+    CHECK(write_obj(m, (out / "oak.obj").string(), err));
+    for (int i = 0; i < 4; ++i) CHECK(fs::exists(out / ("oak_LOD" + std::to_string(i) + ".obj")));
+    CHECK(fs::exists(out / "oak.mtl"));
+
+    CHECK(m.impostor.width == 512 && m.impostor.rgba.size() == 512u * 512u * 4u);
+    size_t opaque = 0;
+    for (size_t i = 3; i < m.impostor.rgba.size(); i += 4) opaque += m.impostor.rgba[i] == 255;
+    CHECK(opaque > 512u * 512u / 50 && opaque < 512u * 512u);  // something drawn, background clear
+    CHECK(write_png(m.impostor, (out / "oak_impostor.png").string(), err));
+    std::string png = slurp(out / "oak_impostor.png");
+    CHECK(png.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0 && png.size() > 512u * 512u * 4u);
+
+#ifdef MIMEA_WITH_FBXSDK
+    for (bool binary : {true, false}) {
+        const fs::path fbx = out / (binary ? "oak.fbx" : "oak_ascii.fbx");
+        CHECK(write_fbx(m, fbx.string(), binary, err));
+        // Read back with the SDK: the authoritative check that the file is valid FBX.
+        FbxManager* mgr = FbxManager::Create();
+        mgr->SetIOSettings(FbxIOSettings::Create(mgr, IOSROOT));
+        FbxImporter* im = FbxImporter::Create(mgr, "");
+        FbxScene* scene = FbxScene::Create(mgr, "check");
+        CHECK(im->Initialize(fbx.string().c_str(), -1, mgr->GetIOSettings()) && im->Import(scene));
+        FbxNode* root = scene->GetRootNode()->FindChild("oak", false);
+        CHECK(root && root->GetNodeAttribute() &&
+              root->GetNodeAttribute()->GetAttributeType() == FbxNodeAttribute::eLODGroup);
+        if (root) {
+            CHECK(root->GetChildCount() == 4);
+            for (int i = 0; i < root->GetChildCount(); ++i) {
+                FbxMesh* mesh = root->GetChild(i)->GetMesh();
+                CHECK(mesh && size_t(mesh->GetPolygonCount()) == tris(m.lods[size_t(i)]));
+                CHECK(root->GetChild(i)->GetMaterialCount() == int(m.lods[size_t(i)].size()));
+                CHECK(mesh && mesh->GetElementUVCount() == 2);  // map1 + mimea_wind
+            }
+        }
+        mgr->Destroy();
+    }
+#else
+    CHECK(!fbx_available() && !write_fbx(m, (out / "x.fbx").string(), true, err));
+#endif
+}
+
+static void test_regression_and_perf() {
+    const fs::path base = kSrc / "tests" / "baseline.txt";
+    std::map<std::string, size_t> expected;
+    {
+        std::ifstream f(base);
+        std::string key;
+        size_t v;
+        while (f >> key >> v) expected[key] = v;
+    }
+    const bool update = std::getenv("MIMEA_UPDATE_BASELINE") != nullptr;
+    std::ostringstream fresh;
+    for (const std::string& name : kPresets) {
+        Species sp = load(name);
+        auto t0 = std::chrono::steady_clock::now();
+        Model m = build_model(sp, 4);
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("  perf %-44s all LODs %7.1f ms  LOD0 %7zu tris\n", name.c_str(), ms, tris(m.lods[0]));
+        CHECK(ms < 1500.0);  // budget per plant, all LODs, Release build (see test.md)
+        CHECK(tris(m.lods[0]) < 400000);  // LOD0 triangle budget
+        for (size_t i = 0; i < m.lods.size(); ++i) {
+            std::string key = name + "_LOD" + std::to_string(i);
+            fresh << key << " " << tris(m.lods[i]) << "\n";
+            if (!update) {
+                bool match = expected.count(key) && expected[key] == tris(m.lods[i]);
+                if (!match)
+                    std::fprintf(stderr, "  regression %s: baseline %zu, now %zu\n", key.c_str(),
+                                 expected.count(key) ? expected[key] : size_t(0), tris(m.lods[i]));
+                CHECK(match);
+            }
+        }
+    }
+    if (update) std::ofstream(base) << fresh.str(), std::printf("  baseline updated: %s\n", base.string().c_str());
+}
+
+int main() {
+    const fs::path out = fs::temp_directory_path() / "mimea_tests";
+    fs::create_directories(out);
+    test_parser();
+    test_registry_roundtrip();
+    test_logging();
+    test_mesh_validity_and_lods();
+    test_determinism();
+    test_exporters(out);
+    test_regression_and_perf();
+    std::printf(g_fail ? "%d check(s) FAILED\n" : "all checks passed\n", g_fail);
+    return g_fail ? 1 : 0;
+}

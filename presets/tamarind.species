@@ -1,0 +1,70 @@
+# Broadleaf Trees / Tropical: tamarind (Tamarindus indica), with pods.
+# Height 11.6 m, DBH 48 cm: Tallo v1.0 species p90 (n=8; crown radius value 0.2 m rejected as implausible). Shape hand-tuned.
+name = tamarind
+seed = 11
+height = 11.6
+height_var = 1
+base_radius = 0.25
+flare = 0.3
+levels = 4
+crown_shape = 1
+leaves_per_stem = 8
+leaf_arrangement = 0
+leaf_start = 0.15
+leaf_size = 0.5
+leaf_aspect = 1
+leaf_shape = 0
+leaf_segments = 1
+leaf_down_angle = 55
+leaf_color = 0.30 0.44 0.18
+bark_color = 0.32 0.28 0.25
+fruits_per_stem = 2
+fruit_size = 0.012
+fruit_elong = 6
+fruit_hang = 0.04
+fruit_color = 0.50 0.36 0.22
+leaf_texture = textures/leaves/eztree/ash.png
+leaf_atlas_cols = 1
+leaf_atlas_rows = 1
+fruit_level = 2
+leaf_cross = 1
+leaf_normal_round = 0.5
+bark_texture = textures/bark/Bark002_1K-JPG/Bark002_1K-JPG_Color.jpg
+bark_normal = textures/bark/Bark002_1K-JPG/Bark002_1K-JPG_NormalGL.jpg
+bark_roughness = textures/bark/Bark002_1K-JPG/Bark002_1K-JPG_Roughness.jpg
+bark_tile = 1.0
+
+[level0]
+length = 0.5
+taper = 0.8
+curve_var = 12
+wobble = 6
+segments = 8
+branches = 9
+start = 0.5
+
+[level1]
+length = 0.9
+radius_ratio = 0.55
+down_angle = 45
+down_angle_var = 12
+gravity = 25
+wobble = 12
+segments = 8
+branches = 11
+start = 0.2
+
+[level2]
+length = 0.35
+radius_ratio = 0.5
+down_angle = 50
+gravity = 20
+wobble = 14
+segments = 4
+branches = 5
+start = 0.2
+length = 0.45
+radius_ratio = 0.5
+down_angle = 45
+wobble = 15
+segments = 2

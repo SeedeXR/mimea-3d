@@ -1,0 +1,41 @@
+# Climbers: common ivy on a wall (Hedera helix). Growth confined to the wall plane z = 0. Hand-tuned, uncalibrated.
+name = ivy
+seed = 6
+height = 4
+height_var = 0.5
+base_radius = 0.02
+flare = 0
+trunks = 3
+trunk_spread = 25
+planar = 1
+levels = 3
+leaves_per_stem = 10
+leaf_start = 0
+leaf_size = 0.08
+leaf_aspect = 0.9
+leaf_shape = 1
+leaf_segments = 2
+leaf_color = 0.15 0.32 0.12
+bark_color = 0.35 0.30 0.24
+
+[level0]
+length = 1
+taper = 0.6
+curve_var = 40
+segments = 16
+branches = 12
+start = 0.05
+
+[level1]
+length = 0.4
+radius_ratio = 0.5
+down_angle = 60
+down_angle_var = 25
+curve_var = 50
+segments = 8
+branches = 5
+
+[level2]
+length = 0.4
+down_angle = 50
+segments = 3

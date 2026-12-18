@@ -1,0 +1,35 @@
+# Grasses / Tropical: bamboo clump (Phyllostachys). Hand-tuned, uncalibrated.
+name = bamboo
+seed = 10
+height = 8
+height_var = 1
+base_radius = 0.035
+flare = 0
+trunks = 18
+trunk_spread = 7
+levels = 2
+leaves_per_stem = 8
+leaf_start = 0.2
+leaf_size = 0.18
+leaf_aspect = 0.17
+leaf_shape = 1
+leaf_segments = 3
+leaf_bend = 30
+leaf_down_angle = 60
+leaf_color = 0.30 0.48 0.18
+bark_color = 0.55 0.60 0.30
+
+[level0]
+length = 1
+taper = 0.3
+curve = 12
+curve_var = 10
+segments = 16
+branches = 16
+start = 0.4
+
+[level1]
+length = 0.12
+radius_ratio = 0.25
+down_angle = 50
+segments = 3

@@ -1,0 +1,14 @@
+# Succulents: century plant (Agave americana). Thick rosette leaves. Hand-tuned, uncalibrated.
+name = agave
+seed = 12
+trunks = 0
+base_radius = 0.1
+basal_leaves = 32
+basal_angle = 68
+basal_leaf_size = 0.95
+leaf_aspect = 0.2
+leaf_shape = 2
+leaf_thickness = 0.05
+leaf_segments = 6
+leaf_bend = 18
+leaf_color = 0.45 0.60 0.56

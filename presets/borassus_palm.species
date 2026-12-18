@@ -1,0 +1,45 @@
+# Palms (savanna): African fan palm (Borassus aethiopum). Trunk swells high up.
+# Not in Tallo. All parameters hand-tuned (height 20 m), uncalibrated.
+name = borassus_palm
+seed = 15
+height = 20
+height_var = 2
+base_radius = 0.3
+flare = 0.3
+trunk_bulge = 0.35
+trunk_bulge_pos = 0.7
+levels = 2
+crown_shape = 2
+leaves_per_stem = 30
+leaf_start = 0.85
+leaf_size = 1.1
+leaf_aspect = 0.07
+leaf_shape = 1
+leaf_segments = 3
+leaf_bend = 20
+leaf_down_angle = 35
+leaf_color = 0.34 0.46 0.24
+bark_color = 0.38 0.35 0.32
+fruits_per_stem = 10
+fruit_level = 0
+fruit_start = 0.95
+fruit_size = 0.08
+fruit_elong = 1.1
+fruit_hang = 0.3
+fruit_color = 0.70 0.45 0.15
+
+[level0]
+length = 1
+taper = 0.3
+curve_var = 4
+segments = 16
+branches = 26
+start = 0.97
+
+[level1]
+length = 0.15
+radius_ratio = 0.12
+down_angle = 45
+down_angle_var = 25
+gravity = 25
+segments = 4

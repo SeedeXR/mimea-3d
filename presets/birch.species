@@ -1,0 +1,46 @@
+# Birch (Betula). height/base_radius: Tallo v1.0 genus p90 (h 22.4 m, DBH 32.0 cm). Shape hand-tuned.
+name = birch
+seed = 5
+height = 20
+height_var = 2
+base_radius = 0.17
+flare = 0.2
+crown_shape = 4
+levels = 3
+leaves_per_stem = 40
+leaf_size = 0.2
+leaf_aspect = 1
+bark_color = 0.85 0.83 0.78
+leaf_color = 0.36 0.52 0.18
+leaf_texture = textures/leaves/LeafSet024_1K-JPG/LeafSet024.png
+leaf_atlas_cols = 3
+leaf_atlas_rows = 3
+leaf_cross = 1
+leaf_normal_round = 0.5
+
+[level0]
+length = 1
+taper = 0.95
+curve_var = 12
+segments = 14
+branches = 36
+start = 0.35
+
+[level1]
+length = 0.35
+length_var = 0.08
+radius_ratio = 0.35
+down_angle = 40
+down_angle_var = 12
+curve = 30
+gravity = 20
+segments = 8
+branches = 14
+start = 0.2
+
+[level2]
+length = 0.4
+radius_ratio = 0.5
+down_angle = 35
+gravity = 30
+segments = 5

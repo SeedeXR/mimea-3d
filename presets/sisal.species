@@ -1,0 +1,15 @@
+# Succulents (Lindi/Tanga plantations): sisal (Agave sisalana). Upright sword leaves.
+# All parameters hand-tuned, uncalibrated.
+name = sisal
+seed = 37
+trunks = 0
+base_radius = 0.12
+basal_leaves = 40
+basal_angle = 50
+basal_leaf_size = 1.2
+leaf_aspect = 0.08
+leaf_shape = 2
+leaf_thickness = 0.025
+leaf_segments = 5
+leaf_bend = 6
+leaf_color = 0.30 0.48 0.28

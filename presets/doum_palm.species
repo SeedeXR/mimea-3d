@@ -1,0 +1,57 @@
+# Palms (savanna, coastal East Africa): doum palm (Hyphaene compressa). Forked trunk, fan leaves.
+# Not in Tallo. All parameters hand-tuned (height 12 m), uncalibrated.
+name = doum_palm
+seed = 9
+height = 12
+height_var = 1.5
+base_radius = 0.18
+flare = 0.3
+levels = 4
+crown_shape = 2
+leaves_per_stem = 22
+leaf_start = 0.8
+leaf_size = 0.55
+leaf_aspect = 0.08
+leaf_shape = 1
+leaf_segments = 2
+leaf_down_angle = 35
+leaf_color = 0.40 0.52 0.30
+bark_color = 0.40 0.36 0.30
+
+[level0]
+length = 0.45
+taper = 0.15
+curve_var = 8
+segments = 8
+branches = 2
+start = 0.95
+rotate = 180
+rotate_var = 20
+
+[level1]
+length = 0.8
+radius_ratio = 0.85
+down_angle = 28
+down_angle_var = 6
+taper = 0.15
+segments = 6
+branches = 2
+start = 0.95
+rotate = 180
+
+[level2]
+length = 0.7
+radius_ratio = 0.85
+down_angle = 22
+taper = 0.15
+segments = 6
+branches = 16
+start = 0.93
+
+[level3]
+length = 0.12
+radius_ratio = 0.15
+down_angle = 55
+down_angle_var = 25
+gravity = 30
+segments = 3

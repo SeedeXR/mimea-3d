@@ -1,0 +1,8 @@
+build/
+datasets/
+out/
+*.part
+.DS_Store
+__pycache__/
+
+.cache/

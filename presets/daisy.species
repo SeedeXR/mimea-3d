@@ -1,0 +1,31 @@
+# Flowers: oxeye daisy (Leucanthemum vulgare). Hand-tuned, uncalibrated.
+name = daisy
+seed = 5
+height = 0.5
+height_var = 0.1
+base_radius = 0.003
+flare = 0
+trunks = 9
+trunk_spread = 14
+levels = 1
+leaves_per_stem = 5
+leaf_start = 0.1
+leaf_size = 0.05
+leaf_aspect = 0.3
+leaf_shape = 1
+leaf_segments = 3
+basal_leaves = 14
+basal_angle = 70
+basal_leaf_size = 0.1
+flower_petals = 18
+flower_size = 0.028
+flower_cup = 88
+flower_color = 0.95 0.95 0.92
+leaf_color = 0.25 0.45 0.15
+bark_color = 0.30 0.45 0.18
+
+[level0]
+length = 1
+taper = 0.5
+curve_var = 18
+segments = 6

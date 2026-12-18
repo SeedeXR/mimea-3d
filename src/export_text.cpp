@@ -1,0 +1,152 @@
+// Text exporters: USD ASCII (.usda) and Wavefront OBJ. Streamed through a buffered FILE*
+// so memory stays flat regardless of mesh size.
+#include <cctype>
+#include <cstdio>
+#include <filesystem>
+#include <memory>
+
+#include "log.h"
+#include "mimea.h"
+
+namespace mimea {
+namespace {
+
+using File = std::unique_ptr<FILE, int (*)(FILE*)>;
+File open(const std::string& path) {
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (f) std::setvbuf(f, nullptr, _IOFBF, 1 << 16);
+    return File(f, &std::fclose);
+}
+
+// USD prim names: [A-Za-z_][A-Za-z0-9_]*
+std::string usd_name(const std::string& s) {
+    std::string o;
+    for (char c : s) o += (std::isalnum(static_cast<unsigned char>(c)) || c == '_') ? c : '_';
+    if (o.empty() || std::isdigit(static_cast<unsigned char>(o[0]))) o = "_" + o;
+    return o;
+}
+
+}  // namespace
+
+bool write_usda(const Model& m, const std::string& path, std::string& err) {
+    File f = open(path);
+    if (!f) return err = "cannot write " + path, false;
+    FILE* o = f.get();
+    const std::string root = usd_name(m.name);
+    std::fprintf(o, "#usda 1.0\n(\n    defaultPrim = \"%s\"\n    metersPerUnit = 1\n    upAxis = \"Y\"\n)\n\n", root.c_str());
+    std::fprintf(o, "def Xform \"%s\" (\n    kind = \"component\"\n    variants = {\n        string lod = \"LOD0\"\n    }\n"
+                    "    prepend variantSets = \"lod\"\n    customData = {\n        float[] mimea_lod_screen_sizes = [", root.c_str());
+    for (size_t i = 0; i < m.lod_settings.size(); ++i) std::fprintf(o, "%s%g", i ? ", " : "", double(m.lod_settings[i].screen_size));
+    std::fprintf(o, "]\n    }\n)\n{\n    variantSet \"lod\" = {\n");
+
+    for (size_t li = 0; li < m.lods.size(); ++li) {
+        std::fprintf(o, "        \"LOD%zu\" {\n            def Xform \"LOD%zu\"\n            {\n", li, li);
+        for (const Part& p : m.lods[li]) {
+            const Material& mt = m.materials[size_t(p.material)];
+            std::fprintf(o, "                def Mesh \"%s\" (\n                    prepend apiSchemas = [\"MaterialBindingAPI\"]\n                )\n                {\n",
+                         usd_name(mt.name).c_str());
+            std::fprintf(o, "                    uniform bool doubleSided = %d\n                    int[] faceVertexCounts = [", mt.double_sided ? 1 : 0);
+            for (size_t t = 0; t < p.triangle_count(); ++t) std::fputs(t ? ",3" : "3", o);
+            std::fputs("]\n                    int[] faceVertexIndices = [", o);
+            for (size_t i = 0; i < p.idx.size(); ++i) std::fprintf(o, i ? ",%u" : "%u", p.idx[i]);
+            std::fputs("]\n                    point3f[] points = [", o);
+            for (size_t i = 0; i < p.pos.size(); ++i) std::fprintf(o, "%s(%g,%g,%g)", i ? "," : "", double(p.pos[i].x), double(p.pos[i].y), double(p.pos[i].z));
+            std::fputs("]\n                    normal3f[] normals = [", o);
+            for (size_t i = 0; i < p.nrm.size(); ++i) std::fprintf(o, "%s(%g,%g,%g)", i ? "," : "", double(p.nrm[i].x), double(p.nrm[i].y), double(p.nrm[i].z));
+            std::fputs("] (\n                        interpolation = \"vertex\"\n                    )\n                    texCoord2f[] primvars:st = [", o);
+            for (size_t i = 0; i < p.vertex_count(); ++i) std::fprintf(o, "%s(%g,%g)", i ? "," : "", double(p.uv[2 * i]), double(p.uv[2 * i + 1]));
+            std::fputs("] (\n                        interpolation = \"vertex\"\n                    )\n", o);
+            if (p.uv2.size() == 2 * p.vertex_count()) {  // wind weight + phase for engine sway shaders
+                std::fputs("                    texCoord2f[] primvars:mimea_wind = [", o);
+                for (size_t i = 0; i < p.vertex_count(); ++i) std::fprintf(o, "%s(%g,%g)", i ? "," : "", double(p.uv2[2 * i]), double(p.uv2[2 * i + 1]));
+                std::fputs("] (\n                        interpolation = \"vertex\"\n                    )\n", o);
+            }
+            std::fprintf(o, "                    uniform token subdivisionScheme = \"none\"\n"
+                            "                    rel material:binding = </%s/Materials/%s>\n                }\n",
+                         root.c_str(), usd_name(mt.name).c_str());
+        }
+        std::fputs("            }\n        }\n", o);
+    }
+    std::fprintf(o, "    }\n\n    def Scope \"Materials\"\n    {\n");
+    for (const Material& mt : m.materials) {
+        const std::string n = usd_name(mt.name), base = "/" + root + "/Materials/" + n;
+        std::fprintf(o, "        def Material \"%s\"\n        {\n            token outputs:surface.connect = <%s/Surface.outputs:surface>\n\n"
+                        "            def Shader \"Surface\"\n            {\n                uniform token info:id = \"UsdPreviewSurface\"\n"
+                        "                float inputs:metallic = 0\n",
+                     n.c_str(), base.c_str());
+        if (mt.roughness_texture.empty()) std::fputs("                float inputs:roughness = 0.9\n", o);
+        else std::fprintf(o, "                float inputs:roughness.connect = <%s/RoughTex.outputs:r>\n", base.c_str());
+        if (mt.texture.empty()) {
+            std::fprintf(o, "                color3f inputs:diffuseColor = (%g, %g, %g)\n", double(mt.color[0]), double(mt.color[1]), double(mt.color[2]));
+        } else {
+            std::fprintf(o, "                color3f inputs:diffuseColor.connect = <%s/Tex.outputs:rgb>\n", base.c_str());
+            if (mt.alpha_mask)
+                std::fprintf(o, "                float inputs:opacity.connect = <%s/Tex.outputs:a>\n                float inputs:opacityThreshold = 0.5\n", base.c_str());
+        }
+        if (!mt.normal_texture.empty())
+            std::fprintf(o, "                normal3f inputs:normal.connect = <%s/NormalTex.outputs:rgb>\n", base.c_str());
+        std::fputs("                token outputs:surface\n            }\n", o);
+        if (!mt.roughness_texture.empty())
+            std::fprintf(o, "\n            def Shader \"RoughTex\"\n            {\n                uniform token info:id = \"UsdUVTexture\"\n"
+                            "                asset inputs:file = @%s@\n                token inputs:sourceColorSpace = \"raw\"\n"
+                            "                float2 inputs:st.connect = <%s/St.outputs:result>\n                float outputs:r\n            }\n",
+                         mt.roughness_texture.c_str(), base.c_str());
+        if (!mt.normal_texture.empty())  // [0,1] texels -> [-1,1] normals
+            std::fprintf(o, "\n            def Shader \"NormalTex\"\n            {\n                uniform token info:id = \"UsdUVTexture\"\n"
+                            "                asset inputs:file = @%s@\n                token inputs:sourceColorSpace = \"raw\"\n"
+                            "                float4 inputs:scale = (2, 2, 2, 1)\n                float4 inputs:bias = (-1, -1, -1, 0)\n"
+                            "                float2 inputs:st.connect = <%s/St.outputs:result>\n                float3 outputs:rgb\n            }\n",
+                         mt.normal_texture.c_str(), base.c_str());
+        if (!mt.texture.empty() || !mt.normal_texture.empty() || !mt.roughness_texture.empty())
+            std::fprintf(o, "\n            def Shader \"St\"\n            {\n                uniform token info:id = \"UsdPrimvarReader_float2\"\n"
+                            "                string inputs:varname = \"st\"\n                float2 outputs:result\n            }\n");
+        if (!mt.texture.empty())
+            std::fprintf(o, "\n            def Shader \"Tex\"\n            {\n                uniform token info:id = \"UsdUVTexture\"\n"
+                            "                asset inputs:file = @%s@\n                float2 inputs:st.connect = <%s/St.outputs:result>\n"
+                            "                float3 outputs:rgb\n                float outputs:a\n            }\n",
+                         mt.texture.c_str(), base.c_str());
+        std::fputs("        }\n", o);
+    }
+    std::fputs("    }\n}\n", o);
+    return !std::ferror(o) || (err = "write failed: " + path, false);
+}
+
+bool write_obj(const Model& m, const std::string& path, std::string& err) {
+    namespace fs = std::filesystem;
+    const fs::path p(path);
+    const std::string stem = (p.parent_path() / p.stem()).string();
+    const std::string mtl_name = p.stem().string() + ".mtl";
+    {
+        File f = open(stem + ".mtl");
+        if (!f) return err = "cannot write " + stem + ".mtl", false;
+        for (const Material& mt : m.materials) {
+            std::fprintf(f.get(), "newmtl %s\nKd %g %g %g\nKs 0 0 0\n", mt.name.c_str(), double(mt.color[0]), double(mt.color[1]), double(mt.color[2]));
+            if (!mt.texture.empty()) std::fprintf(f.get(), "map_Kd %s\n", mt.texture.c_str());
+            if (!mt.normal_texture.empty()) std::fprintf(f.get(), "norm %s\n", mt.normal_texture.c_str());
+            std::fputc('\n', f.get());
+        }
+    }
+    for (size_t li = 0; li < m.lods.size(); ++li) {
+        const std::string out = stem + "_LOD" + std::to_string(li) + ".obj";
+        File f = open(out);
+        if (!f) return err = "cannot write " + out, false;
+        FILE* o = f.get();
+        std::fprintf(o, "# mimea %s LOD%zu\nmtllib %s\no %s_LOD%zu\n", m.name.c_str(), li, mtl_name.c_str(), m.name.c_str(), li);
+        size_t base = 1;
+        for (const Part& part : m.lods[li]) {
+            for (Vec3 v : part.pos) std::fprintf(o, "v %g %g %g\n", double(v.x), double(v.y), double(v.z));
+            for (Vec3 v : part.nrm) std::fprintf(o, "vn %g %g %g\n", double(v.x), double(v.y), double(v.z));
+            for (size_t i = 0; i < part.vertex_count(); ++i) std::fprintf(o, "vt %g %g\n", double(part.uv[2 * i]), double(part.uv[2 * i + 1]));
+            std::fprintf(o, "usemtl %s\n", m.materials[size_t(part.material)].name.c_str());
+            for (size_t i = 0; i < part.idx.size(); i += 3) {
+                size_t a = part.idx[i] + base, b = part.idx[i + 1] + base, c = part.idx[i + 2] + base;
+                std::fprintf(o, "f %zu/%zu/%zu %zu/%zu/%zu %zu/%zu/%zu\n", a, a, a, b, b, b, c, c, c);
+            }
+            base += part.vertex_count();
+        }
+        if (std::ferror(o)) return err = "write failed: " + out, false;
+    }
+    return true;
+}
+
+}  // namespace mimea

@@ -1,0 +1,197 @@
+// Public API of the Mimea core library.
+// Pipeline: Species (text preset) -> generate() -> Skeleton -> build_lod() -> Mesh -> exporters.
+#pragma once
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "vecmath.h"
+
+namespace mimea {
+
+constexpr int kMaxLevels = 4;  // trunk + 3 branch orders
+
+// Parameters of one stem order (0 = trunk). See presets/README.md for meaning and units.
+struct LevelParams {
+    float length = 1.0f;       // trunk: fraction of tree height; branch: fraction of parent length
+    float length_var = 0.0f;   // +- absolute variation of `length`
+    float radius_ratio = 0.5f; // child base radius / parent radius at the attach point
+    int branches = 0;          // child stems (next level) spawned along this stem
+    float start = 0.2f;        // children are spread over [start, 1] of this stem
+    float down_angle = 45.0f;  // degrees between child and this stem
+    float down_angle_var = 10.0f;
+    float rotate = 137.5f;     // azimuth step between consecutive children (phyllotaxis)
+    float rotate_var = 10.0f;
+    float curve = 0.0f;        // total bend along the stem, degrees
+    float curve_var = 0.0f;
+    float gravity = 0.0f;      // bend toward -Y over the stem, degrees (negative = upward)
+    float taper = 1.0f;        // 1 = cone to tip, 0 = cylinder
+    int segments = 8;          // axial segments of the stem polyline
+    float wobble = 0.0f;       // random deviation per segment, degrees (gnarled, natural branches)
+};
+
+struct Species {
+    std::string name = "tree";
+    uint64_t seed = 1;
+    float height = 10.0f;      // metres
+    float height_var = 1.0f;
+    float base_radius = 0.2f;  // trunk radius at ground, metres
+    float flare = 0.3f;        // extra trunk radius near the ground (fraction)
+    int trunks = 1;            // >1 gives shrubs / multi-stem plants; 0 = rosette only (needs basal_leaves)
+    float trunk_spread = 15.0f;// degrees from vertical for multi-trunk plants
+    int crown_shape = 0;       // 0 conical, 1 spherical, 2 cylindrical, 3 tapered-cylindrical, 4 flame, 5 umbrella
+    float trunk_bulge = 0.0f;  // extra trunk radius (baobab, Borassus), fraction
+    float trunk_bulge_pos = 0.3f; // height fraction where the bulge peaks
+    float crown_flatten = 0;   // 0..1: squash everything above crown_base into a flat layer (umbrella acacia, miombo)
+    float crown_base = 0.5f;   // height fraction where the flattened crown starts
+    int levels = 3;            // stem orders used, 1..kMaxLevels
+    LevelParams level[kMaxLevels];
+    int leaves_per_stem = 12;  // leaves on each stem of the last level
+    float leaf_start = 0.3f;
+    int leaf_arrangement = 0;  // 0 random spiral, 1 pinnate (two opposite rows: ferns, fronds)
+    float leaf_size = 0.12f;   // leaf length, metres
+    float leaf_size_var = 0.03f;
+    float leaf_aspect = 0.6f;  // width / length
+    float leaf_down_angle = 50.0f;
+    int leaf_atlas_cols = 1;   // leaf texture is a grid of leaves; each leaf picks one cell,
+    int leaf_atlas_rows = 1;   // petiole at the bottom of the cell (UV origin bottom-left)
+    float leaf_bend = 0.0f;    // droop along the leaf toward the ground, degrees (curved strip)
+    int leaf_segments = 1;     // strip segments along each leaf (1 = flat card)
+    int leaf_shape = 0;        // outline: 0 card (for atlas textures), 1 ellipse/lanceolate, 2 blade (grass)
+    float leaf_thickness = 0;  // > 0: solid lens-shaped leaves (succulents), metres at the widest point
+    int basal_leaves = 0;      // rosette leaves from the ground (grasses, perennials, agave, water lily)
+    float basal_angle = 30.0f; // outer rosette leaf angle from vertical, degrees (inner leaves are steeper)
+    float basal_leaf_size = 0; // rosette leaf length, metres (0 = leaf_size)
+    int flower_petals = 0;     // > 0: a flower head at the tip of each last-level stem
+    float flower_size = 0.03f; // petal length, metres
+    float flower_cup = 80.0f;  // petal angle from the stem axis: 90 open (daisy), ~30 cup (tulip)
+    float flower_chance = 1.0f;// fraction of stem tips that carry a flower
+    int flowers_per_stem = 0;  // > 0: also scatter this many flowers along each last-level stem (flowering crowns)
+    int ribs = 0;              // > 0: ribbed stems (cacti, euphorbia)
+    float rib_depth = 0.1f;    // rib amplitude as a fraction of the radius
+    int planar = 0;            // 1: growth confined to the XY plane (wall climbers, espaliers)
+    int fruits_per_stem = 0;   // fruits on each stem of fruit_level
+    int fruit_level = -1;      // stem level carrying fruit (-1 = last level)
+    float fruit_start = 0.8f;  // fruits spread over [fruit_start, 1] of the stem
+    float fruit_size = 0.05f;  // fruit radius, metres
+    float fruit_elong = 1.0f;  // length / width (coconut 1.2, sausage fruit 3.5)
+    float fruit_hang = 0.0f;   // stalk length, metres (> 0: fruit hangs below the stem)
+    std::string bark_normal;   // optional OpenGL-convention normal map for bark (relative path)
+    int leaf_cross = 0;        // 1: a second card at 90 degrees (fuller crowns from every view)
+    float leaf_normal_round = 0; // 0..1: blend leaf normals toward the crown's outward direction (soft canopy shading)
+    float force[3] = {0, 1, 0};  // growth force direction (world); bends thin branches most (phototropism, wind-swept)
+    float force_strength = 0;  // degrees per stem for a stem as thick as the trunk; thinner stems bend more
+    float bark_tile = 1.0f;    // metres per bark texture repeat (0 = one wrap per stem, legacy)
+    std::string bark_roughness; // optional roughness map for bark (relative path)
+    int fruit_axis = 0;        // 0 hangs / points down, 1 sits on the stem axis (cattail head, cob)
+    int prop_roots = 0;        // stilt roots from the lower trunk to the ground (mangrove, pandanus)
+    float prop_root_height = 0.3f; // highest root origin as a fraction of trunk length
+    float elevation = 0.0f;    // lift the whole plant, metres (epiphytes, hanging Spanish moss)
+    float basal_spread = 0.0f; // scatter radius of basal leaves, metres (leaf litter)
+    float bark_color[3] = {0.30f, 0.22f, 0.16f};
+    float leaf_color[3] = {0.22f, 0.40f, 0.12f};
+    float flower_color[3] = {0.92f, 0.85f, 0.35f};
+    float leaf_tint[3] = {1, 1, 1};  // multiplies the leaf texture (grey-green gums from a green atlas)
+    float bark_tint[3] = {1, 1, 1};  // multiplies the bark texture
+    float fruit_color[3] = {0.45f, 0.35f, 0.15f};
+    std::string bark_texture;  // optional, relative path written into exported materials
+    std::string leaf_texture;
+    std::string flower_texture;
+};
+
+// Plant names become file and node names: [A-Za-z0-9_-], 1..64 chars.
+bool valid_name(std::string_view name);
+
+// Parses the `key = value` preset format. Unknown keys are errors (typos must not pass silently).
+bool parse_species(std::string_view text, Species& out, std::string& err);
+bool load_species(const std::string& path, Species& out, std::string& err);
+
+struct Stem {
+    int level = 0;
+    std::vector<Vec3> points;
+    std::vector<float> radius;
+};
+struct Leaf {
+    Vec3 pos, dir, normal;  // attach point, unit long axis, unit face normal
+    float length = 0;
+    int kind = 0;  // 0 leaf, 1 flower petal
+};
+struct Fruit {
+    Vec3 pos, axis;  // centre, unit long axis
+    float radius = 0, elong = 1;
+};
+struct Skeleton {
+    std::vector<Stem> stems;
+    std::vector<Leaf> leaves;
+    std::vector<Fruit> fruits;
+    Vec3 bmin, bmax;  // bounds of stems and leaves
+};
+
+Skeleton generate(const Species& sp);
+
+struct Part {  // one material's triangles
+    int material = 0;
+    std::vector<Vec3> pos, nrm;
+    std::vector<float> uv;  // 2 per vertex
+    std::vector<float> uv2; // TEXCOORD_1 / UV2: x = wind weight 0 (anchored) .. 1 (tips, leaves), y = sway phase 0..1
+    std::vector<uint32_t> idx;
+    size_t vertex_count() const { return pos.size(); }
+    size_t triangle_count() const { return idx.size() / 3; }
+};
+using Mesh = std::vector<Part>;  // parts with no triangles are omitted
+
+struct LodSettings {
+    int radial_max = 12;      // ring segments on the thickest stem
+    int radial_min = 3;
+    int axial_stride = 1;     // keep every n-th stem point (ends always kept)
+    float min_radius = 0.0f;  // drop stems thinner than this fraction of the trunk base radius
+    float leaf_keep = 1.0f;   // fraction of leaves kept (scaled up to keep coverage)
+    bool billboard = false;   // crossed quads only
+    float screen_size = 1.0f; // suggested switch threshold (fraction of screen height)
+    int leaf_segment_div = 1; // divide Species::leaf_segments by this (curved leaves get flatter)
+};
+std::vector<LodSettings> default_lods(int count);  // count clamped to 1..4
+
+enum MaterialId { kBark = 0, kLeaf = 1, kImpostor = 2, kFlower = 3, kFruit = 4, kMaterialCount = 5 };
+struct Material {
+    std::string name;
+    float color[3];
+    bool double_sided;
+    bool alpha_mask;
+    std::string texture;
+    std::string normal_texture;  // tangent-space, OpenGL (+Y) convention
+    std::string roughness_texture;  // greyscale roughness
+};
+
+struct Image {
+    int width = 0, height = 0;
+    std::vector<uint8_t> rgba;
+};
+
+struct Model {
+    std::string name;
+    std::vector<Material> materials;  // indexed by MaterialId
+    std::vector<Mesh> lods;
+    std::vector<LodSettings> lod_settings;
+    Image impostor;  // baked view for the billboard LOD; written as <name>_impostor.png
+};
+
+Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod);
+Model build_model(const Species& sp, int lod_count);
+
+// Orthographic side view of `mesh` (flat shaded, leaf cells cut to ellipses) framed exactly like
+// the billboard quads: x in [cx-w, cx+w], y in [ymin, ymax], from build_lod's billboard bounds.
+Image bake_impostor(const Mesh& mesh, const Skeleton& sk, const Species& sp, int size);
+bool write_png(const Image& img, const std::string& path, std::string& err);
+
+// Exporters. `path` is the output file; OBJ writes one file per LOD next to it.
+bool write_obj(const Model& m, const std::string& path, std::string& err);
+bool write_glb(const Model& m, const std::string& path, std::string& err);
+bool write_usda(const Model& m, const std::string& path, std::string& err);
+// FBX via the Autodesk FBX SDK (build option MIMEA_WITH_FBXSDK). LODs become an FbxLODGroup,
+// which Maya, Unreal and Unity import natively. Returns false with a message if built without the SDK.
+bool write_fbx(const Model& m, const std::string& path, bool binary, std::string& err);
+bool fbx_available();
+
+}  // namespace mimea

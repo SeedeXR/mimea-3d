@@ -1,0 +1,49 @@
+# Broadleaf Trees (savanna): mopane (Colophospermum mopane). Narrow crown, butterfly leaves.
+# Height 6.7 m, DBH 19.2 cm, crown radius 2.2 m: Tallo v1.0 (CC-BY-4.0) species p90. Shape hand-tuned.
+name = mopane
+seed = 6
+height = 6.7
+height_var = 0.8
+base_radius = 0.11
+flare = 0.2
+levels = 3
+crown_shape = 4
+leaves_per_stem = 45
+leaf_size = 0.16
+leaf_aspect = 1
+leaf_shape = 0
+leaf_segments = 1
+leaf_color = 0.34 0.50 0.18
+bark_color = 0.36 0.32 0.28
+leaf_start = 0.15
+leaf_texture = textures/leaves/LeafSet024_1K-JPG/LeafSet024.png
+leaf_atlas_cols = 3
+leaf_atlas_rows = 3
+leaf_cross = 1
+leaf_normal_round = 0.5
+
+[level0]
+length = 1
+taper = 0.85
+curve_var = 10
+wobble = 5
+segments = 10
+branches = 16
+start = 0.35
+
+[level1]
+length = 0.35
+radius_ratio = 0.45
+down_angle = 35
+down_angle_var = 10
+wobble = 10
+segments = 5
+branches = 7
+start = 0.2
+
+[level2]
+length = 0.4
+radius_ratio = 0.5
+down_angle = 40
+gravity = 20
+segments = 3

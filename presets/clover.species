@@ -1,0 +1,40 @@
+# Ground Covers: white clover (Trifolium repens). Creeping runners kept on the ground. Hand-tuned, uncalibrated.
+name = clover
+seed = 9
+height = 0.6
+height_var = 0.1
+base_radius = 0.003
+flare = 0
+trunks = 16
+trunk_spread = 88
+levels = 2
+leaves_per_stem = 3
+leaf_start = 0.95
+leaf_size = 0.03
+leaf_aspect = 0.9
+leaf_shape = 1
+leaf_segments = 2
+leaf_down_angle = 80
+flower_petals = 20
+flower_size = 0.012
+flower_cup = 60
+flower_chance = 0.15
+flower_color = 0.95 0.95 0.90
+leaf_color = 0.22 0.45 0.15
+bark_color = 0.35 0.50 0.25
+
+[level0]
+length = 1
+taper = 0.3
+gravity = 40
+curve_var = 30
+segments = 8
+branches = 10
+start = 0.1
+
+[level1]
+length = 0.15
+radius_ratio = 0.8
+down_angle = 70
+gravity = -60
+segments = 2

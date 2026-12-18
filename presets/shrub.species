@@ -1,0 +1,45 @@
+# Generic multi-stem shrub. All parameters hand-tuned (no Tallo calibration for shrubs).
+name = shrub
+seed = 13
+height = 1.8
+height_var = 0.3
+base_radius = 0.025
+flare = 0.1
+trunks = 7
+trunk_spread = 28
+crown_shape = 2
+levels = 3
+leaves_per_stem = 30
+leaf_size = 0.12
+leaf_aspect = 1
+bark_color = 0.35 0.28 0.22
+leaf_color = 0.34 0.50 0.18
+leaf_texture = textures/leaves/LeafSet024_1K-JPG/LeafSet024.png
+leaf_atlas_cols = 3
+leaf_atlas_rows = 3
+leaf_cross = 1
+leaf_normal_round = 0.5
+
+[level0]
+length = 1
+taper = 0.9
+curve = 20
+curve_var = 20
+segments = 8
+branches = 10
+start = 0.25
+
+[level1]
+length = 0.45
+radius_ratio = 0.6
+down_angle = 40
+curve_var = 25
+segments = 5
+branches = 6
+start = 0.2
+
+[level2]
+length = 0.4
+radius_ratio = 0.6
+down_angle = 40
+segments = 3

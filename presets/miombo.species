@@ -1,0 +1,64 @@
+# Broadleaf Trees (miombo woodland, Tendaguru/Lindi): msasa (Brachystegia spiciformis). Spreading flat crown.
+# Height 18.5 m, DBH 48.2 cm, crown radius 8.1 m: Tallo v1.0 (CC-BY-4.0) species p90. Shape hand-tuned.
+name = miombo
+seed = 17
+height = 18.5
+height_var = 2
+base_radius = 0.26
+flare = 0.3
+levels = 4
+crown_shape = 5
+leaves_per_stem = 8
+leaf_arrangement = 0
+leaf_start = 0.15
+leaf_size = 0.6
+leaf_aspect = 1
+leaf_shape = 0
+leaf_segments = 1
+leaf_down_angle = 55
+leaf_color = 0.30 0.44 0.18
+bark_color = 0.34 0.30 0.27
+leaf_texture = textures/leaves/eztree/ash.png
+leaf_atlas_cols = 1
+leaf_atlas_rows = 1
+leaf_cross = 1
+leaf_normal_round = 0.5
+bark_texture = textures/bark/Bark006_1K-JPG/Bark006_1K-JPG_Color.jpg
+bark_normal = textures/bark/Bark006_1K-JPG/Bark006_1K-JPG_NormalGL.jpg
+bark_roughness = textures/bark/Bark006_1K-JPG/Bark006_1K-JPG_Roughness.jpg
+bark_tile = 1.0
+
+[level0]
+length = 0.5
+taper = 0.75
+curve_var = 10
+wobble = 5
+segments = 10
+branches = 9
+start = 0.45
+
+[level1]
+length = 1.1
+radius_ratio = 0.55
+down_angle = 30
+down_angle_var = 12
+gravity = 65
+wobble = 10
+segments = 8
+branches = 12
+start = 0.25
+
+[level2]
+length = 0.35
+radius_ratio = 0.5
+down_angle = 50
+gravity = 30
+wobble = 14
+segments = 4
+branches = 5
+start = 0.2
+length = 0.45
+radius_ratio = 0.5
+down_angle = 45
+wobble = 15
+segments = 2

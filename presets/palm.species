@@ -1,0 +1,36 @@
+# Palm (Arecaceae). height/base_radius: Tallo v1.0 family p50 (h 10.0 m, DBH 23.8 cm; n=35, thin sample). Shape hand-tuned.
+name = palm
+seed = 4
+height = 10
+height_var = 1.5
+base_radius = 0.14
+flare = 0.6
+crown_shape = 2
+levels = 2
+leaves_per_stem = 80
+leaf_start = 0.15
+leaf_size = 0.55
+leaf_size_var = 0.1
+leaf_aspect = 0.1
+leaf_down_angle = 80
+bark_color = 0.42 0.36 0.28
+leaf_color = 0.20 0.38 0.12
+
+[level0]
+length = 1
+taper = 0.25
+curve = 18
+curve_var = 10
+segments = 14
+branches = 20
+start = 0.97
+rotate = 137.5
+
+[level1]
+length = 0.38
+length_var = 0.05
+radius_ratio = 0.12
+down_angle = 55
+down_angle_var = 20
+gravity = 45
+segments = 8

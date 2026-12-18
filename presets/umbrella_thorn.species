@@ -1,0 +1,63 @@
+# Broadleaf Trees (savanna): umbrella thorn acacia (Vachellia tortilis). Flat-topped crown.
+# Height 6.0 m, DBH 25 cm, crown radius 3.0 m: Tallo v1.0 (CC-BY-4.0) species p90. Shape hand-tuned.
+name = umbrella_thorn
+seed = 8
+height = 6
+height_var = 0.8
+base_radius = 0.14
+flare = 0.3
+levels = 3
+crown_shape = 5
+leaves_per_stem = 10
+leaf_start = 0.3
+leaf_size = 0.45
+leaf_aspect = 1
+leaf_shape = 0
+leaf_segments = 1
+leaf_down_angle = 25
+leaf_color = 0.30 0.44 0.18
+bark_color = 0.30 0.25 0.22
+flower_petals = 10
+flower_size = 0.008
+flower_cup = 85
+flower_chance = 0.25
+flower_color = 0.96 0.94 0.85
+leaf_texture = textures/leaves/eztree/ash.png
+leaf_atlas_cols = 1
+leaf_atlas_rows = 1
+leaf_cross = 1
+leaf_normal_round = 0.5
+bark_texture = textures/bark/Bark006_1K-JPG/Bark006_1K-JPG_Color.jpg
+bark_normal = textures/bark/Bark006_1K-JPG/Bark006_1K-JPG_NormalGL.jpg
+bark_roughness = textures/bark/Bark006_1K-JPG/Bark006_1K-JPG_Roughness.jpg
+bark_tile = 1.0
+crown_flatten = 0.75
+crown_base = 0.45
+
+[level0]
+length = 0.45
+taper = 0.7
+curve_var = 15
+wobble = 4
+segments = 8
+branches = 6
+start = 0.55
+
+[level1]
+length = 1.3
+radius_ratio = 0.55
+down_angle = 38
+down_angle_var = 8
+gravity = 35
+wobble = 8
+segments = 8
+branches = 14
+start = 0.35
+
+[level2]
+length = 0.3
+radius_ratio = 0.5
+down_angle = 60
+gravity = 0
+wobble = 10
+segments = 3

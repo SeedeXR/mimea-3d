@@ -1,0 +1,55 @@
+# Broadleaf Trees (savanna, riverine): fever tree (Vachellia xanthophloea). Yellow-green bark.
+# Not in Tallo at species level: height 8.0 m / DBH 25 cm from Tallo Vachellia genus p90. Shape hand-tuned.
+name = fever_tree
+seed = 12
+height = 8
+height_var = 1
+base_radius = 0.13
+flare = 0.2
+levels = 3
+crown_shape = 1
+leaves_per_stem = 12
+leaf_start = 0.15
+leaf_size = 0.4
+leaf_aspect = 1
+leaf_shape = 0
+leaf_segments = 1
+leaf_color = 0.34 0.46 0.20
+bark_color = 0.72 0.73 0.36
+leaf_texture = textures/leaves/eztree/ash.png
+leaf_atlas_cols = 1
+leaf_atlas_rows = 1
+leaf_cross = 1
+leaf_normal_round = 0.5
+bark_texture = textures/bark/Bark004_1K-JPG/Bark004_1K-JPG_Color.jpg
+bark_normal = textures/bark/Bark004_1K-JPG/Bark004_1K-JPG_NormalGL.jpg
+bark_roughness = textures/bark/Bark004_1K-JPG/Bark004_1K-JPG_Roughness.jpg
+bark_tile = 1.0
+bark_tint = 0.95 0.95 0.55
+
+[level0]
+length = 1
+taper = 0.85
+curve_var = 12
+wobble = 5
+segments = 10
+branches = 12
+start = 0.4
+
+[level1]
+length = 0.5
+radius_ratio = 0.5
+down_angle = 45
+down_angle_var = 15
+gravity = 10
+wobble = 12
+segments = 6
+branches = 9
+start = 0.25
+
+[level2]
+length = 0.35
+radius_ratio = 0.5
+down_angle = 55
+wobble = 15
+segments = 3

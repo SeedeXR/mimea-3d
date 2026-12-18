@@ -1,0 +1,29 @@
+# Perennials / Bushes: lavender (Lavandula angustifolia). Narrow flower spikes. Hand-tuned, uncalibrated.
+name = lavender
+seed = 8
+height = 0.6
+height_var = 0.08
+base_radius = 0.003
+flare = 0
+trunks = 30
+trunk_spread = 22
+levels = 1
+leaves_per_stem = 6
+leaf_start = 0.05
+leaf_size = 0.04
+leaf_aspect = 0.15
+leaf_shape = 1
+leaf_segments = 2
+leaf_down_angle = 35
+flower_petals = 8
+flower_size = 0.07
+flower_cup = 6
+flower_color = 0.52 0.40 0.78
+leaf_color = 0.45 0.55 0.42
+bark_color = 0.45 0.55 0.40
+
+[level0]
+length = 1
+taper = 0.6
+curve_var = 10
+segments = 5

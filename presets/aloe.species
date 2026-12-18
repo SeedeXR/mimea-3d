@@ -1,0 +1,14 @@
+# Succulents: aloe vera (Aloe vera). Hand-tuned, uncalibrated.
+name = aloe
+seed = 14
+trunks = 0
+base_radius = 0.04
+basal_leaves = 18
+basal_angle = 45
+basal_leaf_size = 0.45
+leaf_aspect = 0.17
+leaf_shape = 2
+leaf_thickness = 0.03
+leaf_segments = 6
+leaf_bend = 35
+leaf_color = 0.42 0.56 0.36
