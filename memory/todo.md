@@ -35,7 +35,8 @@ Legend:
 - [x] Quality pass on weak presets: eucalyptus (tinted pendulous clusters, pale smooth bark), royal poinciana and jacaranda (flat crowns, flowering through the crown), bottle palm (bulge), Bird's Nest spruce (flattened mound), umbrella thorn (flat top), mossy bark for colonised variants.
 - [x] ez-tree review (MIT, github.com/dgreenheck/ez-tree, eztree.dev): adopted crossed leaf cards, rounded canopy normals, growth force, world-scaled bark UVs, roughness maps, wind weights (UV2), tints, leaf spray textures and 11 CC0 ambientCG barks. Re-implemented in C++, no code copied.
 - [x] ~~Live editor like eztree.dev~~ Delivered as Mimea Studio (Dear ImGui desktop: sliders, seed, LOD/compare, triangle/time stats). A WebAssembly build stays optional.
-- [ ] Engine wind shaders that read UV2 (Unity Shader Graph subgraph, Unreal material function, Blender geometry nodes).
+- [x] Engine wind shaders that read UV2, Blender: Geometry Nodes modifier in `integrations/blender` (import checkbox, Object > Add Mimea Wind, `add_wind()`), tested headlessly by ctest `blender_wind` (leaves move, anchored verts don't, matches the studio formula to 1e-6).
+- [ ] Engine wind shaders, Unity/Unreal: WRITTEN BUT UNTESTED. `integrations/unity/Shaders` (`MimeaWind.hlsl` Custom Function + `Mimea/Foliage` URP shader), `integrations/unreal/MimeaWind.ush` + README (Custom node). Check in the engines: compile, axis/unit assumptions, glTFast V flip.
 - [x] Autumn and seasonal variants: any deciduous preset with `season` > 0.
 - [x] Bark textures: 15 CC0 sets (Poly Haven ×4, ambientCG ×11); leaf sprays: ez-tree oak/ash/aspen/pine (MIT).
 - [ ] Read the PlantFactory user manual (`app/Documentation/TPF Documentation.pdf`; needs pdftotext) for the feature list, and compare features, not data.
