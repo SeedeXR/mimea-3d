@@ -86,9 +86,9 @@ Legend:
 - [x] Seasons (`deciduous`, `season`, `autumn_color`): turning per cell/leaf, leaf fall, recoloured photo textures.
 
 ## M3 - Data-driven calibration
-- [ ] Fit `length`, `down_angle` and `branches` per genus against the Quercus TLS point clouds (`datasets/scans`).
-- [ ] Convert the Weber & Penn 1995 parameters (`datasets/presets/weber_penn_presets.json`) into Mimea presets, citing the paper. The provenance of the MIT repo's values is unverified.
-- [ ] Crown-radius allometry from Tallo (`crown_radius_m`) as a validation metric in tests.
+- [~] Fit `length`, `down_angle` and `branches` per genus against the Quercus TLS point clouds (`datasets/scans`). The oak crown base is done (`memory/research_quercus_tls.md`). Still open: branch angles (needs the TreeQSM files from Zenodo 10817201), the oak crown width (wider than the scans), and the fact that every preset grows above its `height`.
+- [x] Convert the Weber & Penn 1995 parameters (`datasets/presets/weber_penn_presets.json`) into Mimea presets, citing the paper. The provenance of the MIT repo's values is unverified. Done: `scripts/weber_penn_to_mimea.py` → `presets/weber_penn/` (4 species).
+- [x] Crown-radius allometry from Tallo (`crown_radius_m`) as a validation metric in tests (`tests/test_allometry.py`, ctest `allometry_tallo`). With the datasets present it fails for 9 presets: birch, cashew, maple, mopane, mpingo, pod_mahogany, spruce, umbrella_thorn and willow. Those presets still need fixing.
 
 ## M4 - Performance
 - [x] ~~Reserve vertex buffers~~ Profiled first: build_lod is ~1% of the time, so not worth it. The real hotspots were the impostor bake (~70%, now 1.67x faster: incremental edge functions, depth test first) and PNG deflate (~17%).

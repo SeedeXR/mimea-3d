@@ -4,6 +4,20 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1m: 2026-12-19 (request: Weber & Penn presets, Tallo allometry test, Quercus TLS check)
+
+### Built
+- `scripts/weber_penn_to_mimea.py` → `presets/weber_penn/{quaking_aspen,black_tupelo,weeping_willow,ca_black_oak}.species`. The header documents every mapping and every unmapped parameter. The budget rules (segment, stem and leaf caps) are applied by the script and listed in each preset's header. All four pass `mimea verify`.
+- `tests/test_allometry.py` (ctest `allometry_tallo`, skips without `datasets/`) compares crown radius / height with the Tallo genus p5-p95.
+- Oak: level0 `start` 0.3 → 0.2, justified by 11 TLS oaks (`memory/research_quercus_tls.md`). Baseline updated.
+
+### Findings
+1. With the datasets, the allometry test fails for 9 presets (see todo.md). Their crowns are too wide for their genus; `umbrella_thorn` ends up only 3.5 m tall because of `crown_flatten`.
+2. Generated plants are about 15% taller than `height`, because the branches rise above the top of the trunk.
+3. `publish_hf.py` was not run: publishing is left to the user.
+
+---
+
 ## Session 1l: 2026-12-19 01:27 → 01:44 (request: "proceed" = the open items: houseplants/procedural leaves, self-pruning breaks)
 
 ### Built

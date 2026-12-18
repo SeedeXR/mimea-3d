@@ -40,7 +40,9 @@ taper = 0.85
 curve_var = 20
 segments = 12
 branches = 36
-start = 0.3
+# start 0.3 -> 0.2: crown base / height of 11 leaf-off TLS oaks (Zenodo 10817201, Manchester parks) is
+# 0.08-0.31, median 0.175; start 0.3 gave 0.26-0.32 (6 seeds), 0.2 gives 0.20-0.26. memory/research_quercus_tls.md
+start = 0.2
 
 [level1]
 length = 0.5

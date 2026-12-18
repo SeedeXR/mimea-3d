@@ -128,6 +128,9 @@ if(BUILD_TESTING)
       add_test(NAME blender_wind COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_blender_wind.py
                $<TARGET_FILE:mimea> ${BLENDER_EXECUTABLE})
     endif()
+    # Crown radius / height vs Tallo genus p5-p95; skips (passes) without datasets/traits/Tallo.csv.
+    add_test(NAME allometry_tallo COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_allometry.py
+             $<TARGET_FILE:mimea> ${CMAKE_SOURCE_DIR}/datasets)
   endif()
 endif()
 
