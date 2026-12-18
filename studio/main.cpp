@@ -82,6 +82,15 @@ std::vector<fs::path> resource_dirs(const fs::path& exe_dir) {
     return {exe_dir / "../Resources", exe_dir / "../share/mimea", exe_dir};
 }
 
+std::string home_dir() {
+#if defined(_WIN32)
+    const char* h = std::getenv("USERPROFILE");
+#else
+    const char* h = std::getenv("HOME");
+#endif
+    return h ? h : fs::current_path().string();
+}
+
 // Datasets: first folder that holds textures/. Order: saved choice, MIMEA_DATASETS, bundled copy,
 // build tree, ~/Documents/Mimea/datasets, Hugging Face cache (hf download without --local-dir).
 std::string find_datasets(const std::string& saved, const fs::path& exe_dir) {
@@ -89,11 +98,8 @@ std::string find_datasets(const std::string& saved, const fs::path& exe_dir) {
     if (const char* e = std::getenv("MIMEA_DATASETS")) c.push_back(e);
     for (const fs::path& r : resource_dirs(exe_dir)) c.push_back((r / "datasets").string());
     if (*MIMEA_REPO_DIR) c.push_back((fs::path(MIMEA_REPO_DIR) / "datasets").string());
-#if defined(_WIN32)
-    const char* home = std::getenv("USERPROFILE");
-#else
-    const char* home = std::getenv("HOME");
-#endif
+    const std::string h = home_dir();
+    const char* home = h.c_str();
     if (home) c.push_back((fs::path(home) / "Documents/Mimea/datasets").string());
     if (const char* h = std::getenv("HF_HUB_CACHE")) c.push_back(h);
     if (const char* h = std::getenv("HF_HOME")) c.push_back((fs::path(h) / "hub").string());
@@ -154,6 +160,10 @@ int main(int argc, char** argv) {
         } else if (!a.empty() && a[0] != '-' && preset.empty()) preset = a;
         else return std::fprintf(stderr, "error: bad argument %s\n", a.c_str()), usage(2);
     }
+    // Relative arguments are relative to where the user ran the command: make them absolute now, before
+    // anything (GLFW, Finder launches) can change the working directory.
+    for (std::string* p : {&preset, &presets_dir, &datasets_dir, &screenshot, &log_file})
+        if (!p->empty()) *p = fs::absolute(*p).lexically_normal().string();
     if (mimea::log_level() > mimea::LogLevel::Info) mimea::set_log_level(mimea::LogLevel::Info);  // the console shows info
     const std::string cfg = config_dir();
     std::string err;
@@ -171,6 +181,7 @@ int main(int argc, char** argv) {
     studio::mac_install_open_handler(&g_dropped);  // Finder double-click on .mimea, before glfwInit
 
     glfwSetErrorCallback([](int code, const char* desc) { MIMEA_LOG_ERROR("GLFW %d: %s", code, desc); });
+    glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);  // keep the working directory (GLFW's default moves it into the bundle)
     if (!glfwInit()) return std::fprintf(stderr, "error: GLFW init failed (no display?)\n"), 1;
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
@@ -229,7 +240,9 @@ int main(int argc, char** argv) {
         if (float s = std::strtof(app.settings["wind_strength"].c_str(), nullptr); s > 0.0f && s <= 2.0f) app.view.wind_strength = s;
         ui.library_grid = start_grid;
         app.view.compare = start_compare;
-        app.exp.out_dir = (fs::current_path() / "out").string();
+        // Exports default to the user's documents: an app started from Finder/Explorer has no useful working
+        // directory (often "/"), and installed app folders are read-only.
+        app.exp.out_dir = (fs::path(home_dir()) / "Documents" / "Mimea" / "out").string();
         if (preset.empty()) preset = (fs::path(presets_dir) / "oak.species").string();
         if (fs::exists(preset)) app.open(preset);
         double last = glfwGetTime();

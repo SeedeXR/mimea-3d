@@ -4,6 +4,20 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1i: 2026-12-19 01:03 (request: "for the 3d view grid, make it like the one in blender")
+
+### Built
+- Shader floor grid (`kGridVS`/`kGridFS` in studio/viewport.cpp) replacing the fixed ±20 m line grid: adaptive power-of-10 levels with cross-fade, derivative anti-aliasing, distance and grazing-angle fade, Blender axis colours.
+
+### Bugs (root cause → fix)
+- Screenshot showed a 192-triangle spike instead of baobab: since the studio became a macOS bundle, `glfwInit` chdirs into Contents/Resources (GLFW_COCOA_CHDIR_RESOURCES), so relative CLI paths no longer resolved and no preset opened. Hint disabled and all path arguments made absolute before init.
+- Same cause, product impact: default export folder was `<cwd>/out` (= `/out` for Finder launches). Now `~/Documents/Mimea/out`.
+
+### Verification
+- ctest 8/8. Screenshots: baobab (26 m), clover (0.2 m), giant sequoia (49 m) all show a readable grid at their scale.
+
+---
+
 ## Session 1h: 2026-12-18 23:08:30 → 23:37:18 (requests: Mimea icon/logo as app icon, installers for every OS, .mimea file icon, dataset download + folder auto-pickup; "option to compile everything with the dataset")
 
 ### Built

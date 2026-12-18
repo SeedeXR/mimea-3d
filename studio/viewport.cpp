@@ -60,17 +60,57 @@ void main() {
     oColor = vec4(pow(lit, vec3(1.0 / 2.2)), 1.0);
 })";
 
-const char* kLineVS = R"(#version 330 core
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec4 aCol;
+// Blender-style floor grid: one large quad on y = 0, lines computed per pixel. Spacing follows the camera
+// distance in powers of 10 (0.1 m, 1 m, 10 m ...); the finer level fades out as you zoom out, so there is
+// no popping. Lines are anti-aliased with screen-space derivatives, fade with distance and at grazing
+// angles (no moire), and the ground axes are coloured like Blender's: X red, the other ground axis green
+// (Mimea's Z, which is Blender's Y after a glTF/FBX import). No vertex buffer: corners from gl_VertexID.
+const char* kGridVS = R"(#version 330 core
 uniform mat4 uViewProj;
-out vec4 vCol;
-void main() { vCol = aCol; gl_Position = uViewProj * vec4(aPos, 1.0); })";
+uniform vec3 uCenter;
+uniform float uExtent;
+out vec3 vWorld;
+void main() {
+    vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+    vWorld = vec3(uCenter.x + c.x * uExtent, 0.0, uCenter.z + c.y * uExtent);
+    gl_Position = uViewProj * vec4(vWorld, 1.0);
+})";
 
-const char* kLineFS = R"(#version 330 core
-in vec4 vCol;
+const char* kGridFS = R"(#version 330 core
+in vec3 vWorld;
+uniform vec3 uEye;
+uniform float uDist;   // camera distance to its target: picks the grid level
+uniform float uFade;   // distance where the grid has faded out
 out vec4 oColor;
-void main() { oColor = vCol; })";
+// Coverage of the lines of a grid with spacing s at p (1 on a line, 0 between), about 1 px wide.
+float lines(vec2 p, float s) {
+    vec2 c = p / s;
+    vec2 d = fwidth(c);
+    vec2 g = abs(fract(c - 0.5) - 0.5) / max(d, vec2(1e-6));
+    return 1.0 - min(min(g.x, g.y), 1.0);
+}
+float axis(float v) {  // coverage of the line v = 0, about 1.6 px wide
+    return 1.0 - min(abs(v) / max(fwidth(v) * 1.6, 1e-6), 1.0);
+}
+void main() {
+    vec2 p = vWorld.xz;
+    float lvl = log(max(uDist, 1e-3)) / log(10.0) - 1.3;   // ~2 m camera distance -> 0.1 m lines
+    float s0 = pow(10.0, floor(lvl));
+    float t = fract(lvl);                                   // 0 -> 1 while zooming out within a decade
+    float minor = lines(p, s0) * (1.0 - t);                 // fades out as it gets dense
+    float major = lines(p, s0 * 10.0);
+    float a = max(minor * 0.28, major * 0.48);
+    vec3 col = vec3(0.62, 0.64, 0.68);
+    float ax = axis(p.y), az = axis(p.x);                   // X axis (z = 0), Z axis (x = 0)
+    if (ax > 0.0) { col = mix(col, vec3(1.0, 0.20, 0.32), ax); a = max(a, ax * 0.9); }
+    if (az > 0.0) { col = mix(col, vec3(0.545, 0.863, 0.0), az); a = max(a, az * 0.9); }
+    vec3 v = uEye - vWorld;
+    float dist = length(v);
+    a *= 1.0 - smoothstep(uFade * 0.35, uFade, dist);              // fade into the distance
+    a *= smoothstep(0.02, 0.25, abs(v.y) / max(dist, 1e-6));       // fade at grazing angles
+    if (a < 0.003) discard;
+    oColor = vec4(col, a);
+})";
 
 unsigned compile(GLenum type, const char* src, std::string& err) {
     const GLuint s = glCreateShader(type);
@@ -152,30 +192,9 @@ Mat4 look_at(const float e[3], const float t[3]) {
 bool GlViewport::init(std::string& err) {
     prog_ = link(kMeshVS, kMeshFS, err);
     if (!prog_) return false;
-    line_prog_ = link(kLineVS, kLineFS, err);
-    if (!line_prog_) return false;
-    // Ground grid: 1 m lines over +-20 m plus coloured X (red) / Z (blue) axes.
-    std::vector<float> g;
-    auto line = [&](float x0, float z0, float x1, float z1, float r, float gg, float b, float a) {
-        g.insert(g.end(), {x0, 0, z0, r, gg, b, a, x1, 0, z1, r, gg, b, a});
-    };
-    for (int i = -20; i <= 20; ++i) {
-        const float a = i % 5 == 0 ? 0.28f : 0.12f;
-        if (i != 0) line(float(i), -20, float(i), 20, 1, 1, 1, a), line(-20, float(i), 20, float(i), 1, 1, 1, a);
-    }
-    line(-20, 0, 20, 0, 0.9f, 0.35f, 0.35f, 0.7f);
-    line(0, -20, 0, 20, 0.35f, 0.55f, 0.95f, 0.7f);
-    grid_count_ = int(g.size() / 7);
-    glGenVertexArrays(1, &grid_vao_);
-    glGenBuffers(1, &grid_vbo_);
-    glBindVertexArray(grid_vao_);
-    glBindBuffer(GL_ARRAY_BUFFER, grid_vbo_);
-    glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(g.size() * sizeof(float)), g.data(), GL_STATIC_DRAW);
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 7 * sizeof(float), nullptr);
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 7 * sizeof(float), reinterpret_cast<void*>(3 * sizeof(float)));
-    glBindVertexArray(0);
+    grid_prog_ = link(kGridVS, kGridFS, err);
+    if (!grid_prog_) return false;
+    glGenVertexArrays(1, &grid_vao_);  // core profile needs a bound VAO even without attributes
     const unsigned char white[4] = {255, 255, 255, 255};
     glGenTextures(1, &white_tex_);
     glBindTexture(GL_TEXTURE_2D, white_tex_);
@@ -198,9 +217,8 @@ GlViewport::~GlViewport() {
     if (white_tex_) glDeleteTextures(1, &white_tex_);
     for (unsigned t : uploaded_) glDeleteTextures(1, &t);
     glDeleteProgram(prog_);
-    glDeleteProgram(line_prog_);
+    glDeleteProgram(grid_prog_);
     glDeleteVertexArrays(1, &grid_vao_);
-    glDeleteBuffers(1, &grid_vbo_);
     glDeleteFramebuffers(1, &ms_fbo_);
     glDeleteFramebuffers(1, &fbo_);
     glDeleteRenderbuffers(1, &ms_color_);
@@ -371,13 +389,21 @@ ImTextureID GlViewport::render(int w, int h, const ViewState& v, double time) {
     const int lod_index = columns > 1 ? col : (lods_.empty() ? 0 : std::clamp(v.lod, 0, int(lods_.size()) - 1));
     const Mat4 vpm = mul(perspective(0.7f, float(cw) / float(h), std::max(0.01f, v.distance * 0.01f), v.distance * 200.0f), look_at(eye, v.target));
 
-    if (v.grid) {
+    if (v.grid) {  // before the plant, no depth write: the plant always draws over it
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glUseProgram(line_prog_);
-        glUniformMatrix4fv(glGetUniformLocation(line_prog_, "uViewProj"), 1, GL_FALSE, vpm.m);
+        glDepthMask(GL_FALSE);
+        glUseProgram(grid_prog_);
+        const float fade = std::max(v.distance * 6.0f, 30.0f);
+        glUniformMatrix4fv(glGetUniformLocation(grid_prog_, "uViewProj"), 1, GL_FALSE, vpm.m);
+        glUniform3f(glGetUniformLocation(grid_prog_, "uCenter"), eye[0], 0.0f, eye[2]);
+        glUniform1f(glGetUniformLocation(grid_prog_, "uExtent"), fade);
+        glUniform3fv(glGetUniformLocation(grid_prog_, "uEye"), 1, eye);
+        glUniform1f(glGetUniformLocation(grid_prog_, "uDist"), v.distance);
+        glUniform1f(glGetUniformLocation(grid_prog_, "uFade"), fade);
         glBindVertexArray(grid_vao_);
-        glDrawArrays(GL_LINES, 0, grid_count_);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
     }
     if (!lods_.empty()) {

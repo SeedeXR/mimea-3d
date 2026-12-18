@@ -77,6 +77,7 @@ Output scales by data, not UI: from 4 LODs down to 1, preset complexity bounded 
   - Left drag orbits. Right or middle drag, or Shift + left drag, pans. The wheel zooms.
   - F frames the plant. 1-4 picks a LOD and 0 switches to auto LOD (by projected size, like an engine LOD group). W wireframe, G grid, Space wind.
   - C compares all LODs side by side with the same camera; each column is labelled with triangles and share of LOD0.
+  - **Grid (G), Blender-style:** endless floor grid drawn per pixel in a shader (one quad, no vertex buffer). Spacing follows the camera distance in powers of 10 (0.1 m / 1 m / 10 m); the finer level fades out while zooming out, so lines never pop. Anti-aliased, fades with distance and at grazing angles. Axes coloured like Blender: X red `#ff3352`, the other ground axis green `#8bdc00` (Mimea Z = Blender Y after import). Drawn before the plant without depth writes.
 - **Thumbnails:** rendered off the UI thread by the CPU rasterizer (LOD1, 96 px), cached as PNG keyed by preset text + version, uploaded at most 16 per frame.
 - **Native dialogs:** OS dialogs block the event loop, so input state is cleared afterwards. Without them (init failure) Open points to the Library and Save As uses the in-app path dialog.
 - **Destructive actions confirm:** opening another preset or quitting with unsaved changes asks Save / Discard / Cancel. Saves are atomic (write a temp file, then rename).

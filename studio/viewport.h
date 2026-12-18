@@ -30,9 +30,8 @@ private:
     void resize(int w, int h);
     unsigned texture(const std::string& path);  // cached; 0 when the file is missing or unreadable
 
-    unsigned prog_ = 0, line_prog_ = 0;
-    unsigned grid_vao_ = 0, grid_vbo_ = 0;
-    int grid_count_ = 0;
+    unsigned prog_ = 0, grid_prog_ = 0;
+    unsigned grid_vao_ = 0;
     unsigned ms_fbo_ = 0, ms_color_ = 0, ms_depth_ = 0, fbo_ = 0, color_tex_ = 0;
     int w_ = 0, h_ = 0, samples_ = 4;
     std::vector<std::vector<DrawPart>> lods_;
