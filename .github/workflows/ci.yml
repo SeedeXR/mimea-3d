@@ -38,14 +38,21 @@ jobs:
               hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg"
               codesign --verify --deep --strict "$mnt/Mimea.app"
               "$mnt/Mimea.app/Contents/Helpers/mimea" --version
+              test -x "$mnt/Mimea.app/Contents/MacOS/Mimea"
               test -f "$mnt/Mimea.app/Contents/Resources/mimea.icns"
               plutil -p "$mnt/Mimea.app/Contents/Info.plist" | grep -q mimea.project
               hdiutil detach "$mnt" ;;
             Linux)
               dpkg-deb -I dist/*.deb | grep -E "Package|Depends"
-              dpkg-deb -c dist/*.deb | grep -E "applications/mimea.desktop|mime/packages/mimea.xml|bin/mimea-studio" ;;
+              for f in usr/bin/mimea usr/bin/mimea-studio usr/share/applications/mimea.desktop usr/share/mime/packages/mimea.xml; do
+                dpkg-deb -c dist/*.deb | grep -qE " \./$f$" || { echo "missing $f"; exit 1; }
+              done ;;
             Windows)
-              ls dist/*.exe dist/*.zip ;;
+              ls dist/*.exe dist/*.zip
+              # Both executables, by exact (case-sensitive) name: Mimea.exe (app) and bin/mimea.exe (CLI).
+              unzip -l dist/*.zip | grep -E "/Mimea\.exe$"
+              unzip -l dist/*.zip | grep -E "/bin/mimea\.exe$"
+              unzip -o -q dist/*.zip -d unz && unz/*/bin/mimea.exe --version ;;
           esac
       - uses: actions/upload-artifact@v4
         with:

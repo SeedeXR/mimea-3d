@@ -10,17 +10,20 @@ set(MIMEA_CODESIGN_IDENTITY "-" CACHE STRING "macOS codesign identity for Mimea.
 
 if(APPLE AND MIMEA_BUILD_STUDIO)
   # The CLI goes to Contents/Helpers: on the default case-insensitive APFS, MacOS/mimea would overwrite
-  # the app executable MacOS/Mimea.
-  set(_bin "Mimea.app/Contents/Helpers")
+  # the app executable MacOS/Mimea. Same on Windows (bin\mimea.exe beside Mimea.exe).
+  set(_bin "Mimea.app/Contents/MacOS")
+  set(_cli "Mimea.app/Contents/Helpers")
   set(_res "Mimea.app/Contents/Resources")
   set(_doc "${_res}")
 elseif(WIN32)
   set(_bin ".")
+  set(_cli "bin")  # same clash on case-insensitive NTFS: .\mimea.exe would overwrite .\Mimea.exe
   set(_res ".")
   set(_doc ".")
 else()
   include(GNUInstallDirs)
   set(_bin "${CMAKE_INSTALL_BINDIR}")
+  set(_cli "${CMAKE_INSTALL_BINDIR}")  # mimea vs mimea-studio: no clash
   set(_res "${CMAKE_INSTALL_DATADIR}/mimea")
   set(_doc "${CMAKE_INSTALL_DOCDIR}")
 endif()
@@ -29,7 +32,7 @@ if(MIMEA_BUILD_STUDIO)
   install(TARGETS mimea_studio BUNDLE DESTINATION . RUNTIME DESTINATION "${_bin}")
   install(DIRECTORY "${MIMEA_ASSETS}/" DESTINATION "${_res}/studio_assets")
 endif()
-install(TARGETS mimea RUNTIME DESTINATION "${_bin}")
+install(TARGETS mimea RUNTIME DESTINATION "${_cli}")
 install(DIRECTORY presets/ DESTINATION "${_res}/presets")
 install(FILES mcp/mimea_mcp.py DESTINATION "${_res}/mcp")
 install(DIRECTORY integrations/ DESTINATION "${_res}/integrations" PATTERN "__pycache__" EXCLUDE)

@@ -5,7 +5,7 @@ Register with an MCP client, e.g. Claude Code:
   claude mcp add mimea -- python3 /path/to/codebase/mcp/mimea_mcp.py
 Env: MIMEA_BIN (the CLI), MIMEA_OUT (exports), MIMEA_DATASETS (textures). Defaults work both in the source
 tree (build/mimea, out/, datasets/) and in installed packages (Mimea.app/Contents/Helpers/mimea,
-<install>/mimea.exe, /usr/bin/mimea; exports to ~/Documents/Mimea/out).
+<install>/bin/mimea.exe, /usr/bin/mimea; exports to ~/Documents/Mimea/out).
 """
 import base64
 import json
@@ -26,7 +26,7 @@ _SOURCE_TREE = os.path.isfile(os.path.join(ROOT, "CMakeLists.txt"))
 def _find_cli():
     candidates = [os.environ.get("MIMEA_BIN"), os.path.join(ROOT, "build", _EXE_NAME),
                   os.path.join(ROOT, "..", "Helpers", _EXE_NAME),      # macOS: Mimea.app/Contents/Resources -> Helpers
-                  os.path.join(ROOT, _EXE_NAME),                       # Windows: flat install folder
+                  os.path.join(ROOT, "bin", _EXE_NAME),                # Windows: <install>/bin/mimea.exe
                   os.path.join(ROOT, "..", "..", "bin", _EXE_NAME)]    # Linux: <prefix>/share/mimea -> <prefix>/bin
     for c in candidates:
         if c and os.path.isfile(c):

@@ -20,6 +20,7 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 5. Deployment target set in a subdirectory: core objects built for macOS 27. Moved before `project()`.
 6. DEB missed X11/GL deps (GLFW dlopens them). Declared explicitly.
 7. NSIS would have pointed shortcuts at `bin\Mimea.exe` and used an .icns as header image. Fixed before CI.
+8. CI artifact inspection (00:01): the Windows zip had no `Mimea.exe`: the CLI `mimea.exe` overwrote it in the flat folder (case-insensitive NTFS), and the CI check only asked for "some .exe". CLI moved to `bin\`; CI now checks both executables by exact name and runs the CLI from the zip. Windows CI also installs NSIS (the runner had none, so only the zip was built).
 
 ### Verification
 - macOS: ctest 8/8; DMG 8.0 MB mounts without prompts, `codesign --verify --deep --strict` passes, bundled app runs from the read-only volume with a clean HOME (resources from Contents/Resources), bundled MCP server answers `verify_plant` and exports to ~/Documents/Mimea/out.

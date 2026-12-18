@@ -54,7 +54,7 @@ flowchart LR
 - **Branding:** `branding/` holds the supplied sources (`mimea-icon.svg` glyph, `mimea-logo.png` 2160 px). `scripts/make_icons.sh` (ImageMagick + iconutil) writes `branding/icons/`: `mimea.icns` (Apple 824/1024 grid), `mimea.ico` (16-256), `png/mimea-N.png`. Outputs are committed, so builds need no image tools.
 - **Install layouts** (`cmake/Packaging.cmake`), all found by `main.cpp resource_dirs()`:
   - macOS `Mimea.app`: `MacOS/Mimea`, `Helpers/mimea` (CLI; `MacOS/mimea` would overwrite `Mimea` on case-insensitive APFS), `Resources/{studio_assets,presets,mcp,integrations,datasets?}`. Info.plist declares `io.github.seedexr.mimea.project` (.mimea) and `.preset` (.species).
-  - Windows: flat folder `Mimea.exe` (icon + VERSIONINFO resource, GUI subsystem), `mimea.exe`, resources beside them. NSIS writes the HKCR associations.
+  - Windows: `Mimea.exe` (icon + VERSIONINFO resource, GUI subsystem) with resources beside it, CLI in `bin\mimea.exe` (beside `Mimea.exe` it would overwrite it: NTFS is case-insensitive too). NSIS writes the HKCR associations.
   - Linux: `bin/{mimea,mimea-studio}`, `share/mimea/...`, `.desktop`, shared-mime-info XML, hicolor icons.
 - **Installers:** CPack DragNDrop (DMG, ad-hoc or Developer ID signed at install time), NSIS + ZIP, DEB + TGZ. `scripts/package.py` = configure, build, ctest, cpack, optional notarization, SHA256SUMS.
 - **Release hygiene:** `-ffile-prefix-map` on Clang/GCC and `MIMEA_DEV_PATHS=OFF` keep build-machine paths out of shipped binaries (verified with `strings`).
