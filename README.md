@@ -85,6 +85,12 @@ model, and several variants share one atlas. The Houseplants presets (Monstera, 
 peace lily, snake plant, rubber plant, ZZ plant) and taro use it. Sizes come from extension services and floras,
 cited in each preset's header.
 
+## Batch, binary USD
+```sh
+./build/mimea batch presets -o out -f glb,usda -j 8      # every preset, one plant per thread (identical to serial)
+python3 scripts/usda_to_usdc.py out/*.usda --check      # binary USD via pip install usd-core
+```
+
 ## Verify and render ("eyes")
 ```sh
 ./build/mimea verify presets/oak.species --json   # budgets, LOD chain, validity, ground, file sizes, textures; exit 3 on failure

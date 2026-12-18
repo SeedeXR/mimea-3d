@@ -31,6 +31,8 @@ needle_angle = 60
 leaf_atlas_cols = 2
 leaf_atlas_rows = 2
 
+# Crown width calibrated to Tallo (Jucker et al. 2022): crown radius / height 0.34 -> ~0.18 (genus median-p90).
+
 [level0]
 whorl = 5
 length = 1
@@ -41,7 +43,7 @@ branches = 70
 start = 0.12
 
 [level1]
-length = 0.28
+length = 0.149
 length_var = 0.04
 radius_ratio = 0.3
 down_angle = 85

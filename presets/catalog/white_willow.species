@@ -36,7 +36,7 @@ branches = 22
 start = 0.45
 
 [level1]
-length = 0.55
+length = 0.382
 radius_ratio = 0.5
 down_angle = 35
 down_angle_var = 10

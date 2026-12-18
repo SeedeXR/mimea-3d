@@ -2,7 +2,7 @@
 # Height 6.0 m, DBH 25 cm, crown radius 3.0 m: Tallo v1.0 (CC-BY-4.0) species p90. Shape hand-tuned.
 name = umbrella_thorn
 seed = 8
-height = 6
+height = 9
 height_var = 0.8
 base_radius = 0.14
 flare = 0.3
@@ -32,7 +32,10 @@ bark_normal = textures/bark/Bark006_1K-JPG/Bark006_1K-JPG_NormalGL.jpg
 bark_roughness = textures/bark/Bark006_1K-JPG/Bark006_1K-JPG_Roughness.jpg
 bark_tile = 1.0
 crown_flatten = 0.75
-crown_base = 0.45
+crown_base = 0.62
+
+# Height/width calibrated to Tallo (Vachellia): was 3.5 m tall with crown radius/height 0.90; the species
+# commonly reaches 4-15 m, flat-topped and wide (target ~0.7, near the genus p90).
 
 [level0]
 length = 0.45
@@ -44,7 +47,7 @@ branches = 6
 start = 0.55
 
 [level1]
-length = 1.3
+length = 1.05
 radius_ratio = 0.55
 down_angle = 38
 down_angle_var = 8

@@ -37,7 +37,7 @@ taper = 0.85
 curve_var = 20
 segments = 12
 branches = 36
-start = 0.3
+start = 0.2
 
 [level1]
 length = 0.3

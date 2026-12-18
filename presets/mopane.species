@@ -26,6 +26,8 @@ leaf_normal_round = 0.5
 deciduous = 1
 autumn_color = 0.75 0.45 0.13
 
+# Crown width calibrated to Tallo (Jucker et al. 2022): crown radius / height 0.21 -> ~0.30 (genus median-p90).
+
 [level0]
 length = 1
 taper = 0.85
@@ -36,7 +38,7 @@ branches = 16
 start = 0.35
 
 [level1]
-length = 0.35
+length = 0.498
 radius_ratio = 0.45
 down_angle = 35
 down_angle_var = 10

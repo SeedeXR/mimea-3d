@@ -25,6 +25,8 @@ bark_roughness = textures/bark/japanese_zelkova_bark_rough_1k.jpg
 deciduous = 1
 autumn_color = 0.85 0.32 0.06
 
+# Crown width calibrated to Tallo (Jucker et al. 2022): crown radius / height 0.38 -> ~0.23 (genus median-p90).
+
 [level0]
 length = 1
 taper = 0.9
@@ -34,7 +36,7 @@ branches = 30
 start = 0.35
 
 [level1]
-length = 0.45
+length = 0.271
 length_var = 0.1
 radius_ratio = 0.45
 down_angle = 40

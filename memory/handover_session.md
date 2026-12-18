@@ -18,6 +18,37 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1m: 2026-12-19 02:05 → 03:40 (requests: auto-publish rule; PlantFactory catalogue local-only + README download guide; "finish the open items")
+
+### Rules recorded
+- Core plants publish to HF automatically (`scripts/publish_hf.py`); PlantFactory-catalog equivalents never (removed from the dataset; packages need `--with-catalog`).
+
+### Built (by area)
+- Leaves: two-tone undersides (own generated underside texture), Calathea/Begonia patterns, oblique outline, conifer needle sprays (y-binned, 654 -> 85 ms), atlas rotation, translucency (glTF ext).
+- Plants: whorls, surface roots, branch collars (mesh only), flower discs, seasons (per-cell/per-leaf turning, leaf fall, photo textures recoloured from the real texture, impostor follows).
+- Shading: vertex colours on by default (per-leaf variation, baked AO) in glTF/USD/FBX/viewport/impostor.
+- Pipeline: multi-view impostor + normal map; `mimea batch` (5.3x on 10 cores); rasterizer 1.67x; profiling showed buffer reservation not worth it; usdc script; USD fixes from an OpenUSD 26.11 validation; glTF writes used materials only.
+- Presets: peacock plant, polka dot begonia (sourced), Alocasia undersides, Weber & Penn x4 (agent), Tallo-calibrated crowns for birch, cashew, maple, mopane, mpingo, pod mahogany, spruce, umbrella thorn, willow; oak crown base from TLS scans (agent).
+- Engine wind: Blender geometry nodes (tested, ctest `blender_wind`), Unity URP + Unreal Custom-node HLSL (untested) (agent).
+- Packaging: Ubuntu 22.04 Linux builds + AppImage; CMake 3.16-3.23 configure bug fixed.
+
+### Bugs (root cause → fix)
+1. Collar changed triangle counts: skeleton radius drives LOD culling/caps → moved to the mesher.
+2. Begonia/Alocasia undersides black: back tint multiplied a green texture → generated underside texture.
+3. Generated needles vanished at distance (mip alpha below cut-off) → wider/denser needles, coverage measured (~19% vs ez-tree's 23%).
+4. Autumn maple stayed olive: tint cannot turn green red → recolour the texture itself (luminance kept).
+5. CMake < 3.24 read DOWNLOAD_EXTRACT_TIMESTAMP as a URL → CMP0135 policy.
+6. Agent worktrees committed as gitlinks (`git add -A`) → untracked, `.claude/` ignored.
+7. Studio "Generating..." screenshots: two leaf atlases push generation past 60 frames → screenshots use more frames.
+
+### Verification
+- ctest 11/11 locally (incl. blender_wind, allometry_tallo with datasets); verify 245/245; glTF validator 239/239 earlier batch, spot checks after changes (only expected infos); Ubuntu 22.04 Docker: build + AppImage runs (one ctest failure there not yet identified → CI on 22.04 will show it).
+
+### Open (blocked here)
+- Developer ID signing/notarization (no Apple account); Windows click-through; Unity/Unreal/Maya in-engine tests; FBX SDK on Linux/Windows.
+
+---
+
 ## Session 1l: 2026-12-19 01:27 → 01:44 (request: "proceed" = the open items: houseplants/procedural leaves, self-pruning breaks)
 
 ### Built

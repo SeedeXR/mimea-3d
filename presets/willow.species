@@ -27,6 +27,8 @@ bark_roughness = textures/bark/bark_willow_rough_1k.jpg
 deciduous = 1
 autumn_color = 0.82 0.74 0.26
 
+# Crown width calibrated to Tallo (Jucker et al. 2022): crown radius / height 0.52 -> ~0.36 (genus median-p90).
+
 [level0]
 length = 0.75
 taper = 0.8
@@ -36,7 +38,7 @@ branches = 22
 start = 0.45
 
 [level1]
-length = 0.55
+length = 0.382
 radius_ratio = 0.5
 down_angle = 35
 down_angle_var = 10

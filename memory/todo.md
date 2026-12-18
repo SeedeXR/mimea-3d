@@ -56,7 +56,7 @@ Legend:
 - [x] Release packaging: `scripts/package.py` (DMG / NSIS+ZIP / DEB+TGZ, `--with-datasets`), app icon from the Mimea logo, `.mimea` + `.species` file associations with the icon, CI builds and uploads installers.
 - [ ] Developer ID signing + notarization run (needs an Apple Developer account; code path written, untested).
 - [ ] Windows installer: click through install, `.mimea` double-click and uninstall on a real Windows machine (CI only builds it).
-- [ ] Linux release DEBs on the oldest supported distro (ubuntu-22.04 runner) so glibc requirements stay low; AppImage.
+- [x] Linux packages built on ubuntu-22.04 (glibc 2.35) plus an AppImage (linuxdeploy), checked in CI; AppImage also built and run locally in Docker.
 - [x] ~~Decide the public dataset download URL~~ The dataset is public (2026-12-19); in-app Download (curl-based, resumable) and page link use it.
 - [x] Houseplants: procedural leaf textures (outline, veins, fenestration, variegation, gloss) and 8 houseplant presets + taro, sizes from cited sources.
 - [x] Two-tone leaves (`leaf_back`): single-sided back layer, own underside texture for generated leaves; Calathea (feathered) and Begonia (spots) patterns.
@@ -93,4 +93,4 @@ Legend:
 ## M4 - Performance
 - [x] ~~Reserve vertex buffers~~ Profiled first: build_lod is ~1% of the time, so not worth it. The real hotspots were the impostor bake (~70%, now 1.67x faster: incremental edge functions, depth test first) and PNG deflate (~17%).
 - [x] `mimea batch <dir>`: one plant per thread, byte-identical to serial, 5.3x faster on 10 cores (ctest `cli_batch`).
-- [ ] Binary USD (.usdc) when OpenUSD is available, since usda is ~11 MB of text for oak.
+- [x] Binary USD: `scripts/usda_to_usdc.py` (usd-core; oak 8.5 -> 3.8 MB, prims and LOD variants checked).

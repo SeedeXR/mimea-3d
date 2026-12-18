@@ -2,7 +2,7 @@
 # Tallo species sample too thin (n=3, p90 4.3 m); height 7 m hand-tuned, uncalibrated.
 name = cashew
 seed = 7
-height = 7
+height = 9
 height_var = 1
 base_radius = 0.16
 flare = 0.3
@@ -27,8 +27,11 @@ leaf_atlas_rows = 3
 leaf_cross = 1
 leaf_normal_round = 0.5
 
+# Crown width calibrated to Tallo (Jucker et al. 2022): crown radius / height 0.60 -> ~0.42. Kept near the genus p90:
+# A. occidentale has a low, spreading crown, while Tallo's Anacardium also holds tall forest species (A. excelsum).
+
 [level0]
-length = 0.35
+length = 0.55
 taper = 0.7
 curve = 20
 curve_var = 15
@@ -38,7 +41,7 @@ branches = 6
 start = 0.4
 
 [level1]
-length = 1.3
+length = 0.56
 radius_ratio = 0.6
 down_angle = 55
 down_angle_var = 15

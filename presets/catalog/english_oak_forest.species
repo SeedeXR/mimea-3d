@@ -37,7 +37,7 @@ taper = 0.85
 curve_var = 20
 segments = 12
 branches = 36
-start = 0.3
+start = 0.2
 
 [level1]
 length = 0.375
@@ -52,7 +52,7 @@ segments = 8
 branches = 14
 start = 0.25
 break_chance = 0.85
-break_below = 0.55
+break_below = 0.45
 break_at = 0.12
 
 [level2]
