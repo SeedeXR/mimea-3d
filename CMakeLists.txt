@@ -24,6 +24,7 @@ find_package(Threads REQUIRED)
 target_link_libraries(mimea_core PUBLIC Threads::Threads)
 if(MSVC)
   target_compile_options(mimea_core PRIVATE /W4 /permissive-)
+  target_compile_definitions(mimea_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)  # portable fopen; no min/max macros
 else()
   target_compile_options(mimea_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()

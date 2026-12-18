@@ -68,7 +68,10 @@ def main():
     # Inspect: triangle counts read back from the glb match what generate_plant reported.
     info = json.loads(replies[12]["result"]["content"][0]["text"])
     assert [m["triangles"] for m in info["meshes"]] == [l["triangles"] for l in report["lods"]], (info["meshes"], report["lods"])
-    assert info["all_textures_resolve"], info["images"]
+    if os.path.isdir(os.path.join(HERE, "..", "datasets", "textures")):  # datasets fetched (local runs)
+        assert info["all_textures_resolve"], info["images"]
+    else:  # CI has no datasets: every missing texture must be reported, not silently skipped
+        assert info["images"] and not info["all_textures_resolve"] and not any(i["exists"] for i in info["images"]), info["images"]
     print("mcp ok:", report["lods"][0]["triangles"], "tris LOD0")
 
 

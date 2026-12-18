@@ -13,6 +13,7 @@
 #include "mimea_version.h"
 
 #if defined(_WIN32)
+#define NOMINMAX  // windows.h min/max macros break std::max
 #include <windows.h>
 #include <psapi.h>
 #else

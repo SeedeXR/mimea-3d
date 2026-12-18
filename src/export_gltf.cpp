@@ -130,7 +130,8 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
             }
             int idx;
             if (n <= 65535) {  // 16-bit indices halve index memory for most parts
-                std::vector<uint16_t> i16(p.idx.begin(), p.idx.end());
+                std::vector<uint16_t> i16(p.idx.size());
+                std::transform(p.idx.begin(), p.idx.end(), i16.begin(), [](uint32_t i) { return uint16_t(i); });  // n <= 65535
                 idx = b.add(i16.data(), i16.size() * 2, 34963, 5123, i16.size(), "SCALAR");
             } else {
                 idx = b.add(p.idx.data(), p.idx.size() * 4, 34963, 5125, p.idx.size(), "SCALAR");
