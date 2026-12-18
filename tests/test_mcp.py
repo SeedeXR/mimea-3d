@@ -11,6 +11,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER = os.path.join(HERE, "..", "mcp", "mimea_mcp.py")
 
 
+# Folder name that stresses JSON escaping. Windows forbids '"' in names, but every Windows path already
+# contains backslashes, which is exactly what broke the CLI's JSON there.
+ODD_DIR = "odd dir" if os.name == "nt" else 'odd "quote" \\ dir'
+
+
 def main():
     out = tempfile.mkdtemp(prefix="mimea_mcp_")
     reqs = [
@@ -35,7 +40,7 @@ def main():
         {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "inspect_asset", "arguments": {
             "path": os.path.join(out, "oak.glb")}}},
         {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "generate_plant", "arguments": {
-            "preset": "palm", "lods": 2, "out_dir": os.path.join(out, 'odd "quote" \\ dir')}}},
+            "preset": "palm", "lods": 2, "out_dir": os.path.join(out, ODD_DIR)}}},
     ]
     p = subprocess.run([sys.executable, "-I", SERVER], input="\n".join(json.dumps(r) for r in reqs) + "\n",
                        capture_output=True, text=True, timeout=120, env=dict(os.environ, **({"MIMEA_BIN": sys.argv[1]} if len(sys.argv) > 1 else {})))
