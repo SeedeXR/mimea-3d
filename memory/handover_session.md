@@ -4,6 +4,30 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1f: 2026-12-18 22:05:06 → 22:59:12 (request: "don't forget the native dialogs, etc")
+
+### Built
+- `studio/platform.*`: `FileDialogs` interface + `reveal_in_file_manager` (posix_spawnp `open -R` / `xdg-open`; Windows `ShellExecuteW explorer /select,`; no shell string).
+- `studio/dialogs_native.*`: nativefiledialog-extended v1.4.1 (zlib), linked only into the app; tests use a `FakeDialogs`.
+- File > Open (Ctrl+O), Open recent (persisted in `<config>/recent.txt`), native Save As, folder pickers, Reveal buttons.
+- Library thumbnails: `ThumbnailCache` worker, disk cache `<config>/thumbs/<stem>-<fnv1a>.png`, list + grid views.
+- Viewport compare mode (C): one GL viewport column per LOD, labels with tris and % of LOD0.
+
+### Bugs (root cause → fix)
+1. Library highlight and "current category opens" never matched: library paths were `absolute()` but document paths came from argv as given. All paths now `absolute().lexically_normal()` in one place (`App::open`, scan, recent).
+2. stb's vertical-flip flag is global; the thumbnail worker and the viewport would race. Both use `stbi_set_flip_vertically_on_load_thread`.
+
+### Verification
+- macOS: ctest 8/8; `studio_headless` covers Ctrl+O (with the unsaved-changes guard and cancel), Ctrl+Shift+S via dialog, cancelled dialog, recent persistence across 3 App instances, thumbnail disk-cache hits (rendered=0 second time), grid upload, compare frame.
+- Linux Docker gcc:14 + libdbus-1-dev: build ok, ctest 8/8.
+- Screenshots reviewed: baobab compare (LOD0 15.5k / LOD1 6.3k 41% / LOD2 2.8k 18% / LOD3 6 tris billboard), Library grid thumbnails.
+- CI: three earlier macOS "cancelled" jobs had 0 steps and exactly 15 min: runner never assigned (queue), not a code failure.
+
+### Open
+- Native dialogs/Reveal not clicked through by a person on Windows/Linux.
+
+---
+
 ## Session 1e: 2026-12-18 20:58:13 → 22:05:06 (rename to Mimea, VERSION, studio, MCP harness, HF dataset, GitHub, FBX licence)
 
 ### Decisions

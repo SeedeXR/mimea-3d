@@ -63,6 +63,9 @@ Output scales by data, not UI: from 4 LODs down to 1, preset complexity bounded 
   - Properties above Export (right).
   - Inspect and Console as tabs (bottom).
 - **Status bar:** generation state, triangles and vertices, FPS, version.
+- **File menu:** New, Open... (Ctrl+O, native dialog), Open recent (last 10, missing files dropped, Clear), Save, Save as... (native dialog; `.species` added when missing), Export.
+- **Library views:** list (small thumbnail per row) or grid (96 px cards). The category holding the open preset starts expanded.
+- **Folder fields** (export output, Preferences datasets/presets) have a folder-picker button; exported files have Reveal buttons.
 - **Reset:** View > Reset layout.
 
 ### Interaction rules
@@ -73,6 +76,9 @@ Output scales by data, not UI: from 4 LODs down to 1, preset complexity bounded 
 - **Viewport:**
   - Left drag orbits. Right or middle drag, or Shift + left drag, pans. The wheel zooms.
   - F frames the plant. 1-4 picks a LOD and 0 switches to auto LOD (by projected size, like an engine LOD group). W wireframe, G grid, Space wind.
+  - C compares all LODs side by side with the same camera; each column is labelled with triangles and share of LOD0.
+- **Thumbnails:** rendered off the UI thread by the CPU rasterizer (LOD1, 96 px), cached as PNG keyed by preset text + version, uploaded at most 16 per frame.
+- **Native dialogs:** OS dialogs block the event loop, so input state is cleared afterwards. Without them (init failure) Open points to the Library and Save As uses the in-app path dialog.
 - **Destructive actions confirm:** opening another preset or quitting with unsaved changes asks Save / Discard / Cancel. Saves are atomic (write a temp file, then rename).
 - **Errors:** never modal dead-ends. They show a toast, a line in the console and the status bar text. The last good model stays visible.
 

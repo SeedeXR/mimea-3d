@@ -53,7 +53,8 @@ Legend:
 - [x] All 230 presets pass `mimea verify` (leaf/petal ground lift at emit time; tube vertices clamped to the ground; catalog seedlings/litter use small single cards; 4 presets brought inside budgets).
 - [x] FBX SDK licence reviewed: Mimea binaries linking the SDK may be redistributed (section 1.1.3) with the section 1.1.5 notice (CLI `--licenses`, About box, THIRD_PARTY.md); the SDK files themselves stay out of the repo.
 - [ ] Release packaging: signed binaries per OS with the FBX SDK linked (needs the SDK on the build machine, so not public CI).
-- [ ] Studio: native file dialogs, recent files, thumbnails in the Library (render_view), side-by-side LOD compare.
+- [x] Studio: native Open/Save As/folder dialogs (nativefiledialog-extended; Linux via xdg-desktop-portal), Open Recent (persisted), Library thumbnails (list + grid, disk-cached), side-by-side LOD compare, Reveal in file manager.
+- [ ] Native dialogs and Reveal on Windows and Linux desktops: built and unit-tested with fakes, but not yet clicked through by a person.
 
 ## M1 - Verify in every host (next)
 - [ ] Unity 6000.4: import FBX and glb (glTFast), check LODGroup creation and thresholds. `integrations/unity` is UNTESTED.

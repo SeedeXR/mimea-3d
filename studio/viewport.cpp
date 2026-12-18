@@ -6,10 +6,7 @@
 
 #include <glad/gl.h>
 
-#define STB_IMAGE_IMPLEMENTATION
-#define STBI_ONLY_PNG
-#define STBI_ONLY_JPEG
-#include "stb_image.h"
+#include "stb_image.h"  // implementation lives in app_state.cpp
 
 #include "log.h"
 
@@ -199,6 +196,7 @@ GlViewport::~GlViewport() {
     for (auto& [p, t] : tex_cache_) glDeleteTextures(1, &t);
     if (impostor_tex_) glDeleteTextures(1, &impostor_tex_);
     if (white_tex_) glDeleteTextures(1, &white_tex_);
+    for (unsigned t : uploaded_) glDeleteTextures(1, &t);
     glDeleteProgram(prog_);
     glDeleteProgram(line_prog_);
     glDeleteVertexArrays(1, &grid_vao_);
@@ -220,11 +218,23 @@ void GlViewport::clear_model() {
     lods_.clear();
 }
 
+ImTextureID GlViewport::upload_image(const mimea::Image& img) {
+    if (img.rgba.empty()) return ImTextureID(0);
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, img.width, img.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, img.rgba.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    uploaded_.push_back(id);
+    return ImTextureID(id);
+}
+
 unsigned GlViewport::texture(const std::string& path) {
     auto it = tex_cache_.find(path);
     if (it != tex_cache_.end()) return it->second;
     int w = 0, h = 0, n = 0;
-    stbi_set_flip_vertically_on_load(1);  // Mimea UVs are bottom-left origin (OpenGL convention)
+    stbi_set_flip_vertically_on_load_thread(1);  // per-thread flag: the thumbnail worker loads unflipped
     unsigned char* px = stbi_load(path.c_str(), &w, &h, &n, 4);
     unsigned id = 0;
     if (!px) {
@@ -353,7 +363,13 @@ ImTextureID GlViewport::render(int w, int h, const ViewState& v, double time) {
     const float cp = std::cos(v.pitch), sp = std::sin(v.pitch);
     const float eye[3] = {v.target[0] + v.distance * cp * std::sin(v.yaw), v.target[1] + v.distance * sp,
                           v.target[2] + v.distance * cp * std::cos(v.yaw)};
-    const Mat4 vpm = mul(perspective(0.7f, float(w) / float(h), std::max(0.01f, v.distance * 0.01f), v.distance * 200.0f), look_at(eye, v.target));
+    // Compare mode: one column per LOD, same camera, so differences are directly visible.
+    const int columns = v.compare && !lods_.empty() ? int(lods_.size()) : 1;
+    const int cw = w / columns;
+    for (int col = 0; col < columns; ++col) {
+    glViewport(col * cw, 0, cw, h);
+    const int lod_index = columns > 1 ? col : (lods_.empty() ? 0 : std::clamp(v.lod, 0, int(lods_.size()) - 1));
+    const Mat4 vpm = mul(perspective(0.7f, float(cw) / float(h), std::max(0.01f, v.distance * 0.01f), v.distance * 200.0f), look_at(eye, v.target));
 
     if (v.grid) {
         glEnable(GL_BLEND);
@@ -377,7 +393,7 @@ ImTextureID GlViewport::render(int w, int h, const ViewState& v, double time) {
         const GLint loc_base = glGetUniformLocation(prog_, "uBase"), loc_has = glGetUniformLocation(prog_, "uHasTex"),
                     loc_alpha = glGetUniformLocation(prog_, "uAlphaTest"), loc_two = glGetUniformLocation(prog_, "uTwoSided"),
                     loc_flat = glGetUniformLocation(prog_, "uFlat"), loc_fc = glGetUniformLocation(prog_, "uFlatColor");
-        const auto& lod = lods_[size_t(std::clamp(v.lod, 0, int(lods_.size()) - 1))];
+        const auto& lod = lods_[size_t(lod_index)];
         auto draw = [&](bool wire) {
             for (const DrawPart& d : lod) {
                 if (d.two_sided) glDisable(GL_CULL_FACE);
@@ -406,6 +422,7 @@ ImTextureID GlViewport::render(int w, int h, const ViewState& v, double time) {
         }
         glDisable(GL_CULL_FACE);
     }
+    }  // columns
     glBindVertexArray(0);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, ms_fbo_);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo_);

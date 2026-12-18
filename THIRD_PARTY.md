@@ -11,6 +11,7 @@ Mimea's code is Apache-2.0 (LICENSE). Nothing below is vendored in this reposito
 | stb_image (nothings/stb) | Studio texture loading | public domain / MIT |
 | Lucide icons 1.94.0 (lucide-static) | Studio icon font | ISC |
 | Inter 4.1 (Rasmus Andersson) | Studio UI font | SIL OFL 1.1 |
+| nativefiledialog-extended 1.4.1 (Bernard Teo) | Studio native Open/Save/folder dialogs | zlib |
 | ez-tree leaf textures (oak, ash, aspen, pine), (c) 2024 Daniel Greenheck | leaf spray cards | MIT; notice kept at `datasets/textures/leaves/eztree/LICENSE` |
 | ez-tree (github.com/dgreenheck/ez-tree) | design ideas only: crossed leaf cards, rounded canopy normals, growth force, wind weights | MIT; no code copied |
 | ambientCG Bark001-015, LeafSet024/030, Foliage001, PineNeedles001 | textures | CC0 1.0 |

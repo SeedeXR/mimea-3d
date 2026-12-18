@@ -60,10 +60,59 @@ void request_open(App& app, UiState& ui, const std::string& path) {
     }
 }
 
+// Native dialogs are modal OS windows: they swallow the key-up of the shortcut that opened them, so
+// release every key afterwards or ImGui keeps Ctrl "held".
+template <class F>
+auto native(F&& f) {
+    auto r = f();
+    ImGui::GetIO().ClearInputKeys();
+    ImGui::GetIO().ClearInputMouse();
+    return r;
+}
+
+std::string doc_dir(const App& app) {
+    return app.doc.path.empty() ? app.presets_dir : fs::path(app.doc.path).parent_path().string();
+}
+
+void save_as(App& app, UiState& ui) {
+    if (!ui.dialogs) {  // fallback: in-app path dialog
+        ui.save_as_path = app.doc.path.empty() ? (fs::path(app.presets_dir) / (app.doc.sp.name + ".species")).string() : app.doc.path;
+        ui.open_save_as = true;
+        return;
+    }
+    if (auto p = native([&] { return ui.dialogs->save_preset(doc_dir(app), app.doc.sp.name + ".species"); })) {
+        fs::path path(*p);
+        if (path.extension() != ".species") path += ".species";
+        if (app.save(path.string())) {
+            app.notify(ToastKind::Success, "Saved " + path.filename().string(), 0);
+            app.library = scan_library(app.presets_dir);
+        }
+    }
+}
+
+void request_open(App& app, UiState& ui, const std::string& path);
+void open_dialog(App& app, UiState& ui) {
+    if (!ui.dialogs) {
+        ui.show_library = true;
+        app.notify(ToastKind::Info, "Pick a preset in the Library, or drop a .species file on the window", 0);
+        return;
+    }
+    if (auto p = native([&] { return ui.dialogs->open_preset(doc_dir(app)); })) request_open(app, ui, *p);
+}
+
+void pick_folder(UiState& ui, std::string& target) {
+    if (!ui.dialogs) return;
+    if (auto p = native([&] { return ui.dialogs->pick_folder(target); })) target = *p;
+}
+
+void reveal(App& app, const std::string& path) {
+    std::string err;
+    if (!reveal_in_file_manager(path, err)) app.notify(ToastKind::Error, "Reveal failed: " + err, 0);
+}
+
 void save_or_save_as(App& app, UiState& ui) {
     if (app.doc.path.empty()) {
-        ui.save_as_path = (fs::path(app.presets_dir) / (app.doc.sp.name + ".species")).string();
-        ui.open_save_as = true;
+        save_as(app, ui);
     } else if (app.save(app.doc.path)) {
         app.notify(ToastKind::Success, "Saved " + fs::path(app.doc.path).filename().string(), 0);
     }
@@ -91,10 +140,8 @@ void frame_camera(ViewState& v, const Stats& s) {
 void handle_shortcuts(App& app, UiState& ui, double now) {
     const ImGuiInputFlags g = ImGuiInputFlags_RouteGlobal;
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, g)) save_or_save_as(app, ui);
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S, g)) {
-        ui.save_as_path = app.doc.path.empty() ? (fs::path(app.presets_dir) / (app.doc.sp.name + ".species")).string() : app.doc.path;
-        ui.open_save_as = true;
-    }
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S, g)) save_as(app, ui);
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O, g)) open_dialog(app, ui);
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, g | ImGuiInputFlags_Repeat)) app.undo(now);
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, g | ImGuiInputFlags_Repeat) ||
         ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y, g | ImGuiInputFlags_Repeat))
@@ -120,11 +167,19 @@ void draw_menu(App& app, UiState& ui, double now) {
             if (app.doc.dirty) ui.pending_open = "<new>", ui.open_discard = true;
             else app.doc.reset_to(mimea::Species{}, {"New Mimea preset"}, ""), app.regenerate_now();
         }
-        if (ImGui::MenuItem(ICON_SAVE "  Save", "Ctrl+S")) save_or_save_as(app, ui);
-        if (ImGui::MenuItem(ICON_SAVE_ALL "  Save as...", "Ctrl+Shift+S")) {
-            ui.save_as_path = app.doc.path.empty() ? (fs::path(app.presets_dir) / (app.doc.sp.name + ".species")).string() : app.doc.path;
-            ui.open_save_as = true;
+        if (ImGui::MenuItem(ICON_FOLDER_OPEN "  Open...", "Ctrl+O")) open_dialog(app, ui);
+        if (ImGui::BeginMenu(ICON_HISTORY "  Open recent", !app.recent.empty())) {
+            for (const std::string& r : std::vector<std::string>(app.recent)) {  // copy: opening reorders the list
+                if (ImGui::MenuItem(fs::path(r).filename().string().c_str())) request_open(app, ui, r);
+                ImGui::SetItemTooltip("%s", r.c_str());
+            }
+            ImGui::Separator();
+            if (ImGui::MenuItem(ICON_TRASH_2 "  Clear recent")) app.clear_recent();
+            ImGui::EndMenu();
         }
+        ImGui::Separator();
+        if (ImGui::MenuItem(ICON_SAVE "  Save", "Ctrl+S")) save_or_save_as(app, ui);
+        if (ImGui::MenuItem(ICON_SAVE_ALL "  Save as...", "Ctrl+Shift+S")) save_as(app, ui);
         ImGui::Separator();
         if (ImGui::MenuItem(ICON_DOWNLOAD "  Export", "Ctrl+E", false, !ui.exporting)) start_export(app, ui);
         ImGui::Separator();
@@ -155,6 +210,7 @@ void draw_menu(App& app, UiState& ui, double now) {
         ImGui::MenuItem(ICON_BOX_SELECT "  Wireframe", "W", &app.view.wireframe);
         ImGui::MenuItem(ICON_WIND "  Wind preview", "Space", &app.view.wind);
         ImGui::MenuItem(ICON_GRID_3X3 "  Grid", "G", &app.view.grid);
+        ImGui::MenuItem(ICON_COLUMNS_3 "  Compare LODs", "C", &app.view.compare);
         if (ImGui::MenuItem(ICON_SCAN "  Frame plant", "F")) app.view.frame_request = true;
         ImGui::Separator();
         if (ImGui::MenuItem(ICON_ROTATE_CCW "  Reset layout")) ui.reset_layout = true;
@@ -252,10 +308,24 @@ void draw_status(App& app, UiState& ui, double now) {
 }
 
 // ------------------------------------------------------------------ library
-void draw_library(App& app, UiState& ui) {
+void pump_thumbnails(App& app, UiState& ui, ViewportRenderer* vr) {
+    if (!app.thumbs) return;
+    app.thumbs->request(app.library.entries);  // de-duplicated inside: cheap every frame
+    std::string path;
+    mimea::Image img;
+    for (int n = 0; n < 16 && app.thumbs->pop(path, img); ++n)  // bounded GPU uploads per frame
+        ui.thumbs[path] = vr ? vr->upload_image(img) : ImTextureID(0);
+}
+
+void draw_library(App& app, UiState& ui, ViewportRenderer* vr) {
+    pump_thumbnails(app, ui, vr);
     if (!ImGui::Begin(kLibrary, &ui.show_library)) return ImGui::End();
-    ImGui::SetNextItemWidth(-1);
+    ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() * 2 - 8);
     ImGui::InputTextWithHint("##search", ICON_SEARCH "  Search presets", &ui.library_filter);
+    ImGui::SameLine(0, 4);
+    if (icon_button(ICON_LIST, "List view", !ui.library_grid)) ui.library_grid = false;
+    ImGui::SameLine(0, 4);
+    if (icon_button(ICON_LAYOUT_GRID, "Thumbnail grid", ui.library_grid)) ui.library_grid = true;
     const char* scopes[] = {"All", "Core", "Catalog"};
     for (int i = 0; i < 3; ++i) {
         if (i) ImGui::SameLine(0, 2);
@@ -267,6 +337,11 @@ void draw_library(App& app, UiState& ui) {
     std::string q = ui.library_filter;
     std::transform(q.begin(), q.end(), q.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     ImGui::BeginChild("##list", ImVec2(0, 0), ImGuiChildFlags_None);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    auto thumb_of = [&](const LibraryEntry& e) {
+        auto it = ui.thumbs.find(e.path);
+        return it == ui.thumbs.end() ? ImTextureID(0) : it->second;
+    };
     size_t shown = 0;
     for (const std::string& cat : app.library.categories) {
         std::vector<const LibraryEntry*> items;
@@ -283,19 +358,47 @@ void draw_library(App& app, UiState& ui) {
         shown += items.size();
         char label[128];
         std::snprintf(label, sizeof label, "%s  (%zu)###cat_%s", cat.c_str(), items.size(), cat.c_str());
-        ImGui::SetNextItemOpen(!q.empty(), q.empty() ? ImGuiCond_None : ImGuiCond_Always);
-        if (ImGui::TreeNodeEx(label, ImGuiTreeNodeFlags_SpanAvailWidth)) {
-            for (const LibraryEntry* e : items) {
-                const bool current = e->path == app.doc.path;
-                const char* icon = e->catalog ? ICON_PACKAGE : ICON_SPROUT;
-                std::string item = std::string(icon) + "  " + e->name;
-                if (ImGui::Selectable(item.c_str(), current)) request_open(app, ui, e->path);
-                ImGui::SetItemTooltip("%s\n%s", e->title.c_str(), e->path.c_str());
+        bool has_current = false;
+        for (const LibraryEntry* e : items) has_current |= e->path == app.doc.path;
+        if (!q.empty()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);  // searching: show every match
+        else if (has_current) ImGui::SetNextItemOpen(true, ImGuiCond_Once);  // start where the open preset lives
+        if (!ImGui::TreeNodeEx(label, ImGuiTreeNodeFlags_SpanAvailWidth)) continue;
+        if (ui.library_grid) {  // thumbnail cards, wrapping to the panel width
+            const float cell = float(ThumbnailCache::kSize), label_h = ImGui::GetTextLineHeight() + 4;
+            const float avail = ImGui::GetContentRegionAvail().x;
+            const int per_row = std::max(1, int((avail + 6) / (cell + 6)));
+            for (size_t i = 0; i < items.size(); ++i) {
+                const LibraryEntry& e = *items[i];
+                if (i % size_t(per_row)) ImGui::SameLine(0, 6);
+                ImGui::PushID(e.path.c_str());
+                const ImVec2 p0 = ImGui::GetCursorScreenPos();
+                if (ImGui::Selectable("##card", e.path == app.doc.path, 0, ImVec2(cell, cell + label_h))) request_open(app, ui, e.path);
+                ImGui::SetItemTooltip("%s\n%s", e.title.c_str(), e.path.c_str());
+                const ImTextureID t = thumb_of(e);
+                if (t) dl->AddImageRounded(ImTextureRef(t), p0, ImVec2(p0.x + cell, p0.y + cell), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6);
+                else dl->AddRectFilled(p0, ImVec2(p0.x + cell, p0.y + cell), tok::kViewportBg, 6);
+                std::string name = e.name.size() > 14 ? e.name.substr(0, 13) + "..." : e.name;
+                dl->AddText(ImVec2(p0.x + 2, p0.y + cell + 2), ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
+                ImGui::PopID();
             }
-            ImGui::TreePop();
+        } else {  // compact rows with a small thumbnail
+            const float row = ImGui::GetTextLineHeight() * 1.9f;
+            for (const LibraryEntry* e : items) {
+                ImGui::PushID(e->path.c_str());
+                const ImVec2 p0 = ImGui::GetCursorScreenPos();
+                if (ImGui::Selectable("##row", e->path == app.doc.path, 0, ImVec2(0, row))) request_open(app, ui, e->path);
+                ImGui::SetItemTooltip("%s\n%s", e->title.c_str(), e->path.c_str());
+                const ImTextureID t = thumb_of(*e);
+                if (t) dl->AddImageRounded(ImTextureRef(t), p0, ImVec2(p0.x + row, p0.y + row), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 4);
+                else dl->AddText(ImVec2(p0.x + row * 0.25f, p0.y + row * 0.25f), tok::kTextDim, e->catalog ? ICON_PACKAGE : ICON_SPROUT);
+                dl->AddText(ImVec2(p0.x + row + 8, p0.y + (row - ImGui::GetTextLineHeight()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), e->name.c_str());
+                ImGui::PopID();
+            }
         }
+        ImGui::TreePop();
     }
     if (shown == 0) ImGui::TextDisabled("No presets match \"%s\".", ui.library_filter.c_str());
+    if (app.thumbs && !app.thumbs->idle()) ImGui::TextDisabled(ICON_LOADER " Rendering thumbnails...");
     ImGui::EndChild();
     ImGui::End();
 }
@@ -536,6 +639,7 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
         for (int i = 0; i < 4; ++i)
             if (ImGui::IsKeyPressed(ImGuiKey(ImGuiKey_1 + i), false)) v.lod = i, v.auto_lod = false;
         if (ImGui::IsKeyPressed(ImGuiKey_0, false)) v.auto_lod = !v.auto_lod;
+        if (ImGui::IsKeyPressed(ImGuiKey_C, false)) v.compare = !v.compare;
     }
     // Auto LOD: projected height vs the model's switch thresholds (what an engine LOD group would pick).
     if (v.auto_lod && app.model) {
@@ -579,9 +683,10 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
     if (app.model) {
         const float bw = ImGui::GetFrameHeight();
         const int n = int(app.model->lods.size());
-        const float w = (n + 1) * (bw + 2) + 4 * (bw + 2) + 12;
+        const float w = (n + 2) * (bw + 2) + 4 * (bw + 2) + 22;
         ImGui::SetCursorScreenPos(ImVec2(origin.x + size.x - w - 12, origin.y + 12));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2, 2));
+        if (v.compare) ImGui::BeginDisabled();
         for (int i = 0; i < n; ++i) {
             char lbl[8], tip[48];
             std::snprintf(lbl, sizeof lbl, "%d", i);
@@ -590,6 +695,9 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
             ImGui::SameLine();
         }
         if (icon_button(ICON_EYE, "Auto LOD by distance (key 0)", v.auto_lod)) v.auto_lod = !v.auto_lod;
+        if (v.compare) ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (icon_button(ICON_COLUMNS_3, "Compare all LODs side by side (C)", v.compare)) v.compare = !v.compare;
         ImGui::SameLine(0, 10);
         if (icon_button(ICON_BOX_SELECT, "Wireframe (W)", v.wireframe)) v.wireframe = !v.wireframe;
         ImGui::SameLine();
@@ -599,6 +707,20 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
         ImGui::SameLine();
         if (icon_button(ICON_SCAN, "Frame plant (F)")) v.frame_request = true;
         ImGui::PopStyleVar();
+    }
+    if (v.compare && app.model) {  // column labels: LOD, triangles, share of LOD0
+        const int n = int(app.model->lods.size());
+        for (int i = 0; i < n; ++i) {
+            char t[96];
+            std::snprintf(t, sizeof t, "LOD%d  %s tris  %.0f%%%s", i, human_count(app.stats.tris[size_t(i)]).c_str(),
+                          app.stats.tris[0] ? 100.0 * double(app.stats.tris[size_t(i)]) / double(app.stats.tris[0]) : 0.0, i == n - 1 ? "  billboard" : "");
+            const ImVec2 ts = ImGui::CalcTextSize(t);
+            const float cx = origin.x + size.x * (float(i) + 0.5f) / float(n);
+            const ImVec2 a(cx - ts.x * 0.5f - 8, origin.y + size.y - ts.y - 22), b(cx + ts.x * 0.5f + 8, origin.y + size.y - 10);
+            dl->AddRectFilled(a, b, IM_COL32(18, 20, 25, 210), 6);
+            dl->AddText(ImVec2(a.x + 8, a.y + 6), i == v.lod ? tok::kAccent : IM_COL32(230, 232, 238, 255), t);
+            if (i > 0) dl->AddLine(ImVec2(origin.x + size.x * float(i) / float(n), origin.y), ImVec2(origin.x + size.x * float(i) / float(n), origin.y + size.y), IM_COL32(255, 255, 255, 30));
+        }
     }
     if (app.busy()) spinner(dl, ImVec2(origin.x + 24, origin.y + size.y - 24), 9.0f, now);
     if (!vr) {
@@ -674,6 +796,11 @@ void draw_inspect(App& app, UiState& ui) {
             ImGui::SetItemTooltip("%s", path.c_str());
             ImGui::SameLine(ImGui::GetWindowWidth() * 0.6f);
             ImGui::TextDisabled("%s", human_bytes(bytes).c_str());
+            ImGui::SameLine();
+            ImGui::PushID(path.c_str());
+            if (ImGui::SmallButton(ICON_EXTERNAL_LINK)) reveal(app, path);
+            ImGui::SetItemTooltip("Show in file manager");
+            ImGui::PopID();
         }
     }
     ImGui::End();
@@ -703,9 +830,10 @@ void draw_export(App& app, UiState& ui) {
     ImGui::SetItemTooltip("The last LOD is a billboard with a baked impostor texture");
     ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - 6);
     ImGui::InputTextWithHint("##out", "output folder", &app.exp.out_dir);
-    ImGui::SameLine(0, 4);
-    ImGui::TextDisabled(ICON_FOLDER);
     ImGui::SetItemTooltip("Output folder (created if missing). Texture paths are written relative to it.");
+    ImGui::SameLine(0, 4);
+    if (icon_button(ICON_FOLDER_SEARCH, ui.dialogs ? "Choose folder..." : "Type a folder path (native dialogs unavailable)", false, ui.dialogs != nullptr))
+        pick_folder(ui, app.exp.out_dir);
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(40, 120, 72, 255));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(52, 150, 90, 255));
@@ -715,7 +843,11 @@ void draw_export(App& app, UiState& ui) {
     if (ui.exporting) ImGui::EndDisabled();
     ImGui::PopStyleColor(2);
     if (!app.last_export.error.empty()) ImGui::TextColored(v4(tok::kError), ICON_CIRCLE_X " %s", app.last_export.error.c_str());
-    else if (app.last_export.ok) ImGui::TextColored(v4(tok::kOk), ICON_CIRCLE_CHECK " %zu files in %.0f ms", app.last_export.files.size(), app.last_export.ms);
+    else if (app.last_export.ok) {
+        ImGui::TextColored(v4(tok::kOk), ICON_CIRCLE_CHECK " %zu files in %.0f ms", app.last_export.files.size(), app.last_export.ms);
+        ImGui::SameLine();
+        if (ImGui::SmallButton(ICON_EXTERNAL_LINK " Reveal") && !app.last_export.files.empty()) reveal(app, app.last_export.files.back().first);
+    }
     ImGui::End();
 }
 
@@ -839,7 +971,7 @@ void draw_dialogs(App& app, UiState& ui, double now) {
         };
         if (ImGui::Button(ICON_SAVE "  Save first", ImVec2(130, 0))) {
             if (!app.doc.path.empty() && app.save(app.doc.path)) proceed();
-            else ui.open_save_as = true, ImGui::CloseCurrentPopup();
+            else ImGui::CloseCurrentPopup(), save_as(app, ui);
         }
         ImGui::SameLine();
         if (ImGui::Button(ICON_TRASH_2 "  Discard", ImVec2(130, 0))) proceed();
@@ -875,6 +1007,7 @@ void draw_dialogs(App& app, UiState& ui, double now) {
                                         {"Left drag", "Orbit (viewport)"},           {"Right / middle / Shift+left drag", "Pan"},
                                         {"Wheel", "Zoom"},                           {"F", "Frame plant"},
                                         {"1 - 4 / 0", "Show LOD / auto LOD"},        {"W / G / Space", "Wireframe / grid / wind"},
+                                        {"C", "Compare all LODs side by side"},     {"Ctrl+O", "Open preset (native dialog)"},
                                         {"F1", "This list"}};
         if (ImGui::BeginTable("##keys", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
             for (auto& r : rows) {
@@ -894,10 +1027,21 @@ void draw_dialogs(App& app, UiState& ui, double now) {
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     if (ImGui::BeginPopupModal("Preferences", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::SetNextItemWidth(420);
-        ImGui::InputText("Datasets folder", &app.datasets_dir);
+        ImGui::InputText("##datasets", &app.datasets_dir);
+        ImGui::SameLine(0, 4);
+        if (icon_button(ICON_FOLDER_SEARCH, "Choose datasets folder...", false, ui.dialogs != nullptr)) pick_folder(ui, app.datasets_dir);
+        ImGui::SameLine();
+        ImGui::TextUnformatted("Datasets folder");
         ImGui::SetItemTooltip("Textures referenced by presets are resolved here (scripts/fetch_datasets.py fills it)");
         ImGui::SetNextItemWidth(420);
-        if (ImGui::InputText("Presets folder", &app.presets_dir, ImGuiInputTextFlags_EnterReturnsTrue)) app.library = scan_library(app.presets_dir);
+        if (ImGui::InputText("##presets", &app.presets_dir, ImGuiInputTextFlags_EnterReturnsTrue)) app.library = scan_library(app.presets_dir);
+        ImGui::SameLine(0, 4);
+        if (icon_button(ICON_FOLDER_SEARCH, "Choose presets folder...", false, ui.dialogs != nullptr)) {
+            pick_folder(ui, app.presets_dir);
+            app.library = scan_library(app.presets_dir);
+        }
+        ImGui::SameLine();
+        ImGui::TextUnformatted("Presets folder");
         ImGui::SetNextItemWidth(200);
         if (ImGui::SliderFloat("UI scale", &ui.ui_scale, 0.75f, 2.0f, "%.2f")) {
             ImGui::GetStyle().FontScaleMain = ui.ui_scale;
@@ -949,7 +1093,8 @@ void draw_ui(App& app, UiState& ui, ViewportRenderer* vr, double now) {
     const ImGuiID dock = ImGui::GetID("MimeaDockSpace");
     if (ui.reset_layout || !ImGui::DockBuilderGetNode(dock)) build_layout(dock), ui.reset_layout = false;
     ImGui::DockSpaceOverViewport(dock, ImGui::GetMainViewport());
-    if (ui.show_library) draw_library(app, ui);
+    if (ui.show_library) draw_library(app, ui, vr);
+    else pump_thumbnails(app, ui, vr);
     draw_viewport(app, ui, vr, now);
     if (ui.show_properties) draw_properties(app, ui, now);
     if (ui.show_inspect) draw_inspect(app, ui);

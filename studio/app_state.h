@@ -143,6 +143,35 @@ private:
     std::thread worker_;
 };
 
+// ---------------------------------------------------------------- library thumbnails
+// Renders a small iso view of each preset (LOD1, CPU render_view) on a worker thread and caches it as PNG
+// under cache_dir, keyed by a hash of the preset text + Mimea version (edits and upgrades re-render).
+class ThumbnailCache {
+public:
+    static constexpr int kSize = 96;
+    explicit ThumbnailCache(std::string cache_dir);
+    ~ThumbnailCache();
+    ThumbnailCache(const ThumbnailCache&) = delete;
+    ThumbnailCache& operator=(const ThumbnailCache&) = delete;
+    void request(const std::vector<LibraryEntry>& entries);  // queue every entry not yet done or queued
+    bool pop(std::string& preset_path, mimea::Image& img);    // main thread: next finished thumbnail
+    bool idle() const;
+    size_t rendered() const { return rendered_; }
+    size_t cached() const { return cached_; }
+
+private:
+    void run();
+    std::string dir_;
+    mutable std::mutex mu_;
+    std::condition_variable cv_;
+    std::deque<std::string> queue_;
+    std::deque<std::pair<std::string, mimea::Image>> done_;
+    std::vector<std::string> seen_;
+    bool stop_ = false, working_ = false;
+    size_t rendered_ = 0, cached_ = 0;
+    std::thread worker_;
+};
+
 // ---------------------------------------------------------------- toasts
 enum class ToastKind { Info, Success, Warning, Error };
 struct Toast {
@@ -157,12 +186,16 @@ struct ViewState {
     float target[3] = {0, 5, 0};
     int lod = 0;
     bool auto_lod = false, wireframe = false, wind = true, grid = true, show_impostor_bounds = false;
+    bool compare = false;  // all LODs side by side
     float wind_strength = 0.6f;
     bool frame_request = true;  // re-frame the camera on the next model
 };
 
 struct App {
     std::string presets_dir, datasets_dir, assets_dir;
+    std::string config_dir;            // per-user settings; empty = no persistence (tests)
+    std::vector<std::string> recent;   // most recent first, at most 10
+    std::unique_ptr<ThumbnailCache> thumbs;
     Library library;
     Document doc;
     LogBuffer log;
@@ -192,6 +225,9 @@ struct App {
     void regenerate_now();
     void update(double now);  // poll generator, fire debounced regeneration, expire toasts
     void notify(ToastKind k, const std::string& text, double now, double seconds = 4.0);
+    void set_config_dir(const std::string& dir);  // loads recent files, enables the thumbnail cache
+    void push_recent(const std::string& path);
+    void clear_recent();
     bool busy() const { return gen.busy() || regen_at >= 0; }
 
 private:

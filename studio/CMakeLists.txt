@@ -1,6 +1,6 @@
 # Mimea Studio: Dear ImGui (docking) + GLFW + OpenGL 3.3. Third-party code is fetched at configure time
 # (pinned versions, never vendored). Licences: ImGui MIT, GLFW zlib, glad MIT (GLFW deps), stb public
-# domain/MIT, Lucide ISC, Inter OFL-1.1 (see THIRD_PARTY.md).
+# domain/MIT, Lucide ISC, Inter OFL-1.1, nativefiledialog-extended zlib (see THIRD_PARTY.md).
 include(FetchContent)
 set(FETCHCONTENT_QUIET ON)
 
@@ -13,7 +13,12 @@ set(GLFW_BUILD_WAYLAND OFF CACHE BOOL "" FORCE)  # X11 only on Linux: fewer syst
 FetchContent_Declare(imgui URL https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1-docking.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP ON)
 FetchContent_Declare(stb URL https://github.com/nothings/stb/archive/21866938dc8288aec83f31bb02e655a0d3847cd7.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP ON)
 FetchContent_Declare(lucide URL https://registry.npmjs.org/lucide-static/-/lucide-static-1.94.0.tgz DOWNLOAD_EXTRACT_TIMESTAMP ON)
-FetchContent_MakeAvailable(glfw imgui stb lucide)
+FetchContent_Declare(nfd URL https://github.com/btzy/nativefiledialog-extended/archive/refs/tags/v1.4.1.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP ON)
+set(NFD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(NFD_INSTALL OFF CACHE BOOL "" FORCE)
+set(NFD_PORTAL ON CACHE BOOL "" FORCE)    # Linux: xdg-desktop-portal over D-Bus instead of GTK3
+set(NFD_WAYLAND OFF CACHE BOOL "" FORCE)  # the studio window is X11 (GLFW_BUILD_WAYLAND OFF)
+FetchContent_MakeAvailable(glfw imgui stb lucide nfd)
 
 set(MIMEA_ASSETS "${CMAKE_BINARY_DIR}/studio_assets")
 file(MAKE_DIRECTORY "${MIMEA_ASSETS}")
@@ -36,15 +41,15 @@ target_include_directories(mimea_imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE
 target_compile_definitions(mimea_imgui PUBLIC IMGUI_USER_CONFIG="imconfig_mimea.h")
 
 # UI and state, no windowing or GL: shared by the app and the headless tests.
-add_library(mimea_studio_ui STATIC app_state.cpp ui.cpp theme.cpp)
+add_library(mimea_studio_ui STATIC app_state.cpp ui.cpp theme.cpp platform.cpp)
 target_include_directories(mimea_studio_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${stb_SOURCE_DIR})
 target_link_libraries(mimea_studio_ui PUBLIC mimea_core mimea_imgui)
 target_compile_definitions(mimea_studio_ui PUBLIC MIMEA_REPO_DIR="${CMAKE_SOURCE_DIR}")
 
-add_executable(mimea_studio WIN32 main.cpp viewport.cpp
+add_executable(mimea_studio WIN32 main.cpp viewport.cpp dialogs_native.cpp
   ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
 target_include_directories(mimea_studio PRIVATE ${imgui_SOURCE_DIR}/backends ${glfw_SOURCE_DIR}/deps)
-target_link_libraries(mimea_studio PRIVATE mimea_studio_ui glfw)
+target_link_libraries(mimea_studio PRIVATE mimea_studio_ui glfw nfd)
 if(APPLE)
   target_link_libraries(mimea_studio PRIVATE "-framework OpenGL")
 elseif(WIN32)

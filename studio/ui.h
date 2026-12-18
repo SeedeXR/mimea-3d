@@ -2,10 +2,12 @@
 // ViewportRenderer (OpenGL in the app, a null renderer in the headless tests).
 #pragma once
 #include <future>
+#include <map>
 #include <string>
 
 #include "app_state.h"
 #include "imgui.h"
+#include "platform.h"
 #include "theme.h"
 
 namespace studio {
@@ -18,6 +20,8 @@ public:
     // Render into an offscreen target of w x h pixels; returns the texture to show (0 = unavailable).
     virtual ImTextureID render(int w, int h, const ViewState& v, double time) = 0;
     virtual std::string info() const = 0;  // e.g. "OpenGL 4.1 Metal - 89.0"
+    // Upload an RGBA image for UI use (library thumbnails). Returns 0 when unsupported.
+    virtual ImTextureID upload_image(const mimea::Image& img) = 0;
 };
 
 struct UiState {
@@ -35,6 +39,9 @@ struct UiState {
     size_t console_seen = 0;
     float ui_scale = 1.0f;
     Fonts fonts;
+    FileDialogs* dialogs = nullptr;            // native dialogs; nullptr -> in-app fallbacks
+    bool library_grid = false;                 // thumbnail grid instead of the category list
+    std::map<std::string, ImTextureID> thumbs; // preset path -> uploaded thumbnail
     std::future<ExportResult> export_job;
     bool exporting = false;
     uint64_t uploaded_serial = 0;  // model serial last given to the renderer

@@ -8,7 +8,13 @@
 #include <set>
 #include <sstream>
 
+#include "mimea_version.h"
 #include "params.h"
+
+#define STB_IMAGE_IMPLEMENTATION  // single definition for the studio (viewport textures + cached thumbnails)
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#include "stb_image.h"
 
 namespace fs = std::filesystem;
 
@@ -23,7 +29,7 @@ Library scan_library(const std::string& presets_dir) {
         if (it->path().extension() != ".species") continue;
         LibraryEntry e;
         e.name = it->path().stem().string();
-        e.path = fs::absolute(it->path()).string();
+        e.path = fs::absolute(it->path()).lexically_normal().string();  // same form as Document::path
         e.catalog = it->path().parent_path().filename() == "catalog";
         std::ifstream f(it->path());
         std::string first;
@@ -303,6 +309,93 @@ void Generator::run() {
     }
 }
 
+// ---------------------------------------------------------------- thumbnails
+namespace {
+uint64_t fnv1a(const std::string& s) {
+    uint64_t h = 1469598103934665603ull;
+    for (unsigned char ch : s) h = (h ^ ch) * 1099511628211ull;
+    return h;
+}
+}  // namespace
+
+ThumbnailCache::ThumbnailCache(std::string dir) : dir_(std::move(dir)), worker_([this] { run(); }) {
+    std::error_code ec;
+    fs::create_directories(dir_, ec);
+}
+ThumbnailCache::~ThumbnailCache() {
+    {
+        std::lock_guard<std::mutex> g(mu_);
+        stop_ = true;
+    }
+    cv_.notify_all();
+    worker_.join();
+}
+void ThumbnailCache::request(const std::vector<LibraryEntry>& entries) {
+    std::lock_guard<std::mutex> g(mu_);
+    for (const LibraryEntry& e : entries)
+        if (std::find(seen_.begin(), seen_.end(), e.path) == seen_.end()) seen_.push_back(e.path), queue_.push_back(e.path);
+    cv_.notify_one();
+}
+bool ThumbnailCache::pop(std::string& path, mimea::Image& img) {
+    std::lock_guard<std::mutex> g(mu_);
+    if (done_.empty()) return false;
+    path = std::move(done_.front().first);
+    img = std::move(done_.front().second);
+    done_.pop_front();
+    return true;
+}
+bool ThumbnailCache::idle() const {
+    std::lock_guard<std::mutex> g(mu_);
+    return queue_.empty() && !working_;
+}
+void ThumbnailCache::run() {
+    for (;;) {
+        std::string path;
+        {
+            std::unique_lock<std::mutex> lk(mu_);
+            cv_.wait(lk, [&] { return stop_ || !queue_.empty(); });
+            if (stop_) return;
+            path = queue_.front();
+            queue_.pop_front();
+            working_ = true;
+        }
+        mimea::Image img;
+        bool from_cache = false;
+        std::ifstream f(path, std::ios::binary);
+        std::stringstream ss;
+        ss << f.rdbuf();
+        char key[32];
+        std::snprintf(key, sizeof key, "%016llx", static_cast<unsigned long long>(fnv1a(ss.str() + MIMEA_VERSION)));
+        const std::string cache = (fs::path(dir_) / (fs::path(path).stem().string() + "-" + key + ".png")).string();
+        int w = 0, h = 0, n = 0;
+        stbi_set_flip_vertically_on_load_thread(0);
+        if (unsigned char* px = stbi_load(cache.c_str(), &w, &h, &n, 4)) {
+            img.width = w, img.height = h;
+            img.rgba.assign(px, px + size_t(w) * size_t(h) * 4);
+            stbi_image_free(px);
+            from_cache = true;
+        } else {
+            mimea::Species sp;
+            std::string err;
+            if (mimea::parse_species(ss.str(), sp, err)) {
+                const mimea::Skeleton sk = mimea::generate(sp);
+                const mimea::Mesh mesh = mimea::build_lod(sk, sp, mimea::default_lods(4)[1]);
+                const float bg[3] = {0.118f, 0.129f, 0.157f};
+                img = mimea::render_view(mesh, sp, mimea::normalize(mimea::Vec3{1.0f, 0.55f, 1.0f}), kSize, kSize, bg);
+                if (!mimea::write_png(img, cache, err)) MIMEA_LOG_WARN("thumbnail cache: %s", err.c_str());
+            } else {
+                MIMEA_LOG_WARN("thumbnail skipped: %s", err.c_str());
+            }
+        }
+        std::lock_guard<std::mutex> g(mu_);
+        working_ = false;
+        if (!img.rgba.empty()) {
+            done_.push_back({path, std::move(img)});
+            ++(from_cache ? cached_ : rendered_);
+        }
+    }
+}
+
 // ---------------------------------------------------------------- app
 App::App(std::string presets, std::string datasets, std::string assets)
     : presets_dir(std::move(presets)), datasets_dir(std::move(datasets)), assets_dir(std::move(assets)) {
@@ -318,7 +411,31 @@ void App::notify(ToastKind k, const std::string& text, double now, double second
     if (k == ToastKind::Error) MIMEA_LOG_ERROR("%s", text.c_str());
 }
 
-bool App::open(const std::string& p) {
+void App::set_config_dir(const std::string& dir) {
+    config_dir = dir;
+    recent.clear();
+    std::ifstream f(fs::path(dir) / "recent.txt");
+    for (std::string line; std::getline(f, line);)
+        if (!line.empty() && fs::exists(line) && recent.size() < 10) recent.push_back(line);
+    thumbs = std::make_unique<ThumbnailCache>((fs::path(dir) / "thumbnails").string());
+}
+void App::push_recent(const std::string& p) {
+    const std::string abs = fs::absolute(p).lexically_normal().string();
+    recent.erase(std::remove(recent.begin(), recent.end(), abs), recent.end());
+    recent.insert(recent.begin(), abs);
+    if (recent.size() > 10) recent.resize(10);
+    if (config_dir.empty()) return;
+    std::ofstream f(fs::path(config_dir) / "recent.txt");
+    for (const std::string& r : recent) f << r << "\n";
+}
+void App::clear_recent() {
+    recent.clear();
+    if (!config_dir.empty()) std::ofstream(fs::path(config_dir) / "recent.txt");
+}
+
+bool App::open(const std::string& p_in) {
+    // One canonical form for every path the app holds, so library selection and recent files match.
+    const std::string p = fs::absolute(p_in).lexically_normal().string();
     std::string err;
     if (!doc.load(p, err)) {
         last_error = err;
@@ -327,6 +444,7 @@ bool App::open(const std::string& p) {
     }
     view.frame_request = true;
     regenerate_now();
+    push_recent(p);
     MIMEA_LOG_INFO("opened %s", p.c_str());
     return true;
 }
@@ -338,6 +456,7 @@ bool App::save(const std::string& p) {
         notify(ToastKind::Error, "Could not save: " + err, 0);
         return false;
     }
+    push_recent(p);
     return true;
 }
 

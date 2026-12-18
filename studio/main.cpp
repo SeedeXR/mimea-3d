@@ -19,6 +19,7 @@
 #include "mimea_version.h"
 #include "theme.h"
 #include "ui.h"
+#include "dialogs_native.h"
 #include "viewport.h"
 
 namespace fs = std::filesystem;
@@ -54,7 +55,8 @@ int usage(int code) {
                  "Mimea Studio %s\nusage: mimea_studio [preset.species] [--presets DIR] [--datasets DIR] [--log-level L]\n"
                  "                    [--log-file PATH] [--frames N] [--screenshot out.png]\n"
                  "  --frames N          run N frames and exit (smoke test)\n"
-                 "  --screenshot PATH   save the window as PNG after the last frame (needs --frames)\n",
+                 "  --screenshot PATH   save the window as PNG after the last frame (needs --frames)\n"
+                 "  --library-grid      start with the thumbnail grid    --compare   start comparing LODs\n",
                  MIMEA_VERSION);
     return code;
 }
@@ -63,6 +65,7 @@ int usage(int code) {
 int main(int argc, char** argv) {
     std::string preset, presets_dir, datasets_dir, screenshot, log_file;
     int frames = -1;
+    bool start_grid = false, start_compare = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : nullptr; };
@@ -73,6 +76,8 @@ int main(int argc, char** argv) {
         else if (a == "--frames" && (v = next())) frames = std::atoi(v);
         else if (a == "--screenshot" && (v = next())) screenshot = v;
         else if (a == "--log-file" && (v = next())) log_file = v;
+        else if (a == "--library-grid") start_grid = true;
+        else if (a == "--compare") start_compare = true;
         else if (a == "--log-level" && (v = next())) {
             mimea::LogLevel l;
             if (!mimea::parse_log_level(v, l)) return std::fprintf(stderr, "error: bad --log-level %s\n", v), 2;
@@ -129,9 +134,14 @@ int main(int argc, char** argv) {
     if (!viewport.init(err)) {
         MIMEA_LOG_ERROR("viewport disabled: %s", err.c_str());
     }
+    studio::NativeDialogs dialogs;  // after the window exists (macOS needs NSApplication)
+    ui.dialogs = dialogs.ok() ? &dialogs : nullptr;
     int rc = 0;
     try {
         studio::App app(presets_dir, datasets_dir, assets_dir);
+        app.set_config_dir(cfg);  // recent files + thumbnail cache
+        ui.library_grid = start_grid;
+        app.view.compare = start_compare;
         app.exp.out_dir = (fs::current_path() / "out").string();
         if (preset.empty()) preset = (fs::path(presets_dir) / "oak.species").string();
         if (fs::exists(preset)) app.open(preset);

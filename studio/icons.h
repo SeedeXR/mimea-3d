@@ -75,3 +75,11 @@
 #define ICON_FILTER "\xee\x83\x9c"  // U+E0DC
 #define ICON_BOX_SELECT "\xee\x87\x8b"  // U+E1CB
 #define ICON_AXIS_3D "\xee\x8b\xbe"  // U+E2FE
+#define ICON_HISTORY "\xee\x87\xb5"  // U+E1F5
+#define ICON_COLUMNS_3 "\xee\x82\x99"  // U+E099
+#define ICON_EXTERNAL_LINK "\xee\x82\xb9"  // U+E0B9
+#define ICON_LAYOUT_GRID "\xee\x83\xbf"  // U+E0FF
+#define ICON_FOLDER_SEARCH "\xee\x8c\xb9"  // U+E339
+#define ICON_FOLDER_INPUT "\xee\x8c\xb4"  // U+E334
+#define ICON_IMAGE_OFF "\xee\x87\x80"  // U+E1C0
+#define ICON_LOADER "\xee\x84\x89"  // U+E109

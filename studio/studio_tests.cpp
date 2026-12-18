@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <thread>
 
 #include "app_state.h"
@@ -101,6 +102,70 @@ static void test_generator_and_export(const fs::path& tmp) {
     for (auto& f : x.files) CHECK(fs::exists(f.first) && f.second > 0);
 }
 
+// Fakes for the OS layer: scripted dialog answers, and a renderer that records image uploads.
+struct FakeDialogs final : FileDialogs {
+    std::optional<std::string> open_path, save_path, folder;
+    int calls = 0;
+    std::optional<std::string> open_preset(const std::string&) override { ++calls; return open_path; }
+    std::optional<std::string> save_preset(const std::string&, const std::string&) override { ++calls; return save_path; }
+    std::optional<std::string> pick_folder(const std::string&) override { ++calls; return folder; }
+};
+struct FakeRenderer final : ViewportRenderer {
+    int uploads = 0, models = 0, renders = 0;
+    void set_model(const mimea::Model*, const mimea::Species&, const std::string&) override { ++models; }
+    ImTextureID render(int, int, const ViewState&, double) override { ++renders; return ImTextureID(0); }
+    std::string info() const override { return "fake"; }
+    ImTextureID upload_image(const mimea::Image& img) override { return img.rgba.empty() ? ImTextureID(0) : ImTextureID(++uploads); }
+};
+static FakeRenderer* g_renderer = nullptr;
+
+static void test_recent_and_thumbnails(const fs::path& tmp) {
+    const fs::path cfg = tmp / "config";
+    fs::create_directories(cfg);
+    {
+        App app((kRepo / "presets").string(), (kRepo / "datasets").string(), MIMEA_ASSETS_DIR);
+        app.set_config_dir(cfg.string());
+        CHECK(app.recent.empty());
+        CHECK(app.open((kRepo / "presets/palm.species").string()));
+        CHECK(app.open((kRepo / "presets/oak.species").string()));
+        CHECK(app.recent.size() == 2 && fs::path(app.recent[0]).filename() == "oak.species");
+        // Thumbnails: render 3, then a fresh cache instance loads them from disk instead of re-rendering.
+        std::vector<LibraryEntry> some(app.library.entries.begin(), app.library.entries.begin() + 3);
+        app.thumbs->request(some);
+        std::string path;
+        mimea::Image img;
+        int got = 0;
+        for (int i = 0; i < 2000 && got < 3; ++i) {
+            while (app.thumbs->pop(path, img)) {
+                CHECK(img.width == ThumbnailCache::kSize && !img.rgba.empty());
+                ++got;
+            }
+            if (got < 3) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        CHECK(got == 3 && app.thumbs->rendered() == 3);
+    }
+    App again((kRepo / "presets").string(), (kRepo / "datasets").string(), MIMEA_ASSETS_DIR);
+    again.set_config_dir(cfg.string());
+    CHECK(again.recent.size() == 2);  // persisted across sessions
+    std::vector<LibraryEntry> some(again.library.entries.begin(), again.library.entries.begin() + 3);
+    again.thumbs->request(some);
+    std::string path;
+    mimea::Image img;
+    int got = 0;
+    for (int i = 0; i < 2000 && got < 3; ++i) {
+        while (again.thumbs->pop(path, img)) ++got;
+        if (got < 3) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(got == 3 && again.thumbs->cached() == 3 && again.thumbs->rendered() == 0);
+    // A recent entry whose file vanished is dropped on load.
+    std::ofstream(cfg / "recent.txt", std::ios::app) << (tmp / "gone.species").string() << "\n";
+    App third((kRepo / "presets").string(), (kRepo / "datasets").string(), MIMEA_ASSETS_DIR);
+    third.set_config_dir(cfg.string());
+    CHECK(third.recent.size() == 2);
+    third.clear_recent();
+    CHECK(third.recent.empty());
+}
+
 static void frame(App& app, UiState& ui, double& t) {
     ImGui_ImplNullPlatform_NewFrame();
     ImGui_ImplNullRender_NewFrame();
@@ -110,7 +175,7 @@ static void frame(App& app, UiState& ui, double& t) {
     t += 1.0 / 60.0;
     app.update(t);
     ImGui::NewFrame();
-    draw_ui(app, ui, nullptr, t);
+    draw_ui(app, ui, g_renderer, t);
     ImGui::Render();
 }
 
@@ -136,6 +201,10 @@ static void test_ui_headless(const fs::path& tmp) {
     ImGui_ImplNullRender_Init();
     apply_theme(1.0f);
     UiState ui;
+    FakeDialogs dialogs;
+    FakeRenderer renderer;
+    g_renderer = &renderer;
+    ui.dialogs = &dialogs;
     ui.fonts = load_fonts(MIMEA_ASSETS_DIR, 15.0f);
     CHECK(ui.fonts.inter_loaded && ui.fonts.icons_loaded);
     double t = 1.0;
@@ -199,6 +268,46 @@ static void test_ui_headless(const fs::path& tmp) {
         }
         CHECK(app.last_export.ok && !app.last_export.files.empty());
         for (auto& f : app.last_export.files) CHECK(fs::file_size(f.first) > 0);
+        // Native dialogs (faked): Ctrl+O opens the chosen preset, Ctrl+Shift+S saves to the chosen path.
+        dialogs.open_path = (kRepo / "presets/palm.species").string();
+        CHECK(app.doc.dirty);  // the undo above left unsaved changes
+        key(ImGuiKey_O, true);
+        frame(app, ui, t);
+        release(ImGuiKey_O);
+        frame(app, ui, t);
+        CHECK(ui.pending_open == *dialogs.open_path && GImGui->OpenPopupStack.Size == 1);  // "Discard changes?" guards the edit
+        escape();
+        CHECK(ui.pending_open.empty() && app.doc.sp.name == "oak");  // Escape = cancel: nothing lost
+        app.doc.dirty = false;
+        key(ImGuiKey_O, true);
+        frame(app, ui, t);
+        release(ImGuiKey_O);
+        CHECK(wait_for(app, t) && app.doc.sp.name == "palm" && app.doc.path == *dialogs.open_path);
+        dialogs.save_path = (tmp / "via_dialog").string();  // no extension: the UI adds .species
+        key(ImGuiKey_S, true, true);
+        frame(app, ui, t);
+        release(ImGuiKey_S);
+        frame(app, ui, t);
+        CHECK(fs::exists(tmp / "via_dialog.species") && app.doc.path == (tmp / "via_dialog.species").string());
+        dialogs.open_path.reset();  // cancel: nothing changes
+        key(ImGuiKey_O, true);
+        frame(app, ui, t);
+        release(ImGuiKey_O);
+        CHECK(app.doc.path == (tmp / "via_dialog.species").string());
+        // Library: grid view with thumbnails uploaded through the renderer.
+        app.set_config_dir((tmp / "ui_config").string());
+        ui.library_grid = true;
+        for (int i = 0; i < 400 && renderer.uploads < 20; ++i) {
+            frame(app, ui, t);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        CHECK(renderer.uploads >= 20);
+        ui.library_grid = false;
+        frame(app, ui, t);
+        // Compare all LODs side by side.
+        app.view.compare = true;
+        frame(app, ui, t);
+        app.view.compare = false;
         // Viewport overlays: every LOD, auto LOD, wireframe; console with filters.
         for (int l = 0; l < 4; ++l) app.view.lod = l, frame(app, ui, t);
         app.view.auto_lod = true;
@@ -231,6 +340,7 @@ int main() {
     test_library();
     test_document(tmp);
     test_generator_and_export(tmp);
+    test_recent_and_thumbnails(tmp);
     test_ui_headless(tmp);
     std::printf(g_fail ? "%d studio check(s) FAILED\n" : "all studio checks passed\n", g_fail);
     return g_fail ? 1 : 0;

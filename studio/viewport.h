@@ -16,6 +16,7 @@ public:
     void set_model(const mimea::Model* m, const mimea::Species& sp, const std::string& datasets_dir) override;
     ImTextureID render(int w, int h, const ViewState& v, double time) override;
     std::string info() const override { return info_; }
+    ImTextureID upload_image(const mimea::Image& img) override;
 
 private:
     struct DrawPart {
@@ -37,6 +38,7 @@ private:
     std::vector<std::vector<DrawPart>> lods_;
     std::map<std::string, unsigned> tex_cache_;
     unsigned impostor_tex_ = 0, white_tex_ = 0;
+    std::vector<unsigned> uploaded_;  // UI images (thumbnails)
     float height_ = 1;
     std::string info_;
 };

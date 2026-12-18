@@ -9,9 +9,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Linux packages (GLFW X11 + OpenGL headers for Mimea Studio)
+      - name: Linux packages (GLFW X11, OpenGL, D-Bus for native dialogs via xdg-desktop-portal)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev libdbus-1-dev pkg-config
       # The Autodesk FBX SDK cannot be downloaded in public CI (licence click-through): FBX is tested locally,
       # where the SDK readback test runs. Release binaries are built where the SDK is installed.
       - name: Configure
