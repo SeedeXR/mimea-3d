@@ -19,6 +19,16 @@ import bpy
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
+def texture_root(out_dir):
+    """datasets/ relative to out_dir, so exported files reference textures portably. realpath: macOS temp dirs
+    are /var -> /private/var. Different drives on Windows have no relative path: fall back to absolute."""
+    ds = os.path.realpath(os.path.join(ROOT, "datasets"))
+    try:
+        return os.path.relpath(ds, os.path.realpath(out_dir)).replace("\\", "/") + "/"
+    except ValueError:
+        return ds.replace("\\", "/") + "/"
+
+
 
 def import_plant(glb_path):
     """Import a Mimea .glb. LOD1+ are hidden; the root keeps mimea_lod_screen_sizes (from glTF extras)."""
@@ -33,9 +43,8 @@ def import_plant(glb_path):
 
 
 def generate(mimea_bin, preset, out_dir, seed=-1, lods=4):
-    # realpath: temp dirs live under /var -> /private/var on macOS; a lexical relpath breaks texture paths
-    texture_root = os.path.relpath(os.path.realpath(os.path.join(ROOT, "datasets")), os.path.realpath(out_dir)) + "/"
-    cmd = [mimea_bin, preset, "-o", out_dir, "-f", "glb", "-l", str(lods), "-t", texture_root, "--json"]
+    root = texture_root(out_dir)
+    cmd = [mimea_bin, preset, "-o", out_dir, "-f", "glb", "-l", str(lods), "-t", root, "--json"]
     if seed >= 0:
         cmd += ["-s", str(seed)]
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)

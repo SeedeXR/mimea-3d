@@ -24,6 +24,15 @@ try:
 except OSError:
     VERSION = "unknown"
 
+def texture_root(out_dir):
+    """datasets/ relative to out_dir, so exported files reference textures portably. realpath: macOS temp dirs
+    are /var -> /private/var. Different drives on Windows have no relative path: fall back to absolute."""
+    ds = os.path.realpath(os.path.join(ROOT, "datasets"))
+    try:
+        return os.path.relpath(ds, os.path.realpath(out_dir)).replace("\\", "/") + "/"
+    except ValueError:
+        return ds.replace("\\", "/") + "/"
+
 TOOLS = [
     {"name": "list_presets",
      "description": "List presets (core + catalog/, one per PlantFactory PlantCatalog entry) with a one-line description. Optional case-insensitive filter, e.g. 'palm' or 'Succulents'.",
@@ -130,8 +139,7 @@ def call(name, a):
             tmp.close()
             src = tmp.name
         cmd = [EXE, src, "-o", out, "-f", ",".join(a.get("formats") or ["glb"]), "-l", str(a.get("lods", 4)),
-               # realpath: /var -> /private/var on macOS; lexical relpath across a symlink breaks the textures
-               "-t", os.path.relpath(os.path.realpath(os.path.join(ROOT, "datasets")), os.path.realpath(out)) + "/", "--json"]
+               "-t", texture_root(out), "--json"]
         if "seed" in a:
             cmd += ["-s", str(int(a["seed"]))]
         if a.get("name"):
