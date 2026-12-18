@@ -5,8 +5,10 @@ Register with an MCP client, e.g. Claude Code:
   claude mcp add mimea -- python3 /path/to/codebase/mcp/mimea_mcp.py
 Env: MIMEA_BIN (default build/mimea[.exe]), MIMEA_OUT (default out/).
 """
+import base64
 import json
 import os
+import struct
 import re
 import subprocess
 import sys
@@ -16,7 +18,11 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PRESETS = os.path.join(ROOT, "presets")
 EXE = os.environ.get("MIMEA_BIN") or os.path.join(ROOT, "build", "mimea" + (".exe" if os.name == "nt" else ""))
 OUT = os.environ.get("MIMEA_OUT") or os.path.join(ROOT, "out")
-VERSION = "0.1.0"
+try:
+    with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as _fh:
+        VERSION = _fh.read().strip()
+except OSError:
+    VERSION = "unknown"
 
 TOOLS = [
     {"name": "list_presets",
@@ -37,6 +43,31 @@ TOOLS = [
          "out_dir": {"type": "string"},
          "overrides": {"type": "object", "additionalProperties": {"type": ["number", "string"]}}},
          "required": ["preset"]}},
+    {"name": "verify_plant",
+     "description": ("Generate, export and verify a plant against budgets: per-LOD triangles (strictly decreasing), "
+                     "LOD0 triangle budget, file sizes, generation time, memory, mesh validity, ground contact, "
+                     "glb structure and texture resolution. Returns the JSON report; first line is 'pass: true|false'."),
+     "inputSchema": {"type": "object", "properties": {
+         "preset": {"type": "string"},
+         "formats": {"type": "array", "items": {"enum": ["glb", "usda", "obj", "fbx"]}, "default": ["glb"]},
+         "max_tris": {"type": "number", "minimum": 0, "default": 150000},
+         "max_glb_mb": {"type": "number", "minimum": 0, "default": 16},
+         "max_ms": {"type": "number", "minimum": 0, "default": 500},
+         "out_dir": {"type": "string"}},
+         "required": ["preset"]}},
+    {"name": "render_plant",
+     "description": ("Eyes: render a flat-shaded orthographic preview PNG of a plant (one LOD, or all LODs side by side) "
+                     "and return it as an image. Use it to check silhouette, density and LOD continuity."),
+     "inputSchema": {"type": "object", "properties": {
+         "preset": {"type": "string"},
+         "view": {"enum": ["front", "side", "top", "iso"], "default": "front"},
+         "lod": {"type": ["integer", "string"], "description": "0..3 or 'all'", "default": 0},
+         "size": {"type": "integer", "minimum": 16, "maximum": 2048, "default": 512}},
+         "required": ["preset"]}},
+    {"name": "inspect_asset",
+     "description": ("Inspect an existing .glb: file size, per-mesh (LOD) triangle and vertex counts, materials, "
+                     "images and whether each texture uri resolves on disk, and root extras (LOD screen sizes)."),
+     "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
 ]
 
 
@@ -86,8 +117,7 @@ def call(name, a):
         with open(preset_path(a["preset"]), encoding="utf-8") as fh:
             return fh.read()
     if name == "generate_plant":
-        if not os.path.isfile(EXE):
-            raise RuntimeError(f"mimea binary not found at {EXE}; build it (cmake --build build) or set MIMEA_BIN")
+        need_exe()
         src = preset_path(a["preset"])
         out = os.path.abspath(a.get("out_dir") or OUT)
         os.makedirs(out, exist_ok=True)
@@ -100,7 +130,8 @@ def call(name, a):
             tmp.close()
             src = tmp.name
         cmd = [EXE, src, "-o", out, "-f", ",".join(a.get("formats") or ["glb"]), "-l", str(a.get("lods", 4)),
-               "-t", os.path.relpath(os.path.join(ROOT, "datasets"), out) + "/", "--json"]
+               # realpath: /var -> /private/var on macOS; lexical relpath across a symlink breaks the textures
+               "-t", os.path.relpath(os.path.realpath(os.path.join(ROOT, "datasets")), os.path.realpath(out)) + "/", "--json"]
         if "seed" in a:
             cmd += ["-s", str(int(a["seed"]))]
         if a.get("name"):
@@ -113,7 +144,71 @@ def call(name, a):
         if r.returncode:
             raise RuntimeError(r.stderr.strip())
         return json.dumps(json.loads(r.stdout), indent=1)
+    if name == "verify_plant":
+        need_exe()
+        src = preset_path(a["preset"])
+        out = os.path.abspath(a.get("out_dir") or os.path.join(OUT, "verify"))
+        cmd = [EXE, "verify", src, "-o", out, "-f", ",".join(a.get("formats") or ["glb"]), "--json"]
+        for key, flag in (("max_tris", "--max-tris"), ("max_glb_mb", "--max-glb-mb"), ("max_ms", "--max-ms")):
+            if key in a:
+                cmd += [flag, str(float(a[key]))]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        if r.returncode not in (0, 3):  # 3 = a check failed: still a valid report
+            raise RuntimeError(r.stderr.strip() or f"verify exited {r.returncode}")
+        report = json.loads(r.stdout)
+        return f"pass: {str(report['pass']).lower()}\n" + json.dumps(report, indent=1)
+    if name == "render_plant":
+        need_exe()
+        src = preset_path(a["preset"])
+        lod = str(a.get("lod", 0))
+        with tempfile.TemporaryDirectory() as d:
+            png = os.path.join(d, "view.png")
+            cmd = [EXE, "render", src, "-o", png, "--view", a.get("view", "front"), "--lod", lod, "--size", str(int(a.get("size", 512)))]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+            if r.returncode:
+                raise RuntimeError(r.stderr.strip())
+            with open(png, "rb") as fh:
+                data = fh.read()
+        return [{"type": "image", "data": base64.b64encode(data).decode("ascii"), "mimeType": "image/png"},
+                {"type": "text", "text": r.stdout.strip() + f" ({len(data)} bytes PNG)"}]
+    if name == "inspect_asset":
+        return json.dumps(inspect_glb(a["path"]), indent=1)
     raise ValueError(f"unknown tool: {name}")
+
+
+def need_exe():
+    if not os.path.isfile(EXE):
+        raise RuntimeError(f"mimea binary not found at {EXE}; build it (cmake --build build) or set MIMEA_BIN")
+
+
+def inspect_glb(path):
+    """Read a .glb header + JSON chunk (stdlib only) and summarise it."""
+    path = os.path.abspath(path)
+    with open(path, "rb") as fh:
+        data = fh.read()
+    magic, version, length = struct.unpack_from("<III", data, 0)
+    if magic != 0x46546C67 or version != 2:
+        raise ValueError("not a glTF 2.0 binary (.glb)")
+    if length != len(data):
+        raise ValueError(f"length field {length} != file size {len(data)}")
+    json_len, json_type = struct.unpack_from("<II", data, 12)
+    if json_type != 0x4E4F534A:
+        raise ValueError("first chunk is not JSON")
+    g = json.loads(data[20:20 + json_len])
+    acc = g.get("accessors", [])
+    meshes = []
+    for m in g.get("meshes", []):
+        tris = sum(acc[p["indices"]]["count"] // 3 for p in m["primitives"] if "indices" in p)
+        verts = sum(acc[p["attributes"]["POSITION"]]["count"] for p in m["primitives"])
+        attrs = sorted({k for p in m["primitives"] for k in p["attributes"]})
+        meshes.append({"name": m.get("name"), "triangles": tris, "vertices": verts, "primitives": len(m["primitives"]), "attributes": attrs})
+    base = os.path.dirname(path)
+    images = [{"uri": im.get("uri"), "exists": bool(im.get("uri")) and os.path.isfile(os.path.join(base, im["uri"]))}
+              for im in g.get("images", [])]
+    root = next((n for n in g.get("nodes", []) if "children" in n), {})
+    return {"path": path, "bytes": len(data), "generator": g.get("asset", {}).get("generator"),
+            "meshes": meshes, "materials": [mt.get("name") for mt in g.get("materials", [])],
+            "images": images, "all_textures_resolve": all(i["exists"] for i in images), "extras": root.get("extras", {})}
 
 
 def handle(msg):
@@ -130,7 +225,9 @@ def handle(msg):
     elif method == "tools/call":
         p = msg.get("params", {})
         try:
-            result = {"content": [{"type": "text", "text": call(p.get("name"), p.get("arguments") or {})}], "isError": False}
+            out = call(p.get("name"), p.get("arguments") or {})
+            content = out if isinstance(out, list) else [{"type": "text", "text": out}]
+            result = {"content": content, "isError": False}
         except Exception as e:  # tool errors are results, not protocol errors
             result = {"content": [{"type": "text", "text": f"error: {e}"}], "isError": True}
     else:

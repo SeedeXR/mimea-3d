@@ -33,7 +33,8 @@ def import_plant(glb_path):
 
 
 def generate(mimea_bin, preset, out_dir, seed=-1, lods=4):
-    texture_root = os.path.relpath(os.path.join(ROOT, "datasets"), out_dir) + "/"
+    # realpath: temp dirs live under /var -> /private/var on macOS; a lexical relpath breaks texture paths
+    texture_root = os.path.relpath(os.path.realpath(os.path.join(ROOT, "datasets")), os.path.realpath(out_dir)) + "/"
     cmd = [mimea_bin, preset, "-o", out_dir, "-f", "glb", "-l", str(lods), "-t", texture_root, "--json"]
     if seed >= 0:
         cmd += ["-s", str(seed)]
@@ -41,7 +42,8 @@ def generate(mimea_bin, preset, out_dir, seed=-1, lods=4):
     if res.returncode != 0:
         raise RuntimeError(res.stderr.strip() or "mimea failed")
     report = json.loads(res.stdout)
-    return import_plant(report["files"][0]), report
+    glb = next(f for f in report["files"] if f.endswith(".glb"))  # files also lists the impostor PNG
+    return import_plant(glb), report
 
 
 class MimeaPrefs(bpy.types.AddonPreferences):

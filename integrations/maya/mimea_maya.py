@@ -24,7 +24,7 @@ def generate(preset, seed=None, lods=4):
     """Run the mimea CLI on presets/<preset>.species and import the FBX."""
     out = tempfile.mkdtemp(prefix="mimea_")
     cmd = [EXE, os.path.join(ROOT, "presets", preset + ".species"), "-o", out, "-f", "fbx", "-l", str(lods),
-           "-t", os.path.relpath(os.path.join(ROOT, "datasets"), out) + "/", "--json"]
+           "-t", os.path.relpath(os.path.realpath(os.path.join(ROOT, "datasets")), os.path.realpath(out)) + "/", "--json"]
     if seed is not None:
         cmd += ["-s", str(seed)]
     r = subprocess.run(cmd, capture_output=True, text=True)

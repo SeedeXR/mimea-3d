@@ -1,0 +1,237 @@
+// Headless Mimea Studio tests: state logic + every panel drawn through Dear ImGui's null backend
+// (no window, no GPU). An ImGui assertion aborts the process, so a passing run also proves no misuse.
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <thread>
+
+#include "app_state.h"
+#include "imgui.h"
+#include "imgui_internal.h"  // GImGui: inspect the popup stack between frames
+#include "imgui_impl_null.h"
+#include "params.h"
+#include "theme.h"
+#include "ui.h"
+
+namespace fs = std::filesystem;
+using namespace studio;
+
+static int g_fail = 0;
+#define CHECK(c)                                                              \
+    do {                                                                      \
+        if (!(c)) {                                                           \
+            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); \
+            ++g_fail;                                                         \
+        }                                                                     \
+    } while (0)
+
+static const fs::path kRepo = MIMEA_REPO_DIR;
+
+static bool wait_for(App& app, double& t, int max_ms = 10000) {  // drive update() until generation settles
+    for (int i = 0; i < max_ms / 5; ++i) {
+        t += 0.005;
+        app.update(t);
+        if (!app.busy() && app.model) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return false;
+}
+
+static void test_library() {
+    Library lib = scan_library((kRepo / "presets").string());
+    CHECK(lib.entries.size() >= 230);
+    auto has = [&](const char* c) { return std::find(lib.categories.begin(), lib.categories.end(), c) != lib.categories.end(); };
+    CHECK(has("Palms") && has("Succulents") && has("Broadleaf Trees") && has("Coniferous"));
+    size_t catalog = 0;
+    for (auto& e : lib.entries) catalog += e.catalog;
+    CHECK(catalog == 187);
+    CHECK(scan_library("/nonexistent/dir").entries.empty());  // logged, no crash
+}
+
+static void test_document(const fs::path& tmp) {
+    Document d;
+    std::string err;
+    CHECK(d.load((kRepo / "presets/oak.species").string(), err));
+    CHECK(!d.dirty && !d.can_undo());
+    const float h0 = d.sp.height;
+    d.sp.height = 20;
+    d.commit("height", 1.0);
+    d.sp.height = 21;
+    d.commit("height", 1.2);  // same slider drag: coalesced
+    d.sp.leaf_size = 0.5f;
+    d.commit("leaf_size", 3.0);
+    CHECK(d.dirty && d.can_undo());
+    CHECK(d.undo() && d.sp.leaf_size != 0.5f && d.sp.height == 21);
+    CHECK(d.undo() && d.sp.height == h0 && !d.can_undo());
+    CHECK(d.redo() && d.sp.height == 21);
+    const fs::path out = tmp / "edited.species";
+    CHECK(d.save(out.string(), err) && !d.dirty);
+    Document e;
+    CHECK(e.load(out.string(), err) && e.sp.height == 21 && e.header == d.header);
+    CHECK(!d.save((tmp / "missing_dir/x.species").string(), err) && !err.empty());
+}
+
+static void test_generator_and_export(const fs::path& tmp) {
+    Generator g;
+    std::string err;
+    mimea::Species a, b;
+    CHECK(mimea::load_species((kRepo / "presets/oak.species").string(), a, err));
+    CHECK(mimea::load_species((kRepo / "presets/palm.species").string(), b, err));
+    g.request(a, 4);
+    const uint64_t last = g.request(b, 4);  // latest wins
+    Generator::Result r;
+    bool got = false;
+    for (int i = 0; i < 2000 && !got; ++i) {
+        while (g.poll(r)) got = r.serial == last;
+        if (!got) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(got && r.model && r.model->name == "palm" && r.stats.tris.size() == 4);
+    const std::vector<Check> checks = evaluate(r.stats, Budget{});
+    CHECK(checks.size() == 6);
+    bool budget_fail = false;
+    for (const Check& c : evaluate(r.stats, Budget{10, 500, 16})) budget_fail |= c.name == "LOD0 triangle budget" && !c.ok;
+    CHECK(budget_fail);
+    ExportSettings es;
+    es.glb = es.usda = es.obj = true;
+    es.out_dir = (tmp / "export").string();
+    ExportResult x = export_species(a, es, (kRepo / "datasets").string());
+    CHECK(x.ok && x.files.size() >= 4);
+    for (auto& f : x.files) CHECK(fs::exists(f.first) && f.second > 0);
+}
+
+static void frame(App& app, UiState& ui, double& t) {
+    ImGui_ImplNullPlatform_NewFrame();
+    ImGui_ImplNullRender_NewFrame();
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(1600, 900);
+    io.DeltaTime = 1.0f / 60.0f;
+    t += 1.0 / 60.0;
+    app.update(t);
+    ImGui::NewFrame();
+    draw_ui(app, ui, nullptr, t);
+    ImGui::Render();
+}
+
+static void key(ImGuiKey k, bool ctrl, bool shift = false) {
+    ImGuiIO& io = ImGui::GetIO();
+    if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    if (shift) io.AddKeyEvent(ImGuiMod_Shift, true);
+    io.AddKeyEvent(k, true);
+}
+static void release(ImGuiKey k) {
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddKeyEvent(k, false);
+    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    io.AddKeyEvent(ImGuiMod_Shift, false);
+}
+
+static void test_ui_headless(const fs::path& tmp) {
+    ImGui::CreateContext();
+    ImGui::GetIO().IniFilename = nullptr;
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    ImGui::GetIO().ConfigMacOSXBehaviors = false;  // deterministic: Ctrl means Ctrl on every OS
+    ImGui_ImplNullPlatform_Init();
+    ImGui_ImplNullRender_Init();
+    apply_theme(1.0f);
+    UiState ui;
+    ui.fonts = load_fonts(MIMEA_ASSETS_DIR, 15.0f);
+    CHECK(ui.fonts.inter_loaded && ui.fonts.icons_loaded);
+    double t = 1.0;
+    {
+        App app((kRepo / "presets").string(), (kRepo / "datasets").string(), MIMEA_ASSETS_DIR);
+        app.exp.out_dir = (tmp / "ui_export").string();
+        CHECK(app.open((kRepo / "presets/oak.species").string()));
+        CHECK(wait_for(app, t));
+        for (int i = 0; i < 5; ++i) frame(app, ui, t);
+        // Every panel and dialog, one after another.
+        ui.library_filter = "palm";
+        ui.library_scope = 2;
+        for (int i = 0; i < 3; ++i) frame(app, ui, t);
+        ui.library_filter.clear();
+        ui.library_scope = 0;
+        auto escape = [&] {  // every dialog closes with Escape, like a user would
+            key(ImGuiKey_Escape, false);
+            frame(app, ui, t);
+            release(ImGuiKey_Escape);
+            frame(app, ui, t);
+            CHECK(GImGui->OpenPopupStack.Size == 0);  // read state; ImGui queries are invalid between frames
+        };
+        ui.show_about = true;
+        for (int i = 0; i < 3; ++i) frame(app, ui, t);
+        escape();
+        ui.show_shortcuts = true;
+        frame(app, ui, t);
+        escape();
+        ui.show_prefs = true;
+        frame(app, ui, t);
+        escape();
+        ui.open_save_as = true;
+        ui.save_as_path = (tmp / "ui_saved.species").string();
+        frame(app, ui, t);
+        escape();
+        // Ctrl+S saves in place. Point the document at a temp file first: a test must never touch presets/.
+        app.doc.path = (tmp / "ui_saved.species").string();
+        app.doc.dirty = true;
+        key(ImGuiKey_S, true);
+        frame(app, ui, t);
+        release(ImGuiKey_S);
+        frame(app, ui, t);
+        CHECK(fs::exists(tmp / "ui_saved.species") && !app.doc.dirty);
+        // Edit -> regenerate -> undo through the real shortcut path.
+        const float h = app.doc.sp.height;
+        app.doc.sp.height = h * 1.5f;
+        app.edited("height", t);
+        CHECK(wait_for(app, t) && app.doc.dirty);
+        key(ImGuiKey_Z, true);
+        frame(app, ui, t);
+        release(ImGuiKey_Z);
+        frame(app, ui, t);
+        CHECK(app.doc.sp.height == h);
+        // Ctrl+E exports asynchronously; the toast + Inspect "Last export" appear when it lands.
+        key(ImGuiKey_E, true);
+        frame(app, ui, t);
+        release(ImGuiKey_E);
+        for (int i = 0; i < 600 && (ui.exporting || app.last_export.files.empty()); ++i) {
+            frame(app, ui, t);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        CHECK(app.last_export.ok && !app.last_export.files.empty());
+        for (auto& f : app.last_export.files) CHECK(fs::file_size(f.first) > 0);
+        // Viewport overlays: every LOD, auto LOD, wireframe; console with filters.
+        for (int l = 0; l < 4; ++l) app.view.lod = l, frame(app, ui, t);
+        app.view.auto_lod = true;
+        app.view.distance = 500;
+        frame(app, ui, t);
+        CHECK(app.view.lod == 3);  // far away: billboard
+        ui.console_filter = "export";
+        frame(app, ui, t);
+        // Error path: a broken preset raises an error toast and keeps the previous model.
+        const fs::path bad = tmp / "bad.species";
+        std::ofstream(bad) << "height = -1\n";
+        CHECK(!app.open(bad.string()) && !app.last_error.empty() && app.model);
+        for (int i = 0; i < 3; ++i) frame(app, ui, t);
+        // Catalog preset with fruit, flowers and spray textures renders through all panels.
+        CHECK(app.open((kRepo / "presets/catalog/royal_poinciana.species").string()) && wait_for(app, t));
+        for (int i = 0; i < 3; ++i) frame(app, ui, t);
+        ui.reset_layout = true;
+        frame(app, ui, t);
+    }
+    ImGui_ImplNullRender_Shutdown();
+    ImGui_ImplNullPlatform_Shutdown();
+    ImGui::DestroyContext();
+}
+
+int main() {
+    const fs::path tmp = fs::temp_directory_path() / "mimea_studio_tests";
+    fs::remove_all(tmp);
+    fs::create_directories(tmp);
+    mimea::set_log_level(mimea::LogLevel::Warn);
+    test_library();
+    test_document(tmp);
+    test_generator_and_export(tmp);
+    test_ui_headless(tmp);
+    std::printf(g_fail ? "%d studio check(s) FAILED\n" : "all studio checks passed\n", g_fail);
+    return g_fail ? 1 : 0;
+}

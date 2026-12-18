@@ -152,6 +152,9 @@ def v_seedling(p):
     setv(p, "branches", min(5, int(num(p, "branches", 0, 0))), 0)
     p["g"].pop("prop_roots", None)
     setv(p, "fruits_per_stem", 0)
+    # A 40 cm seedling cannot carry the parent tree's 0.5-0.8 m spray cards.
+    setv(p, "leaf_size", round(min(num(p, "leaf_size", 0.1), 0.08), 3))
+    setv(p, "leaf_cross", 0)
 
 
 def v_juvenile(p):
@@ -204,6 +207,10 @@ def v_litter(p, needles=False):
     setv(p, "basal_leaf_size", max(size, 0.05))
     setv(p, "leaf_bend", 0)
     setv(p, "leaf_color", "0.45 0.32 0.17")
+    setv(p, "leaf_cross", 0)  # litter lies flat: single cards
+    if "eztree" in p["g"].get("leaf_texture", ""):  # whole sprays make poor litter: single leaves from the atlas
+        p["g"].update({"leaf_texture": ATLAS, "leaf_atlas_cols": "3", "leaf_atlas_rows": "3", "leaf_aspect": "1"})
+        setv(p, "basal_leaf_size", min(num(p, "basal_leaf_size", 0.1), 0.14))
     if needles:
         p["g"].pop("leaf_texture", None)
         setv(p, "leaf_shape", 2)
@@ -242,8 +249,8 @@ T = {
     "populus_nigra_italica": ("maple", 25, {**BROAD, **COLUMNAR[0]}, COLUMNAR[1]),
     "jacaranda_mimosifolia": ("umbrella_thorn", 12, {**SPRAY("ash", 0.45, 5), "crown_flatten": 0.4, "leaf_color": "0.32 0.46 0.20",
                               **FLOWERS("0.58 0.45 0.88", 6, 0.13, 40, 0.9), "flowers_per_stem": 14, **BARK("Bark002")}, {}),
-    "melia_azedarach": ("mango", 12, {**BROAD, **FRUIT("0.85 0.75 0.40", 0.008, 1.0, 0.03, 2, 3)}, {}),
-    "koelreuteria_bipinnata": ("mango", 12, {**BROAD, "crown_shape": 1, **FRUIT("0.85 0.40 0.35", 0.025, 1.3, 0.04, 2, 3)}, {}),
+    "melia_azedarach": ("mango", 12, {**BROAD, "leaves_per_stem": 18, **FRUIT("0.85 0.75 0.40", 0.008, 1.0, 0.03, 2, 3)}, {}),
+    "koelreuteria_bipinnata": ("mango", 12, {**BROAD, "leaves_per_stem": 18, "crown_shape": 1, **FRUIT("0.85 0.40 0.35", 0.025, 1.3, 0.04, 2, 3)}, {}),
     "quercus_palustris_green_pillar": ("oak", 18, {**COLUMNAR[0]}, COLUMNAR[1]),
     "ficus_carica": ("cashew", 6, {**BROAD, "leaf_size": 0.4, **FRUIT("0.35 0.25 0.35", 0.025, 1.3, 0.02)}, {}),
     "aesculus_pavia": ("maple", 6, {**BROAD, **FLOWERS("0.85 0.15 0.15", 8, 0.06, 12, 0.6)}, {}),
@@ -307,7 +314,7 @@ T = {
     "arachis_duranensis": ("clover", 0.5, {**FLOWERS("0.95 0.80 0.15", 4, 0.012, 70, 0.4)}, {}),
     # Coniferous
     "taxodium_distichum": ("spruce", 30, {"flare": 1.2, "leaf_color": "0.30 0.40 0.15"}, {}),
-    "picea_abies_nidiformis": ("spruce", 1.0, {"crown_shape": 2, "trunks": 7, "trunk_spread": 60, "base_radius": 0.03, "crown_flatten": 0.5,
+    "picea_abies_nidiformis": ("spruce", 1.0, {"crown_shape": 2, "trunks": 7, "leaves_per_stem": 5, "trunk_spread": 60, "base_radius": 0.03, "crown_flatten": 0.5,
                                "crown_base": 0.3}, {0: dict(length=0.6)}),
     "picea_mariana": ("spruce", None, {"crown_shape": 4}, {1: dict(length=0.18)}),
     "picea_mariana_ericoides": ("spruce", 0.8, {"crown_shape": 1, "trunks": 4, "trunk_spread": 40, "base_radius": 0.03, "leaf_color": "0.35 0.45 0.50"}, {}),
@@ -320,7 +327,7 @@ T = {
     "sequoiadendron_giganteum": ("spruce", 50, {"base_radius": 1.6, "flare": 0.9, "bark_color": "0.55 0.30 0.20", "leaf_color": "0.25 0.40 0.18"}, {0: dict(start=0.35)}),
     "pinus_jeffreyi": ("pine", None, {"crown_shape": 1}, {0: dict(start=0.5)}),
     "pinus_pinaster": ("pine", None, {"crown_shape": 5}, {0: dict(start=0.6, wobble=6)}),
-    "picea_abies_maxwellii": ("spruce", 0.8, {"crown_shape": 1, "trunks": 6, "trunk_spread": 50, "base_radius": 0.03}, {0: dict(length=0.6)}),
+    "picea_abies_maxwellii": ("spruce", 0.8, {"crown_shape": 1, "trunks": 6, "leaves_per_stem": 5, "trunk_spread": 50, "base_radius": 0.03}, {0: dict(length=0.6)}),
     "tsuga_mertensiana": ("spruce", 25, {"leaf_color": "0.25 0.38 0.30"}, {1: dict(gravity=40)}),
     "picea_abies": ("spruce", None, {}, {}),
     "pinus_elliottii": ("pine", None, {"crown_shape": 1}, {0: dict(start=0.6)}),

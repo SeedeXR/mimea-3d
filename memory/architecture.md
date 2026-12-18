@@ -32,6 +32,24 @@ flowchart LR
 - **export_fbx.cpp**: FBX through the Autodesk FBX SDK. It writes an `FbxLODGroup` root with one `FbxMesh` child per LOD and per-polygon material slots. Built only when `MIMEA_WITH_FBXSDK` is on (stubs otherwise).
 - **main.cpp**: the CLI. It handles arguments, timing, peak RSS, a JSON report and the impostor PNG.
 
+## Studio, registry, logging, harness (0.2)
+- **Parameter registry** (`src/params.*`): one table of every preset key (type, hard limits, slider range, group, label, help). It drives the parser (`species.cpp`), the serializer (`species_to_text`, exact round-trip for all 230 presets), the studio Properties panel and the docs. To add a parameter, add a `Species` field and one registry row.
+- **Logging** (`src/log.*`): thread-safe; levels trace..error; stderr, file and callback sinks; CLI `--log-level/--log-file`. The studio console is a callback sink. The core logs preset loads (debug), skeleton counts (debug) and every written file (info).
+- **Version:** `VERSION`, then CMake `project(VERSION)`, then the generated `mimea_version.h`. The CLI, studio and MCP all report it, and ctest `cli_version` checks it.
+- **Verification harness:**
+  - `mimea verify`: budgets, LOD chain, validity, ground, files, textures, glb re-read; JSON; exit 3 on failure.
+  - `mimea render`: PNG "eyes", flat-shaded via `render_view`.
+  - MCP tools `verify_plant`, `render_plant` (image content) and `inspect_asset`.
+  - `mimea_studio --frames N --screenshot` captures the real UI.
+- **Studio** (`studio/`):
+  - `app_state.*`: document + undo, library, async latest-wins generator, export, budgets, log buffer, toasts. No UI or GL.
+  - `ui.*`: every panel, drawn against an abstract `ViewportRenderer`.
+  - `viewport.*`: OpenGL 3.3, MSAA FBO, alpha-to-coverage, sRGB textures, wind sway.
+  - `theme.*`: design tokens and fonts.
+  - `main.cpp`: GLFW loop that sleeps on events when idle.
+  - `studio_tests.cpp`: headless via ImGui's null backend.
+- **Dependencies:** fetched by CMake (FetchContent, pinned) and never vendored. Studio is optional: `-DMIMEA_BUILD_STUDIO=OFF`.
+
 ## Data model
 - `Species`: global parameters plus `LevelParams level[4]`. See `presets/README.md`.
 - `Skeleton`: `Stem{level, points[], radius[]}`, `Leaf{pos, dir, normal, length}` and the bounding box.

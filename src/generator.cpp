@@ -263,7 +263,9 @@ void add_tube(Part& part, const Stem& s, int radial, int stride, int ribs, float
                 rf = 1.0f + rib_depth * std::cos(float(ribs) * ang);
                 nn = normalize(n * rf + tang * (rib_depth * float(ribs) * std::sin(float(ribs) * ang)), n);
             }
-            part.pos.push_back(s.points[i] + n * (s.radius[i] * rf));
+            Vec3 q = s.points[i] + n * (s.radius[i] * rf);
+            q.y = std::max(q.y, 0.0f);  // tilted bases and creeping runners rest on the ground (flat underside)
+            part.pos.push_back(q);
             part.nrm.push_back(nn);
             part.uv.push_back(wraps * float(j) / float(radial));
             part.uv.push_back(arc / vscale);
@@ -289,6 +291,15 @@ void add_tube(Part& part, const Stem& s, int radial, int stride, int ribs, float
         part.uv2.push_back(phase);
         for (uint32_t j = 0; j < uint32_t(radial); ++j) part.idx.insert(part.idx.end(), {last + j, last + j + 1, centre});
     }
+}
+
+// Lift the vertices added since `first` so the card's lowest corner sits on the ground. The skeleton-level
+// lift only sees a leaf's centre line; card width, crossed cards and LOD enlargement are known only here.
+void lift_above_ground(Part& part, size_t first) {
+    float lo = 0;
+    for (size_t v = first; v < part.pos.size(); ++v) lo = std::min(lo, part.pos[v].y);
+    if (lo < 0)
+        for (size_t v = first; v < part.pos.size(); ++v) part.pos[v].y -= lo;
 }
 
 void fill_wind(Part& part, float w, float phase) {  // constant wind weight for vertices added since last fill
@@ -525,7 +536,9 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
             float len = l.kind == 0 ? l.length * grow : l.length;
             const int segs = std::max(1, sp.leaf_segments / std::max(1, lod.leaf_segment_div));
             if (l.kind == 1) {  // petal: ellipse outline, whole flower texture
+                const size_t first = mesh[kFlower].pos.size();
                 add_leaf(mesh[kFlower], l, len, 0.45f, std::max(1, 3 / lod.leaf_segment_div), 0, 1, 0, 0, 0, 1, 1);
+                lift_above_ground(mesh[kFlower], first);
                 fill_wind(mesh[kFlower], 1.0f, hash01(i));
                 continue;
             }
@@ -545,6 +558,7 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
                 for (size_t v = first; v < lp.pos.size(); ++v)
                     lp.nrm[v] = normalize(lp.nrm[v] * (1.0f - sp.leaf_normal_round) +
                                           normalize(lp.pos[v] - crown, lp.nrm[v]) * sp.leaf_normal_round, lp.nrm[v]);
+            lift_above_ground(lp, first);
             fill_wind(lp, 1.0f, hash01(i));
         }
         const int lon = std::max(5, lod.radial_max * 2 / 3), lat = std::max(3, lod.radial_max / 2);  // 96 tris at LOD0

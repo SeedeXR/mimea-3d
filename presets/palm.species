@@ -1,4 +1,4 @@
-# Palm (Arecaceae). height/base_radius: Tallo v1.0 family p50 (h 10.0 m, DBH 23.8 cm; n=35, thin sample). Shape hand-tuned.
+# Palms: Palm (Arecaceae). height/base_radius: Tallo v1.0 family p50 (h 10.0 m, DBH 23.8 cm; n=35, thin sample). Shape hand-tuned.
 name = palm
 seed = 4
 height = 10

@@ -116,6 +116,25 @@ static void test_logging() {
     CHECK(parse_log_level("debug", l) && l == LogLevel::Debug && !parse_log_level("loud", l));
 }
 
+static void test_render_view() {
+    Species sp = load("oak");
+    Model m = build_model(sp, 4);
+    const float bg[3] = {0, 0, 0};
+    const Vec3 views[] = {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}, {1, 0.8f, 1}};
+    for (size_t l = 0; l < m.lods.size(); ++l)
+        for (Vec3 v : views) {
+            Image img = render_view(m.lods[l], sp, v, 96, 64, bg, &m.impostor);
+            CHECK(img.width == 96 && img.height == 64 && img.rgba.size() == 96u * 64u * 4u);
+            size_t drawn = 0;
+            for (size_t k = 0; k < img.rgba.size(); k += 4) drawn += (img.rgba[k] | img.rgba[k + 1] | img.rgba[k + 2]) != 0;
+            const bool edge_on = m.lod_settings[l].billboard && v.y > 0.99f;  // crossed vertical quads seen from above
+            if (!edge_on && drawn <= 96u * 64u / 50) std::fprintf(stderr, "  render_view LOD%zu view (%g,%g,%g): %zu px\n", l, double(v.x), double(v.y), double(v.z), drawn);
+            CHECK(edge_on || drawn > 96u * 64u / 50);  // the plant covers a visible part of the frame
+        }
+    Image empty = render_view({}, sp, {0, 0, 1}, 8, 8, bg);  // no geometry: background only, no crash
+    CHECK(empty.rgba.size() == 8u * 8u * 4u && empty.rgba[3] == 255);
+}
+
 static void test_mesh_validity_and_lods() {
     for (const std::string& name : kPresets) {
         Species sp = load(name);
@@ -270,6 +289,7 @@ int main() {
     test_parser();
     test_registry_roundtrip();
     test_logging();
+    test_render_view();
     test_mesh_validity_and_lods();
     test_determinism();
     test_exporters(out);

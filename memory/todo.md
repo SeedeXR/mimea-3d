@@ -44,13 +44,16 @@ Legend:
 
 ## M0.7 - Mimea 0.2: rename, studio, harness (2026-12-18, in progress)
 - [x] Rename Sylva -> Mimea everywhere (code, binaries, env vars MIMEA_*, MCP server, integrations, docs). Historical handover entries are kept as written.
-- [ ] `VERSION` file as the single source of truth (CMake project version, generated `mimea_version.h`, CLI/MCP/studio report it, ctest checks it).
-- [ ] Parameter registry (one table drives parser, serializer, studio UI, MCP schema and docs) + `to_text()` round-trip.
-- [ ] Logging layer (levels, stderr/file/callback sinks, thread-safe) + `--log-level/--log-file`; errors carry context everywhere.
-- [ ] CLI `render` ("eyes": PNG views/LOD sheet) and `verify` (budgets: tris, file sizes, time, memory, LOD monotonic, textures, ground, glb re-read) -> JSON report, non-zero exit on failure.
-- [ ] MCP harness: verify_plant, render_plant (image content), inspect_asset; e2e harness test.
-- [ ] Mimea Studio (Dear ImGui docking, GLFW, OpenGL 3.3): dark theme, Lucide icons, Inter font, library browser, properties from registry, viewport (orbit/pan/zoom, LODs, wireframe, wind preview), asset report, console, export, undo/redo, shortcuts, toasts, async generation.
-- [ ] Studio tests: state/undo/library unit tests + headless ImGui smoke test of every panel; CI builds the studio on Linux/macOS/Windows.
+- [x] `VERSION` file as the single source of truth (CMake, generated header, CLI/MCP/studio, ctest `cli_version`).
+- [x] Parameter registry drives parser, serializer (exact round-trip for all 230 presets) and studio Properties.
+- [x] Logging layer + `--log-level/--log-file`; studio console sink.
+- [x] CLI `render` and `verify`; MCP `verify_plant`, `render_plant` (image), `inspect_asset`; e2e harness test.
+- [x] Mimea Studio: docked panels, Lucide + Inter, registry properties, MSAA viewport with LODs/auto LOD/wind/wireframe, Inspect, export, console, undo/redo, shortcuts, toasts, atomic saves, unsaved-changes guard.
+- [x] Studio headless tests + CI builds the studio on Linux/macOS/Windows (Linux verified in Docker).
+- [x] All 230 presets pass `mimea verify` (leaf/petal ground lift at emit time; tube vertices clamped to the ground; catalog seedlings/litter use small single cards; 4 presets brought inside budgets).
+- [x] FBX SDK licence reviewed: Mimea binaries linking the SDK may be redistributed (section 1.1.3) with the section 1.1.5 notice (CLI `--licenses`, About box, THIRD_PARTY.md); the SDK files themselves stay out of the repo.
+- [ ] Release packaging: signed binaries per OS with the FBX SDK linked (needs the SDK on the build machine, so not public CI).
+- [ ] Studio: native file dialogs, recent files, thumbnails in the Library (render_view), side-by-side LOD compare.
 
 ## M1 - Verify in every host (next)
 - [ ] Unity 6000.4: import FBX and glb (glTFast), check LODGroup creation and thresholds. `integrations/unity` is UNTESTED.

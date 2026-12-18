@@ -1,8 +1,11 @@
 // mimea CLI: generate a plant from a species preset and export its LODs.
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 
 #include "log.h"
@@ -49,14 +52,300 @@ int usage(int code) {
         "      --json           print a machine-readable report on stdout\n"
         "      --log-level L    trace|debug|info|warn|error|off (default: warn)\n"
         "      --log-file PATH  append log lines to PATH\n"
-        "  -h, --help | -v, --version\n",
+        "  -h, --help | -v, --version\n\n"
+        "subcommands:\n"
+        "  mimea render <preset> -o out.png [--view front|side|top|iso] [--lod N|all] [--size PX]\n"
+        "  mimea verify <preset> [-o DIR] [-f formats] [-t texture-root] [--max-tris N] [--max-glb-mb X]\n"
+        "               [--max-ms X] [--max-rss-mb X] [--json]   exit 0 = all checks pass, 3 = a check failed\n",
         kVersion);
     return code;
+}
+
+namespace fs = std::filesystem;
+
+std::string jesc(const std::string& s) {  // JSON string escape
+    std::string o;
+    for (char c : s) {
+        if (c == '"' || c == '\\') o += '\\', o += c;
+        else if (static_cast<unsigned char>(c) < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); o += b; }
+        else o += c;
+    }
+    return o;
+}
+
+bool parse_num(const char* v, double& out) {
+    if (!v || !*v) return false;
+    char* end = nullptr;
+    out = std::strtod(v, &end);
+    return *end == '\0' && std::isfinite(out);
+}
+
+bool parse_view(const std::string& v, mimea::Vec3& dir) {
+    if (v == "front") dir = {0, 0, 1};
+    else if (v == "side") dir = {1, 0, 0};
+    else if (v == "top") dir = {0, 1, 0};
+    else if (v == "iso") dir = {1, 0.8f, 1};
+    else return false;
+    return true;
+}
+
+// Texture root that makes preset texture paths ("textures/...") resolve from out_dir: the nearest
+// datasets/ directory above the preset. Empty if there is none.
+std::string auto_texture_root(const std::string& preset, const std::string& out_dir) {
+    std::error_code ec;
+    // weakly_canonical resolves symlinks (/var -> /private/var on macOS) so ".." counts match the real tree.
+    for (fs::path d = fs::weakly_canonical(fs::absolute(preset, ec), ec).parent_path(); !d.empty(); d = d.parent_path()) {
+        if (fs::is_directory(d / "datasets", ec)) {
+            const fs::path rel = fs::relative(d / "datasets", fs::weakly_canonical(fs::absolute(out_dir, ec), ec), ec);
+            return ec ? std::string() : rel.generic_string() + "/";
+        }
+        if (d == d.parent_path()) break;
+    }
+    return {};
+}
+
+void apply_texture_root(mimea::Species& sp, const std::string& root) {
+    for (std::string* t : {&sp.bark_texture, &sp.leaf_texture, &sp.flower_texture, &sp.bark_normal, &sp.bark_roughness})
+        if (!t->empty()) *t = root + *t;
+}
+
+int cmd_render(int argc, char** argv) {
+    std::string preset, out, view = "front", lod = "0";
+    double size = 512;
+    for (int i = 2; i < argc; ++i) {
+        std::string a = argv[i];
+        auto value = [&]() -> const char* { return i + 1 < argc ? argv[++i] : nullptr; };
+        const char* v = nullptr;
+        if (a == "-h" || a == "--help") return usage(0);
+        if ((a == "-o" || a == "--out") && (v = value())) out = v;
+        else if (a == "--view" && (v = value())) view = v;
+        else if (a == "--lod" && (v = value())) lod = v;
+        else if (a == "--size" && (v = value())) {
+            if (!parse_num(v, size) || size < 16 || size > 4096) return std::fprintf(stderr, "error: --size must be 16..4096\n"), 2;
+        } else if (!a.empty() && a[0] != '-' && preset.empty()) preset = a;
+        else return std::fprintf(stderr, "error: bad argument '%s'\n", a.c_str()), usage(2);
+    }
+    mimea::Vec3 dir;
+    if (preset.empty() || out.empty()) return std::fprintf(stderr, "error: render needs <preset> and -o out.png\n"), 2;
+    if (!parse_view(view, dir)) return std::fprintf(stderr, "error: --view must be front|side|top|iso\n"), 2;
+    std::string err;
+    mimea::Species sp;
+    if (!mimea::load_species(preset, sp, err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
+    const mimea::Model model = mimea::build_model(sp, 4);
+    int first = 0, last = 0;
+    if (lod == "all") last = int(model.lods.size()) - 1;
+    else {
+        char* end = nullptr;
+        first = last = int(std::strtol(lod.c_str(), &end, 10));
+        if (*end || first < 0 || first >= int(model.lods.size())) return std::fprintf(stderr, "error: --lod must be 0..%zu or all\n", model.lods.size() - 1), 2;
+    }
+    const int px = int(size), tiles = last - first + 1;
+    const float bg[3] = {0.78f, 0.80f, 0.84f};
+    mimea::Image sheet;
+    sheet.width = px * tiles, sheet.height = px;
+    sheet.rgba.resize(size_t(sheet.width) * size_t(px) * 4);
+    for (int l = first; l <= last; ++l) {  // LODs side by side, left to right
+        const mimea::Image tile = mimea::render_view(model.lods[size_t(l)], sp, dir, px, px, bg, &model.impostor);
+        for (int y = 0; y < px; ++y)
+            std::memcpy(&sheet.rgba[(size_t(y) * size_t(sheet.width) + size_t((l - first) * px)) * 4], &tile.rgba[size_t(y) * size_t(px) * 4], size_t(px) * 4);
+    }
+    std::error_code ec;
+    if (fs::path(out).has_parent_path()) fs::create_directories(fs::path(out).parent_path(), ec);
+    if (!mimea::write_png(sheet, out, err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
+    MIMEA_LOG_INFO("rendered %s view of %s LOD %s -> %s", view.c_str(), sp.name.c_str(), lod.c_str(), out.c_str());
+    std::printf("%s: %s view, LOD %s, %dx%d -> %s\n", sp.name.c_str(), view.c_str(), lod.c_str(), sheet.width, sheet.height, out.c_str());
+    return 0;
+}
+
+struct Check {
+    std::string name;
+    bool ok;
+    std::string value, limit, detail;
+};
+
+// Minimal glb re-read: header, JSON chunk, mesh count and image uris (no general JSON parser needed).
+bool read_glb(const std::string& path, size_t& meshes, std::vector<std::string>& uris, std::string& why) {
+    std::ifstream f(path, std::ios::binary);
+    std::string d((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    uint32_t h[5] = {};
+    if (d.size() < 20) return why = "file too small", false;
+    std::memcpy(h, d.data(), 20);
+    if (h[0] != 0x46546C67 || h[1] != 2) return why = "bad magic/version", false;
+    if (h[2] != d.size()) return why = "length field " + std::to_string(h[2]) + " != file size " + std::to_string(d.size()), false;
+    if (h[4] != 0x4E4F534A || 20 + size_t(h[3]) > d.size()) return why = "first chunk is not JSON", false;
+    const std::string js = d.substr(20, h[3]);
+    meshes = 0;
+    size_t at = js.find("\"meshes\":[");
+    if (at == std::string::npos) return why = "no meshes array", false;
+    int depth = 0;
+    for (size_t i = at + 10; i < js.size(); ++i) {  // count top-level objects in the meshes array
+        if (js[i] == '{' && depth++ == 0) ++meshes;
+        else if (js[i] == '}') --depth;
+        else if (js[i] == ']' && depth == 0) break;
+    }
+    size_t im = js.find("\"images\":[");
+    for (size_t p = im; im != std::string::npos && (p = js.find("\"uri\":\"", p)) != std::string::npos;) {
+        p += 7;
+        const size_t e = js.find('"', p);
+        uris.push_back(js.substr(p, e - p));
+        p = e;
+    }
+    return true;
+}
+
+int cmd_verify(int argc, char** argv) {
+    std::string preset, out_dir, formats = "glb", texture_root;
+    bool json = false, have_root = false;
+    double max_tris = 150000, max_glb_mb = 16, max_ms = 500, max_rss_mb = 512;
+    for (int i = 2; i < argc; ++i) {
+        std::string a = argv[i];
+        auto value = [&]() -> const char* { return i + 1 < argc ? argv[++i] : nullptr; };
+        const char* v = nullptr;
+        double* num = a == "--max-tris" ? &max_tris : a == "--max-glb-mb" ? &max_glb_mb : a == "--max-ms" ? &max_ms
+                    : a == "--max-rss-mb" ? &max_rss_mb : nullptr;
+        if (a == "-h" || a == "--help") return usage(0);
+        if (a == "--json") json = true;
+        else if (num) {
+            if (!parse_num(value(), *num) || *num < 0) return std::fprintf(stderr, "error: %s needs a number >= 0\n", a.c_str()), 2;
+        } else if ((a == "-o" || a == "--out") && (v = value())) out_dir = v;
+        else if ((a == "-f" || a == "--formats") && (v = value())) formats = v;
+        else if ((a == "-t" || a == "--texture-root") && (v = value())) texture_root = v, have_root = true;
+        else if (!a.empty() && a[0] != '-' && preset.empty()) preset = a;
+        else return std::fprintf(stderr, "error: bad argument '%s'\n", a.c_str()), usage(2);
+    }
+    if (preset.empty()) return std::fprintf(stderr, "error: verify needs <preset>\n"), 2;
+    std::string err;
+    mimea::Species sp;
+    if (!mimea::load_species(preset, sp, err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
+    std::error_code ec;
+    if (out_dir.empty()) out_dir = (fs::temp_directory_path(ec) / "mimea_verify" / sp.name).string();
+    fs::create_directories(out_dir, ec);
+    if (ec) return std::fprintf(stderr, "error: cannot create %s: %s\n", out_dir.c_str(), ec.message().c_str()), 1;
+    if (!have_root) texture_root = auto_texture_root(preset, out_dir);
+    const bool texture_check = have_root || !texture_root.empty();
+    apply_texture_root(sp, texture_root);
+
+    const auto t0 = std::chrono::steady_clock::now();
+    const mimea::Model model = mimea::build_model(sp, 4);
+    const double gen_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+
+    const std::string base = (fs::path(out_dir) / sp.name).string();
+    std::vector<std::pair<std::string, uintmax_t>> files;
+    std::string glb;
+    if (!model.impostor.rgba.empty()) {
+        if (!mimea::write_png(model.impostor, base + "_impostor.png", err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
+        files.push_back({base + "_impostor.png", 0});
+    }
+    std::stringstream list(formats);
+    for (std::string f; std::getline(list, f, ',');) {
+        bool ok;
+        std::string file;
+        if (f == "glb") ok = mimea::write_glb(model, file = glb = base + ".glb", err);
+        else if (f == "usda") ok = mimea::write_usda(model, file = base + ".usda", err);
+        else if (f == "obj") ok = mimea::write_obj(model, base + ".obj", err), file = base + "_LOD0.obj";
+        else if (f == "fbx") ok = mimea::write_fbx(model, file = base + ".fbx", true, err);
+        else return std::fprintf(stderr, "error: unknown format '%s'\n", f.c_str()), 2;
+        if (!ok) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
+        files.push_back({file, 0});
+    }
+    for (auto& [p, bytes] : files) bytes = fs::file_size(p, ec);
+
+    std::vector<Check> checks;
+    auto add = [&](std::string n, bool ok, std::string val, std::string lim, std::string det = "") {
+        checks.push_back({std::move(n), ok, std::move(val), std::move(lim), std::move(det)});
+    };
+    std::vector<size_t> tris, verts;
+    bool valid = true;
+    float min_y = 1e30f;
+    std::string bad;
+    for (size_t l = 0; l < model.lods.size(); ++l) {
+        size_t t = 0, v = 0;
+        for (const mimea::Part& p : model.lods[l]) {
+            t += p.triangle_count(), v += p.vertex_count();
+            for (uint32_t i : p.idx) if (i >= p.pos.size()) valid = false, bad = "index out of range";
+            for (size_t i = 0; i < p.pos.size(); ++i) {
+                const mimea::Vec3 q = p.pos[i], n = p.nrm[i];
+                if (!std::isfinite(q.x + q.y + q.z)) valid = false, bad = "non-finite position";
+                if (std::fabs(mimea::length(n) - 1.0f) > 1e-3f) valid = false, bad = "normal not unit length";
+                min_y = std::min(min_y, q.y);
+            }
+            if (p.uv.size() != 2 * p.pos.size()) valid = false, bad = "uv count mismatch";
+        }
+        tris.push_back(t), verts.push_back(v);
+    }
+    bool decreasing = true;
+    for (size_t l = 1; l < tris.size(); ++l) decreasing &= tris[l] < tris[l - 1];
+    auto num = [](double x) { char b[32]; std::snprintf(b, sizeof b, "%g", x); return std::string(b); };
+    add("lod_count", model.lods.size() == 4, std::to_string(model.lods.size()), "4");
+    add("lods_decreasing", decreasing, "", "", "each LOD has fewer triangles than the previous");
+    add("lod0_triangles", double(tris[0]) <= max_tris, std::to_string(tris[0]), num(max_tris));
+    add("mesh_valid", valid, "", "", valid ? "indices, finite positions, unit normals, uv counts" : bad);
+    // The trunk base ring tilts with the trunk and may sink slightly into the soil (as real trunks do);
+    // anything deeper than half the trunk radius is a bug (stems or leaves below ground).
+    const float sink = -0.5f * sp.base_radius - 1e-4f;
+    add("above_ground", min_y >= sink, num(min_y), ">= " + num(sink), "lowest vertex y (m); trunk base may sink half its radius");
+    add("generate_ms", gen_ms <= max_ms, num(std::round(gen_ms * 10) / 10), num(max_ms));
+    add("peak_rss_mb", peak_rss_mb() <= max_rss_mb, num(std::round(peak_rss_mb() * 10) / 10), num(max_rss_mb));
+    for (auto& [p, bytes] : files) {
+        const bool is_glb = p == glb;
+        add("file_size:" + fs::path(p).filename().string(), bytes > 0 && (!is_glb || double(bytes) <= max_glb_mb * 1048576.0),
+            std::to_string(bytes), is_glb ? num(max_glb_mb) + " MB" : "> 0 bytes");
+    }
+    if (!glb.empty()) {
+        size_t meshes = 0;
+        std::vector<std::string> uris;
+        std::string why;
+        const bool ok = read_glb(glb, meshes, uris, why);
+        add("glb_structure", ok && meshes == model.lods.size(), ok ? std::to_string(meshes) + " meshes" : "", std::to_string(model.lods.size()) + " meshes", ok ? "" : why);
+        std::string missing;
+        size_t found = 0;
+        for (const std::string& u : uris) {
+            if (fs::exists(fs::path(glb).parent_path() / u, ec)) ++found;
+            else missing += (missing.empty() ? "" : ", ") + u;
+        }
+        if (texture_check) add("textures_exist", missing.empty(), std::to_string(found) + "/" + std::to_string(uris.size()), "all", missing);
+        else add("textures_exist", true, std::to_string(uris.size()) + " referenced", "skipped", "no datasets/ found above the preset; pass -t to check");
+    }
+    bool pass = true;
+    for (const Check& c : checks) pass &= c.ok;
+    MIMEA_LOG_INFO("verify %s: %s", sp.name.c_str(), pass ? "pass" : "FAIL");
+
+    if (json) {
+        std::printf("{\"pass\": %s, \"preset\": \"%s\", \"name\": \"%s\", \"generate_ms\": %.2f, \"checks\": [",
+                    pass ? "true" : "false", jesc(preset).c_str(), jesc(sp.name).c_str(), gen_ms);
+        for (size_t i = 0; i < checks.size(); ++i)
+            std::printf("%s{\"name\": \"%s\", \"ok\": %s, \"value\": \"%s\", \"limit\": \"%s\", \"detail\": \"%s\"}", i ? ", " : "",
+                        jesc(checks[i].name).c_str(), checks[i].ok ? "true" : "false", jesc(checks[i].value).c_str(),
+                        jesc(checks[i].limit).c_str(), jesc(checks[i].detail).c_str());
+        std::printf("], \"lods\": [");
+        for (size_t l = 0; l < tris.size(); ++l) std::printf("%s{\"triangles\": %zu, \"vertices\": %zu}", l ? ", " : "", tris[l], verts[l]);
+        std::printf("], \"files\": [");
+        for (size_t i = 0; i < files.size(); ++i)
+            std::printf("%s{\"path\": \"%s\", \"bytes\": %ju}", i ? ", " : "", jesc(files[i].first).c_str(), files[i].second);
+        std::printf("]}\n");
+    } else {
+        std::printf("%s: %s\n", sp.name.c_str(), pass ? "PASS" : "FAIL");
+        for (size_t l = 0; l < tris.size(); ++l) std::printf("  LOD%zu  %8zu tris  %8zu verts\n", l, tris[l], verts[l]);
+        for (const Check& c : checks)
+            std::printf("  [%s] %-28s %-14s limit %-12s %s\n", c.ok ? " ok " : "FAIL", c.name.c_str(), c.value.c_str(), c.limit.c_str(), c.detail.c_str());
+    }
+    return pass ? 0 : 3;
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc > 1 && (std::strcmp(argv[1], "render") == 0 || std::strcmp(argv[1], "verify") == 0)) {
+        for (int i = 2; i + 1 < argc; ++i)  // shared logging flags
+            if (std::strcmp(argv[i], "--log-level") == 0) {
+                mimea::LogLevel lvl;
+                if (!mimea::parse_log_level(argv[i + 1], lvl)) return std::fprintf(stderr, "error: bad --log-level\n"), 2;
+                mimea::set_log_level(lvl);
+                for (int k = i; k + 2 < argc + 0; ++k) argv[k] = argv[k + 2];
+                argc -= 2, --i;
+            }
+        return std::strcmp(argv[1], "render") == 0 ? cmd_render(argc, argv) : cmd_verify(argc, argv);
+    }
     std::string preset, out_dir = "out", formats = "glb", name, texture_root;
     int lods = 4;
     long long seed = -1;
@@ -67,6 +356,7 @@ int main(int argc, char** argv) {
         const char* v = nullptr;
         if (a == "-h" || a == "--help") return usage(0);
         if (a == "-v" || a == "--version") return std::printf("mimea %s (fbx: %s)\n", kVersion, mimea::fbx_available() ? "yes" : "no"), 0;
+        if (a == "--licenses") return std::printf("Mimea %s - Apache-2.0\n%s\n", kVersion, mimea::fbx_notice()), 0;
         if (a == "--json") json = true;
         else if (a == "--log-level" && (v = value())) {
             mimea::LogLevel lvl;

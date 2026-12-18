@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """MCP end-to-end smoke test: speaks JSON-RPC to the server over stdio like a real client."""
+import base64
 import json
 import os
 import subprocess
@@ -25,13 +26,24 @@ def main():
         {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "list_presets", "arguments": {"filter": "baobab"}}},
         {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "generate_plant", "arguments": {
             "preset": "catalog/english_oak_seedling", "lods": 2, "formats": ["glb"], "out_dir": out}}},
+        {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "verify_plant", "arguments": {
+            "preset": "oak", "out_dir": os.path.join(out, "verify")}}},
+        {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "verify_plant", "arguments": {
+            "preset": "oak", "out_dir": os.path.join(out, "verify"), "max_tris": 10}}},
+        {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "render_plant", "arguments": {
+            "preset": "oak", "view": "iso", "lod": "all", "size": 128}}},
+        {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "inspect_asset", "arguments": {
+            "path": os.path.join(out, "oak.glb")}}},
     ]
     p = subprocess.run([sys.executable, "-I", SERVER], input="\n".join(json.dumps(r) for r in reqs) + "\n",
                        capture_output=True, text=True, timeout=120, env=dict(os.environ, **({"MIMEA_BIN": sys.argv[1]} if len(sys.argv) > 1 else {})))
     replies = {r["id"]: r for r in map(json.loads, p.stdout.splitlines())}
-    assert set(replies) == {1, 2, 3, 4, 5, 6, 7, 8}, replies.keys()  # the notification got no reply
+    assert set(replies) == set(range(1, 13)), replies.keys()  # the notification got no reply
     assert replies[1]["result"]["serverInfo"]["name"] == "mimea"
-    assert {t["name"] for t in replies[2]["result"]["tools"]} == {"list_presets", "get_preset", "generate_plant"}
+    assert {t["name"] for t in replies[2]["result"]["tools"]} == {"list_presets", "get_preset", "generate_plant",
+                                                                 "verify_plant", "render_plant", "inspect_asset"}
+    with open(os.path.join(HERE, "..", "VERSION"), encoding="utf-8") as fh:
+        assert replies[1]["result"]["serverInfo"]["version"] == fh.read().strip()
     assert "oak:" in replies[3]["result"]["content"][0]["text"]
     r4 = replies[4]["result"]
     assert not r4["isError"], r4
@@ -42,6 +54,21 @@ def main():
     assert replies[6]["error"]["code"] == -32601
     assert "catalog/african_continental_baobab" in replies[7]["result"]["content"][0]["text"]
     assert not replies[8]["result"]["isError"], replies[8]
+    # Harness: verify passes on the shipped preset and fails (without a tool error) on an impossible budget.
+    v_ok, v_bad = replies[9]["result"], replies[10]["result"]
+    assert not v_ok["isError"] and v_ok["content"][0]["text"].startswith("pass: true"), v_ok
+    assert not v_bad["isError"] and v_bad["content"][0]["text"].startswith("pass: false"), v_bad
+    bad = json.loads(v_bad["content"][0]["text"].split("\n", 1)[1])
+    assert [c["name"] for c in bad["checks"] if not c["ok"]] == ["lod0_triangles"], bad
+    # Eyes: a real PNG image comes back.
+    img = replies[11]["result"]["content"][0]
+    assert img["type"] == "image" and img["mimeType"] == "image/png", img.keys()
+    png = base64.b64decode(img["data"])
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 1000, len(png)
+    # Inspect: triangle counts read back from the glb match what generate_plant reported.
+    info = json.loads(replies[12]["result"]["content"][0]["text"])
+    assert [m["triangles"] for m in info["meshes"]] == [l["triangles"] for l in report["lods"]], (info["meshes"], report["lods"])
+    assert info["all_textures_resolve"], info["images"]
     print("mcp ok:", report["lods"][0]["triangles"], "tris LOD0")
 
 

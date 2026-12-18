@@ -10,6 +10,9 @@
 namespace mimea {
 
 bool fbx_available() { return true; }
+const char* fbx_notice() {
+    return "This software contains Autodesk® FBX® code developed by Autodesk, Inc. Copyright 2019 Autodesk, Inc. All rights, reserved. Such code is provided “as is” and Autodesk, Inc. disclaims any and all warranties, whether express or implied, including without limitation the implied warranties of merchantability, fitness for a particular purpose or non-infringement of third party rights. In no event shall Autodesk, Inc. be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of such code.";
+}
 
 bool write_fbx(const Model& m, const std::string& path, bool binary, std::string& err) {
     FbxManager* mgr = FbxManager::Create();
@@ -116,6 +119,7 @@ bool write_fbx(const Model& m, const std::string& path, bool binary, std::string
 
 namespace mimea {
 bool fbx_available() { return false; }
+const char* fbx_notice() { return ""; }
 bool write_fbx(const Model&, const std::string&, bool, std::string& err) {
     err = "FBX export needs the Autodesk FBX SDK: reconfigure with -DMIMEA_WITH_FBXSDK=ON -DFBXSDK_ROOT=<sdk dir>";
     return false;

@@ -1,4 +1,4 @@
-# Spruce (Picea). height/base_radius: Tallo v1.0 genus p90 (h 31.0 m, DBH 46.0 cm); height reduced to 25 m. Shape hand-tuned.
+# Coniferous: Spruce (Picea). height/base_radius: Tallo v1.0 genus p90 (h 31.0 m, DBH 46.0 cm); height reduced to 25 m. Shape hand-tuned.
 name = spruce
 seed = 11
 height = 25

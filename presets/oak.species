@@ -1,4 +1,4 @@
-# Broadleaf oak (Quercus). height/base_radius: Tallo v1.0 genus p90 (h 13.5 m, DBH 47.6 cm).
+# Broadleaf Trees: Broadleaf oak (Quercus). height/base_radius: Tallo v1.0 genus p90 (h 13.5 m, DBH 47.6 cm).
 # Shape parameters are hand-tuned, not calibrated.
 name = oak
 seed = 7

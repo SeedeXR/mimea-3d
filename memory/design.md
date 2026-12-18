@@ -33,6 +33,9 @@ Mimea has no GUI of its own. Its "interface" is the CLI, the MCP tools, the pres
 | User error | `error: …` + usage, exit 2 | `isError: true` + message | ERROR report, operator cancelled |
 | Runtime error | `error: …`, exit 1 | `isError: true` + stderr | ERROR report |
 | FBX SDK missing | explicit message with the fix (`-DMIMEA_WITH_FBXSDK=ON -DFBXSDK_ROOT=…`) | same | n/a (uses glb) |
+| Verify: all checks pass | `PASS` table (or `--json` with `"pass": true`), exit 0 | `verify_plant`: text starts `pass: true` + report, `isError: false` | n/a |
+| Verify: a budget/check fails | `FAIL` table naming each failed check with its value and limit, exit 3 | `pass: false` + report, still `isError: false` (a failed check is a result, not a tool error) | n/a |
+| Render ("eyes") | one line naming the view, LODs and PNG path, exit 0 | `render_plant`: image content (PNG) + text summary | n/a |
 
 ## Design tokens (visual defaults)
 - Default bark colour is `0.30 0.22 0.16` and default leaf colour is `0.22 0.40 0.12` (linear). When a texture is assigned, the material colour becomes white so the texture is not tinted.
@@ -46,3 +49,42 @@ Mimea has no GUI of its own. Its "interface" is the CLI, the MCP tools, the pres
 
 ## Responsiveness and scale
 Output scales by data, not UI: from 4 LODs down to 1, preset complexity bounded by validated caps, and the impostor resolution fixed at 512 (planned to become configurable, see `todo.md`).
+
+
+## Mimea Studio (0.2)
+**Principle:** Blender's panel model, made simpler. There is one viewport, everything else is docked around it, and no mode switching.
+
+### Layout
+- **Menu bar:** File, Edit, View, Help.
+- **Toolbar:** new, save, undo, redo, seed, regenerate, export, wireframe, wind, grid, frame; the document title is centred.
+- **Docked panels:**
+  - Library (left).
+  - Viewport (centre).
+  - Properties above Export (right).
+  - Inspect and Console as tabs (bottom).
+- **Status bar:** generation state, triangles and vertices, FPS, version.
+- **Reset:** View > Reset layout.
+
+### Interaction rules
+- **Live preview:** every property edit regenerates asynchronously (80 ms debounce; the latest edit wins), so the UI never blocks.
+- **Undo:** one slider drag is one undo step (coalesced within 0.75 s).
+- **Defaults are visible:** labels of default values are dimmed; changed values show a reset button.
+- **Self-explaining controls:** every control has a tooltip (help, preset key, slider range). Texture fields are pickers over `datasets/textures` and warn when a file is missing. Invalid plant names are shown in red and never applied.
+- **Viewport:**
+  - Left drag orbits. Right or middle drag, or Shift + left drag, pans. The wheel zooms.
+  - F frames the plant. 1-4 picks a LOD and 0 switches to auto LOD (by projected size, like an engine LOD group). W wireframe, G grid, Space wind.
+- **Destructive actions confirm:** opening another preset or quitting with unsaved changes asks Save / Discard / Cancel. Saves are atomic (write a temp file, then rename).
+- **Errors:** never modal dead-ends. They show a toast, a line in the console and the status bar text. The last good model stays visible.
+
+### Tokens (`studio/theme.*`)
+- **Colours:**
+  - background `#16181d`, panel `#1d2027`, frame `#262a33`, border `#2a2e37`;
+  - text `#e6e8ee`, dim text `#969eac`;
+  - accent (Mimea green) `#4ade80`, warning `#fbbf24`, error `#f87171`.
+- **Shape:** radius 6 (windows 8); padding 10/8.
+- **Type and icons:** Inter 15 px; Lucide icons merged (fixed advance, so icons align); ProggyClean for the console.
+
+### Accessibility
+- Keyboard: every command has a menu item and a shortcut.
+- Colour is never the only signal: icons and text accompany every state.
+- UI scale is in Preferences, and the HiDPI scale comes from the OS.

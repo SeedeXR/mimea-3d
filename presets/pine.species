@@ -1,4 +1,4 @@
-# Pine (Pinus). height/base_radius: Tallo v1.0 genus p90 (h 20.0 m, DBH 41.7 cm). Shape hand-tuned.
+# Coniferous: Pine (Pinus). height/base_radius: Tallo v1.0 genus p90 (h 20.0 m, DBH 41.7 cm). Shape hand-tuned.
 name = pine
 seed = 3
 height = 20

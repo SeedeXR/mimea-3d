@@ -9,7 +9,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      # The Autodesk FBX SDK licence does not allow fetching it in public CI: FBX is tested locally.
-      - run: cmake -S . -B build -DMIMEA_WITH_FBXSDK=OFF -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build --config Release
-      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Linux packages (GLFW X11 + OpenGL headers for Mimea Studio)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
+      # The Autodesk FBX SDK cannot be downloaded in public CI (licence click-through): FBX is tested locally,
+      # where the SDK readback test runs. Release binaries are built where the SDK is installed.
+      - name: Configure
+        run: cmake -S . -B build -DMIMEA_WITH_FBXSDK=OFF -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test (core, CLI, verify harness, MCP, headless studio)
+        run: ctest --test-dir build -C Release --output-on-failure

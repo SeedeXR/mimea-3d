@@ -1,4 +1,4 @@
-# Weeping willow (Salix). height/base_radius: Tallo v1.0 genus p90 (h 16.3 m, DBH 22.9 cm; n=77, thin sample). Shape hand-tuned.
+# Broadleaf Trees: Weeping willow (Salix). height/base_radius: Tallo v1.0 genus p90 (h 16.3 m, DBH 22.9 cm; n=77, thin sample). Shape hand-tuned.
 name = willow
 seed = 9
 height = 14

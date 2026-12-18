@@ -1,0 +1,419 @@
+#include "viewport.h"
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+
+#include <glad/gl.h>
+
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#include "stb_image.h"
+
+#include "log.h"
+
+namespace studio {
+namespace {
+
+const char* kMeshVS = R"(#version 330 core
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNrm;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in vec2 aWind;   // x = sway weight (0 anchored .. 1 tips), y = phase
+uniform mat4 uViewProj;
+uniform float uTime;
+uniform float uWindAmp;
+out vec3 vNrm;
+out vec2 vUv;
+void main() {
+    vec3 p = aPos;
+    float w = aWind.x * aWind.x * uWindAmp;
+    float ph = aWind.y * 6.2831853;
+    p.x += w * sin(uTime * 1.3 + ph + p.y * 0.15);
+    p.z += w * 0.7 * sin(uTime * 1.7 + ph * 1.3 + p.x * 0.15);
+    vNrm = aNrm;
+    vUv = aUv;
+    gl_Position = uViewProj * vec4(p, 1.0);
+})";
+
+const char* kMeshFS = R"(#version 330 core
+in vec3 vNrm;
+in vec2 vUv;
+out vec4 oColor;
+uniform vec3 uBase;
+uniform sampler2D uTex;
+uniform int uHasTex;
+uniform int uAlphaTest;
+uniform int uTwoSided;
+uniform int uFlat;
+uniform vec3 uFlatColor;
+uniform vec3 uSun;
+void main() {
+    vec4 c = vec4(uBase, 1.0);
+    if (uHasTex == 1) { vec4 t = texture(uTex, vUv); c.rgb *= t.rgb; c.a = t.a; }
+    if (uAlphaTest == 1 && c.a < 0.5) discard;
+    if (uFlat == 1) { oColor = vec4(uFlatColor, 1.0); return; }
+    vec3 n = normalize(vNrm);
+    if (uTwoSided == 1 && !gl_FrontFacing) n = -n;
+    float d = max(dot(n, uSun), 0.0);
+    if (uTwoSided == 1) d = max(d, 0.35 * abs(dot(n, uSun)));   // light passing through leaves
+    vec3 amb = mix(vec3(0.24, 0.21, 0.18), vec3(0.56, 0.64, 0.78), n.y * 0.5 + 0.5) * 0.5;
+    vec3 lit = c.rgb * (amb + vec3(1.0, 0.96, 0.90) * d * 0.9);
+    oColor = vec4(pow(lit, vec3(1.0 / 2.2)), 1.0);
+})";
+
+const char* kLineVS = R"(#version 330 core
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec4 aCol;
+uniform mat4 uViewProj;
+out vec4 vCol;
+void main() { vCol = aCol; gl_Position = uViewProj * vec4(aPos, 1.0); })";
+
+const char* kLineFS = R"(#version 330 core
+in vec4 vCol;
+out vec4 oColor;
+void main() { oColor = vCol; })";
+
+unsigned compile(GLenum type, const char* src, std::string& err) {
+    const GLuint s = glCreateShader(type);
+    glShaderSource(s, 1, &src, nullptr);
+    glCompileShader(s);
+    GLint ok = 0;
+    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[2048];
+        glGetShaderInfoLog(s, sizeof log, nullptr, log);
+        err = std::string(type == GL_VERTEX_SHADER ? "vertex" : "fragment") + " shader: " + log;
+        glDeleteShader(s);
+        return 0;
+    }
+    return s;
+}
+
+unsigned link(const char* vs, const char* fs, std::string& err) {
+    const GLuint v = compile(GL_VERTEX_SHADER, vs, err), f = v ? compile(GL_FRAGMENT_SHADER, fs, err) : 0;
+    if (!v || !f) return 0;
+    const GLuint p = glCreateProgram();
+    glAttachShader(p, v);
+    glAttachShader(p, f);
+    glLinkProgram(p);
+    glDeleteShader(v);
+    glDeleteShader(f);
+    GLint ok = 0;
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        char log[2048];
+        glGetProgramInfoLog(p, sizeof log, nullptr, log);
+        err = std::string("link: ") + log;
+        glDeleteProgram(p);
+        return 0;
+    }
+    return p;
+}
+
+struct Mat4 {
+    float m[16];
+};
+Mat4 mul(const Mat4& a, const Mat4& b) {  // column-major
+    Mat4 r{};
+    for (int c = 0; c < 4; ++c)
+        for (int rr = 0; rr < 4; ++rr) {
+            float s = 0;
+            for (int k = 0; k < 4; ++k) s += a.m[k * 4 + rr] * b.m[c * 4 + k];
+            r.m[c * 4 + rr] = s;
+        }
+    return r;
+}
+Mat4 perspective(float fovy, float aspect, float zn, float zf) {
+    const float f = 1.0f / std::tan(fovy * 0.5f);
+    Mat4 r{};
+    r.m[0] = f / aspect, r.m[5] = f, r.m[10] = (zf + zn) / (zn - zf), r.m[11] = -1, r.m[14] = 2 * zf * zn / (zn - zf);
+    return r;
+}
+Mat4 look_at(const float e[3], const float t[3]) {
+    float f[3] = {t[0] - e[0], t[1] - e[1], t[2] - e[2]};
+    const float fl = std::sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    for (float& x : f) x /= fl;
+    float s[3] = {f[1] * 0 - f[2] * 1, f[2] * 0 - f[0] * 0, f[0] * 1 - f[1] * 0};  // f x up(0,1,0)
+    const float sl = std::max(1e-6f, std::sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]));
+    for (float& x : s) x /= sl;
+    const float u[3] = {s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]};
+    Mat4 r{};
+    r.m[0] = s[0], r.m[4] = s[1], r.m[8] = s[2];
+    r.m[1] = u[0], r.m[5] = u[1], r.m[9] = u[2];
+    r.m[2] = -f[0], r.m[6] = -f[1], r.m[10] = -f[2];
+    r.m[12] = -(s[0] * e[0] + s[1] * e[1] + s[2] * e[2]);
+    r.m[13] = -(u[0] * e[0] + u[1] * e[1] + u[2] * e[2]);
+    r.m[14] = f[0] * e[0] + f[1] * e[1] + f[2] * e[2];
+    r.m[15] = 1;
+    return r;
+}
+
+}  // namespace
+
+bool GlViewport::init(std::string& err) {
+    prog_ = link(kMeshVS, kMeshFS, err);
+    if (!prog_) return false;
+    line_prog_ = link(kLineVS, kLineFS, err);
+    if (!line_prog_) return false;
+    // Ground grid: 1 m lines over +-20 m plus coloured X (red) / Z (blue) axes.
+    std::vector<float> g;
+    auto line = [&](float x0, float z0, float x1, float z1, float r, float gg, float b, float a) {
+        g.insert(g.end(), {x0, 0, z0, r, gg, b, a, x1, 0, z1, r, gg, b, a});
+    };
+    for (int i = -20; i <= 20; ++i) {
+        const float a = i % 5 == 0 ? 0.28f : 0.12f;
+        if (i != 0) line(float(i), -20, float(i), 20, 1, 1, 1, a), line(-20, float(i), 20, float(i), 1, 1, 1, a);
+    }
+    line(-20, 0, 20, 0, 0.9f, 0.35f, 0.35f, 0.7f);
+    line(0, -20, 0, 20, 0.35f, 0.55f, 0.95f, 0.7f);
+    grid_count_ = int(g.size() / 7);
+    glGenVertexArrays(1, &grid_vao_);
+    glGenBuffers(1, &grid_vbo_);
+    glBindVertexArray(grid_vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, grid_vbo_);
+    glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(g.size() * sizeof(float)), g.data(), GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 7 * sizeof(float), nullptr);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 7 * sizeof(float), reinterpret_cast<void*>(3 * sizeof(float)));
+    glBindVertexArray(0);
+    const unsigned char white[4] = {255, 255, 255, 255};
+    glGenTextures(1, &white_tex_);
+    glBindTexture(GL_TEXTURE_2D, white_tex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    GLint max_samples = 0;
+    glGetIntegerv(GL_MAX_SAMPLES, &max_samples);
+    samples_ = std::clamp(max_samples, 1, 4);
+    info_ = std::string(reinterpret_cast<const char*>(glGetString(GL_RENDERER))) + " - OpenGL " +
+            reinterpret_cast<const char*>(glGetString(GL_VERSION)) + " - " + std::to_string(samples_) + "x MSAA";
+    MIMEA_LOG_INFO("viewport: %s", info_.c_str());
+    return true;
+}
+
+GlViewport::~GlViewport() {
+    clear_model();
+    for (auto& [p, t] : tex_cache_) glDeleteTextures(1, &t);
+    if (impostor_tex_) glDeleteTextures(1, &impostor_tex_);
+    if (white_tex_) glDeleteTextures(1, &white_tex_);
+    glDeleteProgram(prog_);
+    glDeleteProgram(line_prog_);
+    glDeleteVertexArrays(1, &grid_vao_);
+    glDeleteBuffers(1, &grid_vbo_);
+    glDeleteFramebuffers(1, &ms_fbo_);
+    glDeleteFramebuffers(1, &fbo_);
+    glDeleteRenderbuffers(1, &ms_color_);
+    glDeleteRenderbuffers(1, &ms_depth_);
+    glDeleteTextures(1, &color_tex_);
+}
+
+void GlViewport::clear_model() {
+    for (auto& lod : lods_)
+        for (DrawPart& d : lod) {
+            glDeleteVertexArrays(1, &d.vao);
+            glDeleteBuffers(1, &d.vbo);
+            glDeleteBuffers(1, &d.ebo);
+        }
+    lods_.clear();
+}
+
+unsigned GlViewport::texture(const std::string& path) {
+    auto it = tex_cache_.find(path);
+    if (it != tex_cache_.end()) return it->second;
+    int w = 0, h = 0, n = 0;
+    stbi_set_flip_vertically_on_load(1);  // Mimea UVs are bottom-left origin (OpenGL convention)
+    unsigned char* px = stbi_load(path.c_str(), &w, &h, &n, 4);
+    unsigned id = 0;
+    if (!px) {
+        MIMEA_LOG_WARN("texture %s: %s", path.c_str(), stbi_failure_reason());
+    } else {
+        glGenTextures(1, &id);
+        glBindTexture(GL_TEXTURE_2D, id);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        stbi_image_free(px);
+        MIMEA_LOG_DEBUG("texture %s %dx%d", path.c_str(), w, h);
+    }
+    tex_cache_[path] = id;  // cache failures too: do not retry every frame
+    return id;
+}
+
+void GlViewport::set_model(const mimea::Model* m, const mimea::Species&, const std::string& datasets_dir) {
+    clear_model();
+    if (!m) return;
+    if (impostor_tex_) glDeleteTextures(1, &impostor_tex_), impostor_tex_ = 0;
+    if (!m->impostor.rgba.empty()) {  // the impostor exists only in memory: upload it directly
+        glGenTextures(1, &impostor_tex_);
+        glBindTexture(GL_TEXTURE_2D, impostor_tex_);
+        std::vector<unsigned char> flipped(m->impostor.rgba.size());
+        const size_t row = size_t(m->impostor.width) * 4;
+        for (int y = 0; y < m->impostor.height; ++y)
+            std::copy_n(&m->impostor.rgba[size_t(m->impostor.height - 1 - y) * row], row, &flipped[size_t(y) * row]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, m->impostor.width, m->impostor.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, flipped.data());
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    }
+    float ymin = 1e30f, ymax = -1e30f;
+    for (const mimea::Mesh& mesh : m->lods) {
+        std::vector<DrawPart> lod;
+        for (const mimea::Part& p : mesh) {
+            DrawPart d;
+            std::vector<float> v(p.vertex_count() * 10);
+            for (size_t i = 0; i < p.vertex_count(); ++i) {
+                float* o = &v[i * 10];
+                o[0] = p.pos[i].x, o[1] = p.pos[i].y, o[2] = p.pos[i].z;
+                o[3] = p.nrm[i].x, o[4] = p.nrm[i].y, o[5] = p.nrm[i].z;
+                o[6] = p.uv[2 * i], o[7] = p.uv[2 * i + 1];
+                o[8] = p.uv2.size() == 2 * p.vertex_count() ? p.uv2[2 * i] : 0.0f;
+                o[9] = p.uv2.size() == 2 * p.vertex_count() ? p.uv2[2 * i + 1] : 0.0f;
+                ymin = std::min(ymin, o[1]), ymax = std::max(ymax, o[1]);
+            }
+            glGenVertexArrays(1, &d.vao);
+            glGenBuffers(1, &d.vbo);
+            glGenBuffers(1, &d.ebo);
+            glBindVertexArray(d.vao);
+            glBindBuffer(GL_ARRAY_BUFFER, d.vbo);
+            glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(v.size() * sizeof(float)), v.data(), GL_STATIC_DRAW);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, d.ebo);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(p.idx.size() * 4), p.idx.data(), GL_STATIC_DRAW);
+            const GLsizei stride = 10 * sizeof(float);
+            const int sizes[4] = {3, 3, 2, 2};
+            size_t off = 0;
+            for (GLuint a = 0; a < 4; ++a) {
+                glEnableVertexAttribArray(a);
+                glVertexAttribPointer(a, sizes[a], GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(off * sizeof(float)));
+                off += size_t(sizes[a]);
+            }
+            glBindVertexArray(0);
+            d.count = int(p.idx.size());
+            const mimea::Material& mt = m->materials[size_t(p.material)];
+            std::copy(mt.color, mt.color + 3, d.color);
+            d.two_sided = mt.double_sided;
+            d.alpha_mask = mt.alpha_mask;
+            if (p.material == mimea::kImpostor) d.tex = impostor_tex_, d.alpha_mask = true;
+            else if (!mt.texture.empty()) d.tex = texture((std::filesystem::path(datasets_dir) / mt.texture).string());
+            if (!mt.texture.empty() && !d.tex && p.material != mimea::kImpostor) std::fill(d.color, d.color + 3, 0.6f);  // missing texture: neutral grey
+            lod.push_back(d);
+        }
+        lods_.push_back(std::move(lod));
+    }
+    height_ = ymax > ymin ? ymax - ymin : 1.0f;
+}
+
+void GlViewport::resize(int w, int h) {
+    if (w == w_ && h == h_ && fbo_) return;
+    w_ = w, h_ = h;
+    if (!fbo_) {
+        glGenFramebuffers(1, &ms_fbo_);
+        glGenFramebuffers(1, &fbo_);
+        glGenRenderbuffers(1, &ms_color_);
+        glGenRenderbuffers(1, &ms_depth_);
+        glGenTextures(1, &color_tex_);
+    }
+    glBindRenderbuffer(GL_RENDERBUFFER, ms_color_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_RGBA8, w, h);
+    glBindRenderbuffer(GL_RENDERBUFFER, ms_depth_);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_DEPTH_COMPONENT24, w, h);
+    glBindFramebuffer(GL_FRAMEBUFFER, ms_fbo_);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, ms_color_);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, ms_depth_);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) MIMEA_LOG_ERROR("viewport: MSAA framebuffer incomplete");
+    glBindTexture(GL_TEXTURE_2D, color_tex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color_tex_, 0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) MIMEA_LOG_ERROR("viewport: resolve framebuffer incomplete");
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+ImTextureID GlViewport::render(int w, int h, const ViewState& v, double time) {
+    if (w < 8 || h < 8 || !prog_) return ImTextureID(0);
+    resize(w, h);
+    GLint prev_fbo = 0, prev_vp[4];
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo);
+    glGetIntegerv(GL_VIEWPORT, prev_vp);
+    glBindFramebuffer(GL_FRAMEBUFFER, ms_fbo_);
+    glViewport(0, 0, w, h);
+    glClearColor(0.118f, 0.129f, 0.157f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_DEPTH_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+
+    const float cp = std::cos(v.pitch), sp = std::sin(v.pitch);
+    const float eye[3] = {v.target[0] + v.distance * cp * std::sin(v.yaw), v.target[1] + v.distance * sp,
+                          v.target[2] + v.distance * cp * std::cos(v.yaw)};
+    const Mat4 vpm = mul(perspective(0.7f, float(w) / float(h), std::max(0.01f, v.distance * 0.01f), v.distance * 200.0f), look_at(eye, v.target));
+
+    if (v.grid) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glUseProgram(line_prog_);
+        glUniformMatrix4fv(glGetUniformLocation(line_prog_, "uViewProj"), 1, GL_FALSE, vpm.m);
+        glBindVertexArray(grid_vao_);
+        glDrawArrays(GL_LINES, 0, grid_count_);
+        glDisable(GL_BLEND);
+    }
+    if (!lods_.empty()) {
+        glUseProgram(prog_);
+        glUniformMatrix4fv(glGetUniformLocation(prog_, "uViewProj"), 1, GL_FALSE, vpm.m);
+        glUniform1f(glGetUniformLocation(prog_, "uTime"), float(time));
+        glUniform1f(glGetUniformLocation(prog_, "uWindAmp"), v.wind ? height_ * 0.012f * v.wind_strength : 0.0f);
+        const float sun[3] = {0.40f, 0.80f, 0.45f};
+        const float sl = std::sqrt(sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]);
+        glUniform3f(glGetUniformLocation(prog_, "uSun"), sun[0] / sl, sun[1] / sl, sun[2] / sl);
+        glUniform1i(glGetUniformLocation(prog_, "uTex"), 0);
+        glActiveTexture(GL_TEXTURE0);
+        const GLint loc_base = glGetUniformLocation(prog_, "uBase"), loc_has = glGetUniformLocation(prog_, "uHasTex"),
+                    loc_alpha = glGetUniformLocation(prog_, "uAlphaTest"), loc_two = glGetUniformLocation(prog_, "uTwoSided"),
+                    loc_flat = glGetUniformLocation(prog_, "uFlat"), loc_fc = glGetUniformLocation(prog_, "uFlatColor");
+        const auto& lod = lods_[size_t(std::clamp(v.lod, 0, int(lods_.size()) - 1))];
+        auto draw = [&](bool wire) {
+            for (const DrawPart& d : lod) {
+                if (d.two_sided) glDisable(GL_CULL_FACE);
+                else glEnable(GL_CULL_FACE), glCullFace(GL_BACK);
+                if (d.alpha_mask && !wire) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);  // soft leaf edges with MSAA
+                glUniform3fv(loc_base, 1, d.color);
+                glUniform1i(loc_has, d.tex ? 1 : 0);
+                glUniform1i(loc_alpha, d.alpha_mask ? 1 : 0);
+                glUniform1i(loc_two, d.two_sided ? 1 : 0);
+                glUniform1i(loc_flat, wire ? 1 : 0);
+                glUniform3f(loc_fc, 0.29f, 0.87f, 0.50f);
+                glBindTexture(GL_TEXTURE_2D, d.tex ? d.tex : white_tex_);
+                glBindVertexArray(d.vao);
+                glDrawElements(GL_TRIANGLES, d.count, GL_UNSIGNED_INT, nullptr);
+                glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+            }
+        };
+        draw(false);
+        if (v.wireframe) {  // wireframe overlay on top of the shaded model
+            glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+            glEnable(GL_POLYGON_OFFSET_LINE);
+            glPolygonOffset(-1.0f, -1.0f);
+            draw(true);
+            glDisable(GL_POLYGON_OFFSET_LINE);
+            glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        }
+        glDisable(GL_CULL_FACE);
+    }
+    glBindVertexArray(0);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, ms_fbo_);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo_);
+    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, GLuint(prev_fbo));
+    glViewport(prev_vp[0], prev_vp[1], prev_vp[2], prev_vp[3]);
+    glDisable(GL_DEPTH_TEST);
+    return ImTextureID(color_tex_);
+}
+
+}  // namespace studio

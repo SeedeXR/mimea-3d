@@ -1,5 +1,6 @@
 // glTF 2.0 binary (.glb) writer. One node per LOD named <name>_LOD<i> under a root node whose
 // extras carry the suggested LOD screen sizes (read by the Blender/Unity integrations).
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fstream>

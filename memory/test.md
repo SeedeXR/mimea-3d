@@ -16,6 +16,29 @@ A change is **incomplete** until every applicable check below passes and perform
 
 Run everything: `ctest --test-dir build --output-on-failure`.
 
+## Verification harness (`mimea verify`, `mimea render`, MCP)
+`mimea verify <preset> [-o DIR] [-f formats] [-t root] [--max-tris N] [--max-glb-mb X] [--max-ms X] [--max-rss-mb X] [--json]` builds, exports (glb by default) and checks:
+
+| Check | Rule (default budget) |
+|---|---|
+| lod_count | 4 LODs |
+| lods_decreasing | each LOD has fewer triangles than the previous |
+| lod0_triangles | <= 150000 (`--max-tris`) |
+| mesh_valid | indices in range, finite positions, unit normals (±1e-3), uv count = 2 × vertices |
+| above_ground | lowest vertex >= -0.5 × trunk base radius (the trunk base ring may sink into the soil; nothing else may) |
+| generate_ms | <= 500 ms (`--max-ms`) |
+| peak_rss_mb | <= 512 MB (`--max-rss-mb`) |
+| file_size:* | every exported file > 0 bytes; glb <= 16 MB (`--max-glb-mb`) |
+| glb_structure | re-read: magic, version 2, length field = file size, JSON chunk, meshes = LOD count |
+| textures_exist | every image uri resolves relative to the glb. The texture root is derived from the nearest `datasets/` above the preset (symlink-safe); the check is skipped and reported if there is none |
+
+Exit codes: 0 all pass · 3 a check failed (the report is still printed) · 2 usage error · 1 runtime error.
+`mimea render <preset> -o out.png [--view front|side|top|iso] [--lod N|all] [--size PX]` is the "eyes": an orthographic, flat-shaded PNG, with LOD3 showing the baked impostor. ctest covers `cli_render`, `cli_verify_pass` and `cli_verify_fail`.
+
+MCP tools for agents: `verify_plant` (the same report; the first text line is `pass: true|false`), `render_plant` (returns the PNG as MCP image content), `inspect_asset` (reads any glb: per-LOD triangles/vertices, materials, image uris and whether they resolve, root extras). `tests/test_mcp.py` drives all of them end to end.
+
+Limits: renders are flat-shaded with no texture sampling, except for the impostor. Leaf cards use the same cut-out approximation as the impostor bake.
+
 ## Format conformance (run when an exporter or the geometry changes)
 - **glTF**: the Khronos `gltf-validator` (npm) must report 0 errors and 0 warnings, with external textures resolved.
 - **FBX**: the SDK readback in ctest, plus Blender `import_scene.fbx`. The triangle sum across LODs must match the baseline.
@@ -50,3 +73,15 @@ A regression of more than 20% in time, or any regression in the memory budget, b
 - **No fabricated results**: paste real command output into the handover.
 - **Edge cases already covered**: empty or zero values, NaN, unknown keys, bad sections, unsafe names, >65,535-vertex parts (32-bit index path), missing FBX SDK (stub path), MCP bad tool and bad method.
 - **Concurrency**: the core has no globals. Add a multi-threaded generation test when a threaded caller exists.
+
+
+## Studio and full-catalog verification (0.2)
+- **`studio_headless`** (ctest) covers:
+  - the library scan, document load/save, undo coalescing, latest-wins generation and export;
+  - every panel and dialog through ImGui's null backend;
+  - shortcuts driven by real key events (Ctrl+Z, Ctrl+S, Ctrl+E), all dialogs closed with Escape, auto LOD, and the error path (a bad preset keeps the last model).
+
+  ImGui assertions stay on in release builds (`imconfig_mimea.h`), so misuse fails the test.
+- **Real UI:** `mimea_studio --frames 90 --screenshot ui.png` is reviewed after UI changes (it caught icons rendering as Inter glyphs).
+- **Full sweep:** run `mimea verify` over all 230 presets before a release. On 2026-12-18 all 230 passed after the fixes below.
+- **Linux check:** Docker `gcc:14` with the X11 packages builds the full stack and passes all ctest suites. It catches missing standard headers that libc++ hides.

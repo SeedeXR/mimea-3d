@@ -1,4 +1,4 @@
-# Generic multi-stem shrub. All parameters hand-tuned (no Tallo calibration for shrubs).
+# Bushes: Generic multi-stem shrub. All parameters hand-tuned (no Tallo calibration for shrubs).
 name = shrub
 seed = 13
 height = 1.8

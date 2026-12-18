@@ -183,6 +183,12 @@ Model build_model(const Species& sp, int lod_count);
 // Orthographic side view of `mesh` (flat shaded, leaf cells cut to ellipses) framed exactly like
 // the billboard quads: x in [cx-w, cx+w], y in [ymin, ymax], from build_lod's billboard bounds.
 Image bake_impostor(const Mesh& mesh, const Skeleton& sk, const Species& sp, int size);
+// Orthographic flat-shaded view of `mesh` ("eyes" for agents and CI). view_dir points from the plant to
+// the camera: front {0,0,1}, side {1,0,0}, top {0,1,0} (up = -Z), iso {1,0.8,1}. Framed to the mesh with
+// a 5% margin on an opaque `bg` background. No texture sampling; leaf cards use the impostor cut-outs.
+// Pass `impostor` (Model::impostor) to texture the billboard LOD.
+Image render_view(const Mesh& mesh, const Species& sp, Vec3 view_dir, int width, int height, const float bg[3],
+                  const Image* impostor = nullptr);
 bool write_png(const Image& img, const std::string& path, std::string& err);
 
 // Exporters. `path` is the output file; OBJ writes one file per LOD next to it.
@@ -193,5 +199,7 @@ bool write_usda(const Model& m, const std::string& path, std::string& err);
 // which Maya, Unreal and Unity import natively. Returns false with a message if built without the SDK.
 bool write_fbx(const Model& m, const std::string& path, bool binary, std::string& err);
 bool fbx_available();
+// Notice required by the FBX SDK licence (section 1.1.5) for software that links the SDK; "" when not linked.
+const char* fbx_notice();
 
 }  // namespace mimea

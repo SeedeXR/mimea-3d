@@ -1,4 +1,4 @@
-# Maple (Acer). height/base_radius: Tallo v1.0 genus p90 (h 23.6 m, DBH 37.2 cm); height reduced to 18 m. Shape hand-tuned.
+# Broadleaf Trees: Maple (Acer). height/base_radius: Tallo v1.0 genus p90 (h 23.6 m, DBH 37.2 cm); height reduced to 18 m. Shape hand-tuned.
 name = maple
 seed = 21
 height = 18

@@ -4,6 +4,46 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1e: 2026-12-18 20:58:13 → 22:05:06 (rename to Mimea, VERSION, studio, MCP harness, HF dataset, GitHub, FBX licence)
+
+### Decisions
+- **Name:** Sylva became Mimea (Swahili for "plants") at the user's request. The older handover entries keep the old name.
+- **UI stack:** Dear ImGui 1.93.1-docking + GLFW 3.4 + OpenGL 3.3 + stb_image, Lucide 1.94.0 icons, Inter 4.1. All fetched by CMake and pinned.
+- **Hugging Face:** the project's private dataset repo (ID kept out of this public repo). 824 files: 230 glb + impostors, presets, open datasets, per-folder `LICENSE.md`. The Bentley catalogs are excluded (EULA). The 230 staged glb files passed the Khronos validator with textures resolving inside the repo.
+- **GitHub:** `SeedeXR/mimea-3d` (public). The first commit `b319129` was pushed after a scan for personal paths and secrets.
+- **FBX SDK licence** (`License.rtf`, 2020.3.9):
+  - Developed Software linking the Library may be reproduced, distributed and sublicensed, free or paid, "as is" (§1.1.1, §1.1.3).
+  - The notice text is mandatory (§1.1.5).
+  - Our use of open-source code must not subject the SDK to other terms (§2.1.5). Our dependencies are MIT/zlib/ISC/OFL/public domain, with no GPL.
+  - Distributing the SDK materials themselves is not allowed (§2.1.1(e)).
+  - Rights belong to the entity that accepted the licence.
+
+### Work (parallel)
+- Lead: rename, VERSION, logging, parameter registry + serializer, studio (app_state/ui/viewport/theme/main/tests), CI, docs, licence notice.
+- Fork agent: `render_view`, `mimea render`, `mimea verify`, MCP `verify_plant`/`render_plant`/`inspect_asset`, harness tests. It also found and fixed a `/var` vs `/private/var` path bug (texture paths) and a Blender integration bug (`files[0]` was the impostor PNG).
+
+### Bugs (root cause → fix)
+1. `perl -pi` in-place edits failed silently inside the project folder (the temp-file rename was blocked). Edits now go through Python writes.
+2. Studio icons rendered as Inter glyphs, because Inter also has private-use glyphs and wins over the merged font. Fix: `GlyphExcludeRanges` on Inter.
+3. Library showed 23 categories: core presets used old headers, and catalog headers had `[PC type ...]` and `?` suffixes. Fixed the headers and normalised in `scan_library`.
+4. macOS GL warning "texture unloadable": untextured parts left unit 0 unbound. Fix: a 1×1 white texture.
+5. Headless test crash: `IsPopupOpen("name")` was called between frames (no current window). Tests now read `GImGui->OpenPopupStack`.
+6. Simulated shortcuts were blocked by modals the test never closed. Dialogs are now closed with Escape. Save is tested through Ctrl+S on a temp path, never `presets/`.
+7. 56/230 presets dipped below ground, from card width, crossed cards and LOD enlargement. The lift now happens at vertex emit; tube vertices are clamped to the ground; catalog seedlings/litter use small single cards.
+8. libstdc++ rejected `std::find`/`std::max` without `<algorithm>` (libc++ hides this). Added to every file that uses them.
+
+### Verification
+- macOS: ctest 8/8 (`unit_integration_regression`, `cli_render`, `cli_verify_pass`, `cli_verify_fail`, `cli_version`, `cli_smoke`, `mcp_e2e`, `studio_headless`).
+- Linux (Docker `gcc:14` + X11 packages): full stack builds including `mimea_studio`; ctest 8/8.
+- `mimea verify` over all 230 presets: 0 failures.
+- Real studio screenshots reviewed (marula, royal poinciana): icons, 13 categories, viewport, overlays. 152-225 FPS on Apple M4.
+
+### Open
+- Release packaging with the FBX SDK linked, built on a machine that has the SDK.
+- Windows build not yet run (expected in GitHub CI).
+
+---
+
 ## Session 1d: 2026-12-18 17:51:02 → 20:58:13 (requests: improve weak presets; review ez-tree repo and eztree.dev)
 
 ### ez-tree review (MIT, github.com/dgreenheck/ez-tree v2.0.0, live demo eztree.dev)
