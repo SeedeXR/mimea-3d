@@ -94,13 +94,13 @@ cited in each preset's header.
 ## Use it from…
 | Tool | How |
 |---|---|
-| Blender | Install `integrations/blender/mimea_blender.py`, then File > Import > Mimea Plant |
-| Unity | Copy `integrations/unity/Editor` into `Assets/`. FBX gets a LODGroup on import; for glb use Tools > Mimea > Add LOD Group |
-| Unreal | Run `integrations/unreal/mimea_unreal.py`: `import_fbx(path)`, with Import Mesh LODs enabled |
+| Blender | Install `integrations/blender/mimea_blender.py`, then File > Import > Mimea Plant ("Add wind" on by default). Wind on any imported Mimea mesh: Object > Add Mimea Wind, or `mimea_blender.add_wind(obj)` (Geometry Nodes, frame-driven) |
+| Unity | Copy `integrations/unity/Editor` and `Shaders` into `Assets/`. FBX gets a LODGroup on import; for glb use Tools > Mimea > Add LOD Group. Wind: material shader `Mimea/Foliage` (URP 14+), or `MimeaWind.hlsl` in a Shader Graph Custom Function node |
+| Unreal | Run `integrations/unreal/mimea_unreal.py`: `import_fbx(path)`, with Import Mesh LODs enabled. Wind: paste `MimeaWind.ush` into a Material Custom node, see `integrations/unreal/README.md` |
 | Maya | Run `integrations/maya/mimea_maya.py`: `generate("oak")`. The FBX LOD group becomes a `lodGroup` |
 | AI agents | `claude mcp add mimea -- python3 <abs>/mcp/mimea_mcp.py` |
 
-The Unity, Unreal and Maya integrations are **not yet tested in those applications** (see `todo.md`).
+All wind shaders read UV2 (weight, phase) and reproduce Mimea Studio's sway. Blender wind is tested headlessly (`tests/test_blender_wind.py`, ctest `blender_wind` when Blender is found). The Unity, Unreal and Maya integrations, wind shaders included, are **not yet tested in those applications** (see `todo.md`).
 
 ## Docs
 Start with `session_start.md`. Then read `project_context.md`, `architecture.md`, `instruction.md`, `test.md`, `design.md`, `presets/README.md`, `todo.md` and `handover_session.md`.

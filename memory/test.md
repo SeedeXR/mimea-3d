@@ -10,6 +10,7 @@ A change is **incomplete** until every applicable check below passes and perform
 | Regression | `test_regression_and_perf` + `tests/baseline.txt` | Triangle counts per preset per LOD match the committed baseline exactly. |
 | Smoke | ctest `cli_smoke` | The CLI runs end to end and writes glb, usda and obj. |
 | End-to-end | ctest `mcp_e2e` (`tests/test_mcp.py`) | A real JSON-RPC session: initialize, list tools, generate with overrides, error paths. |
+| Integration (optional) | ctest `blender_wind` (`tests/test_blender_wind.py`), only when CMake finds Blender | Imports oak.glb headlessly, adds the wind modifier, evaluates frames 1 and 40: leaves move, weight-0 vertices stay, offsets match the studio formula. |
 | Performance | `test_regression_and_perf` | Per-plant time (all LODs) is under budget. Timings are printed on every run. |
 | Format conformance | manual / pre-release, see below | Reference tools accept the outputs. |
 | Visual | `scripts/render_preview.py` | The plants look plausible, and LOD and impostor continuity holds. |
