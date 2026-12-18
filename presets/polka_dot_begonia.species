@@ -1,0 +1,46 @@
+# Houseplants: Polka dot begonia (Begonia maculata 'Wightii'), native to Brazil. Erect, unbranched cane stems with
+# swollen nodes; long, asymmetric leaves with a heart-shaped base and undulate margin; dark green with silvery-white
+# spots above, red beneath.
+# Sizes: 0.5-1 m tall, 0.1-0.5 m wide (RHS 112222; NC State begonia-cane-types); leaves up to 20 cm (NParks 5680).
+# Leaf width and spot size: not found (estimates).
+name = polka_dot_begonia
+seed = 10
+height = 0.8
+height_var = 0.12
+base_radius = 0.007
+flare = 0
+trunks = 4
+trunk_spread = 12
+levels = 1
+leaves_per_stem = 7
+leaf_start = 0.3
+leaf_size = 0.17
+leaf_size_var = 0.03
+leaf_aspect = 0.4
+leaf_shape = 0
+leaf_segments = 4
+leaf_bend = 25
+leaf_wave = 0.05
+leaf_waves = 5
+leaf_down_angle = 70
+leaf_atlas_cols = 2
+leaf_atlas_rows = 2
+leaf_gen = 1
+leaf_outline = 6
+leaf_veins = 7
+leaf_vein_width = 0.5
+leaf_variegation = 0.6
+leaf_var_type = 4
+leaf_var_color = 0.82 0.86 0.84
+leaf_back = 0.9
+leaf_back_color = 0.55 0.10 0.12
+leaf_gloss = 0.5
+leaf_color = 0.07 0.20 0.09
+leaf_vein_color = 0.10 0.24 0.11
+bark_color = 0.30 0.42 0.22
+
+[level0]
+length = 1
+taper = 0.35
+curve_var = 8
+segments = 8

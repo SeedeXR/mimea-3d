@@ -2,9 +2,9 @@ agave_LOD0 1536
 agave_LOD1 240
 agave_LOD2 32
 agave_LOD3 6
-alocasia_LOD0 1070
-alocasia_LOD1 293
-alocasia_LOD2 121
+alocasia_LOD0 1550
+alocasia_LOD1 329
+alocasia_LOD2 127
 alocasia_LOD3 6
 aloe_LOD0 864
 aloe_LOD1 168
@@ -878,6 +878,10 @@ peace_lily_LOD0 1256
 peace_lily_LOD1 456
 peace_lily_LOD2 242
 peace_lily_LOD3 6
+peacock_plant_LOD0 2544
+peacock_plant_LOD1 502
+peacock_plant_LOD2 207
+peacock_plant_LOD3 6
 pine_LOD0 36468
 pine_LOD1 12374
 pine_LOD2 3164
@@ -886,6 +890,10 @@ pod_mahogany_LOD0 65296
 pod_mahogany_LOD1 18052
 pod_mahogany_LOD2 7577
 pod_mahogany_LOD3 6
+polka_dot_begonia_LOD0 5296
+polka_dot_begonia_LOD1 368
+polka_dot_begonia_LOD2 108
+polka_dot_begonia_LOD3 6
 pothos_LOD0 2604
 pothos_LOD1 794
 pothos_LOD2 261

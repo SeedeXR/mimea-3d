@@ -1,0 +1,55 @@
+# Houseplants: Peacock plant (Goeppertia makoyana, syn. Calathea makoyana), native to eastern Brazil. Clumping,
+# erect; pale green ovate leaves with dark green elliptic blotches along the veins and a dark margin; the same
+# pattern in reddish purple underneath; long slender reddish-purple petioles.
+# Sizes: 0.3-0.6 m tall, 0.2-0.3 m wide; leaves up to 30 cm, ovate, undulate (NC State
+# plants.ces.ncsu.edu/plants/goeppertia-makoyana; Melbourne HortFlora). NParks gives 10-12 cm leaves: 20 cm used.
+name = peacock_plant
+seed = 14
+height = 0.08
+height_var = 0.02
+base_radius = 0.012
+flare = 0.1
+levels = 2
+leaves_per_stem = 1
+leaf_start = 0.96
+leaf_size = 0.2
+leaf_size_var = 0.04
+leaf_aspect = 0.62
+leaf_shape = 0
+leaf_segments = 5
+leaf_bend = 15
+leaf_wave = 0.05
+leaf_waves = 4
+leaf_down_angle = 45
+leaf_atlas_cols = 2
+leaf_atlas_rows = 2
+leaf_gen = 1
+leaf_outline = 0
+leaf_veins = 10
+leaf_vein_width = 0.7
+leaf_variegation = 0.75
+leaf_var_type = 3
+leaf_var_color = 0.10 0.25 0.10
+leaf_back = 0.9
+leaf_back_color = 0.42 0.12 0.24
+leaf_gloss = 0.3
+leaf_color = 0.50 0.64 0.36
+leaf_vein_color = 0.30 0.44 0.22
+bark_color = 0.38 0.16 0.24
+
+[level0]
+length = 1
+taper = 0.3
+segments = 3
+branches = 12
+start = 0.4
+
+[level1]
+length = 4.4
+length_var = 1.2
+radius_ratio = 0.22
+down_angle = 22
+down_angle_var = 12
+gravity = 15
+taper = 0.4
+segments = 5

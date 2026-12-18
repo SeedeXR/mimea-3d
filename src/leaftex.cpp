@@ -90,6 +90,9 @@ Span blade(int outline, float y) {
             }
             break;
         }
+        case 6:  // oblique (Begonia 'angel wing'): handled per side in draw_cell; this is the wide side
+            s.outer = 0.96f * std::pow(std::sin(kPiF * std::pow(y, 0.62f)), 0.75f);
+            break;
         default:  // elliptic / ovate
             s.outer = 0.95f * std::pow(std::sin(kPiF * std::pow(y, 0.85f)), 0.75f);
     }
@@ -104,7 +107,8 @@ struct Key {
 
 void draw_cell(const Species& sp, int cell, uint32_t seed, int ox, int oy, int atlas_w, std::vector<float>& height,
                std::vector<uint8_t>& rgba) {
-    const int outline = std::clamp(sp.leaf_outline, 0, 5);
+    const int outline = std::clamp(sp.leaf_outline, 0, 6);
+    const float aspect = std::max(0.05f, sp.leaf_aspect);  // card width / length: keeps spots round in 3D
     const int veins = std::max(0, sp.leaf_veins);
     const float spacing = veins > 0 ? 0.85f / float(veins) : 1.0f;  // along y between secondary veins
     const float rise = outline == 3 ? 0.04f : 0.16f;  // how far a vein climbs toward the tip as it reaches the margin
@@ -113,9 +117,13 @@ void draw_cell(const Species& sp, int cell, uint32_t seed, int ox, int oy, int a
     const float vw = std::max(0.0f, sp.leaf_vein_width);
     for (int j = 0; j < cell; ++j) {
         const float y = 0.02f + 0.96f * (1.0f - (float(j) + 0.5f) / float(cell));  // row 0 = tip (top of image)
-        const Span s = blade(outline, y);
+        const Span s0 = blade(outline, y);
+        // Oblique blades: the narrow side is shorter at the base and reaches less far out.
+        Span narrow = s0;
+        if (outline == 6) narrow.outer = 0.62f * std::pow(std::sin(kPiF * std::pow(std::max(0.0f, (y - 0.12f) / 0.88f), 0.55f)), 0.9f);
         for (int i = 0; i < cell; ++i) {
             const float x = (float(i) + 0.5f) / float(cell) * 2.0f - 1.0f, ax = std::abs(x);
+            const Span& s = (outline == 6 && x > 0) ? narrow : s0;
             const size_t o = (size_t(oy + j) * size_t(atlas_w) + size_t(ox + i));
             // Coverage with a one-pixel soft edge (alpha-to-coverage and mipmaps stay clean).
             float a = std::clamp((s.outer - ax) / px + 0.5f, 0.0f, 1.0f);
@@ -157,6 +165,27 @@ void draw_cell(const Species& sp, int cell, uint32_t seed, int ox, int oy, int a
                     v = sstep(1.0f - 2.0f * sp.leaf_variegation, 1.0f - 2.0f * sp.leaf_variegation + 0.25f, b * 0.5f + 0.5f);
                 } else if (sp.leaf_var_type == 2) {  // margin band
                     v = sstep(1.0f - 0.35f * sp.leaf_variegation - 0.03f, 1.0f - 0.35f * sp.leaf_variegation, r);
+                } else if (sp.leaf_var_type == 3) {  // feathered (Calathea): ovals between veins, long/short alternating
+                    const float k = std::floor(vpos), along = std::abs(vfrac - 0.5f);
+                    const bool longer = (int(k) & 1) == 0;
+                    const float len = (longer ? 0.62f : 0.38f) * sp.leaf_variegation + 0.1f, cen = 0.08f + 0.5f * len;
+                    const float e = std::pow((r - cen) / (0.5f * len), 2.0f) + std::pow(along / 0.33f, 2.0f);
+                    v = in_vein_zone ? 1.0f - sstep(0.85f, 1.0f, e) : 0.0f;
+                    v = std::max(v, in_vein_zone ? (1.0f - sstep(0.0f, 1.5f, vdist)) * sstep(0.95f, 0.6f, r) * 0.8f : 0.0f);  // feather lines
+                    v = std::max(v, sstep(0.90f, 0.95f, r));  // dark margin band (G. makoyana)
+                } else if (sp.leaf_var_type == 4) {  // spots (Begonia maculata): round silver dots on a jittered grid
+                    const float gs = 16.0f;  // cells along the blade; across, scaled by the card's aspect (round spots)
+                    const float gx = (x + 1.0f) * 0.5f * aspect * gs, gy = y * gs;
+                    float best = 1e9f;
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            const int cx = int(std::floor(gx)) + dx, cy = int(std::floor(gy)) + dy;
+                            if (hash2(cx, cy, seed + 77) > 0.35f + 0.6f * sp.leaf_variegation) continue;  // density
+                            const float px2 = float(cx) + 0.2f + 0.6f * hash2(cx, cy, seed + 5), py2 = float(cy) + 0.2f + 0.6f * hash2(cx, cy, seed + 9);
+                            const float rad = 0.16f + 0.12f * hash2(cx, cy, seed + 3);
+                            best = std::min(best, std::hypot(gx - px2, gy - py2) / rad);
+                        }
+                    v = 1.0f - sstep(0.85f, 1.0f, best);
                 } else {  // marbled streaks running with the veins (pothos)
                     const float n = fbm(r * 4.0f + (x < 0 ? 17.0f : 0.0f), vpos * 1.3f + y * 3.0f, seed + 101);  // sides differ
                     v = sstep(1.0f - sp.leaf_variegation, 1.0f - sp.leaf_variegation + 0.08f, n);
@@ -219,7 +248,8 @@ LeafTextures make_leaf_textures(const Species& sp, int cell) {
     if (sp.leaf_gloss > 0) {  // glTF metallic-roughness: G = roughness, B = metallic
         const uint8_t rough = uint8_t(std::clamp(0.85f - 0.6f * sp.leaf_gloss, 0.05f, 1.0f) * 255.0f);
         t.roughness = {4, 4, std::vector<uint8_t>(64, 0)};
-        for (size_t i = 0; i < 16; ++i) t.roughness.rgba[i * 4 + 1] = rough, t.roughness.rgba[i * 4 + 3] = 255;
+        // Roughness in R and G (glTF reads G, USD/FBX read R), metallic B = 0.
+        for (size_t i = 0; i < 16; ++i) t.roughness.rgba[i * 4] = t.roughness.rgba[i * 4 + 1] = rough, t.roughness.rgba[i * 4 + 3] = 255;
     }
     std::lock_guard<std::mutex> lk(mu);
     if (cache.size() > 16) cache.clear();  // bounded: a session edits a handful of leaf designs

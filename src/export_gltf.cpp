@@ -123,6 +123,13 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
             int uv = b.add(uvf.data(), n * 8, 34962, 5126, n, "VEC2");
             std::string uv2;
             if (p.uv2.size() == 2 * n) uv2 = ",\"TEXCOORD_1\":" + std::to_string(b.add(p.uv2.data(), n * 8, 34962, 5126, n, "VEC2"));
+            std::string color;
+            if (p.col.size() == 3 * n) {  // COLOR_0 as normalized RGBA8 (glTF multiplies it with baseColor)
+                std::vector<uint8_t> c8(n * 4, 255);
+                for (size_t i = 0; i < n; ++i)
+                    for (int ch = 0; ch < 3; ++ch) c8[i * 4 + size_t(ch)] = uint8_t(std::clamp(p.col[i * 3 + size_t(ch)], 0.0f, 1.0f) * 255.0f + 0.5f);
+                color = ",\"COLOR_0\":" + std::to_string(b.add(c8.data(), n * 4, 34962, 5121, n, "VEC4", ",\"normalized\":true"));
+            }
             std::string tangent;
             if (!m.materials[size_t(p.material)].normal_texture.empty()) {
                 const std::vector<float> tan = tangents(p, uvf);
@@ -137,7 +144,7 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
                 idx = b.add(p.idx.data(), p.idx.size() * 4, 34963, 5125, p.idx.size(), "SCALAR");
             }
             prims += std::string(prims.empty() ? "" : ",") + "{\"attributes\":{\"POSITION\":" + std::to_string(pos) +
-                     ",\"NORMAL\":" + std::to_string(nrm) + tangent + ",\"TEXCOORD_0\":" + std::to_string(uv) + uv2 +
+                     ",\"NORMAL\":" + std::to_string(nrm) + tangent + color + ",\"TEXCOORD_0\":" + std::to_string(uv) + uv2 +
                      "},\"indices\":" + std::to_string(idx) + ",\"material\":" + std::to_string(p.material) + "}";
         }
         meshes += std::string(li ? "," : "") + "{\"name\":\"" + esc(m.name) + "_LOD" + std::to_string(li) +

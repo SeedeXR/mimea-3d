@@ -73,6 +73,14 @@ bool write_fbx(const Model& m, const std::string& path, bool binary, std::string
             ewind->SetReferenceMode(FbxGeometryElement::eDirect);
             ewind->GetDirectArray().Resize(int(verts));
         }
+        bool has_col = false;  // vertex colours: per-leaf variation + baked AO (parts without colours get white)
+        for (const Part& p : m.lods[li]) has_col |= p.col.size() == 3 * p.vertex_count() && !p.col.empty();
+        FbxGeometryElementVertexColor* ecol = has_col ? mesh->CreateElementVertexColor() : nullptr;
+        if (ecol) {
+            ecol->SetMappingMode(FbxGeometryElement::eByControlPoint);
+            ecol->SetReferenceMode(FbxGeometryElement::eDirect);
+            ecol->GetDirectArray().Resize(int(verts));
+        }
         FbxGeometryElementMaterial* em = mesh->CreateElementMaterial();
         em->SetMappingMode(FbxGeometryElement::eByPolygon);
         em->SetReferenceMode(FbxGeometryElement::eIndexToDirect);
@@ -90,6 +98,10 @@ bool write_fbx(const Model& m, const std::string& path, bool binary, std::string
                 en->GetDirectArray().SetAt(v, FbxVector4(p.nrm[i].x, p.nrm[i].y, p.nrm[i].z));
                 euv->GetDirectArray().SetAt(v, FbxVector2(p.uv[2 * i], p.uv[2 * i + 1]));
                 if (ewind) ewind->GetDirectArray().SetAt(v, FbxVector2(p.uv2[2 * i], p.uv2[2 * i + 1]));
+                if (ecol) {
+                    const bool c = p.col.size() == 3 * p.vertex_count();
+                    ecol->GetDirectArray().SetAt(v, c ? FbxColor(p.col[3 * i], p.col[3 * i + 1], p.col[3 * i + 2], 1.0) : FbxColor(1, 1, 1, 1));
+                }
             }
             for (size_t t = 0; t < p.idx.size(); t += 3) {
                 mesh->BeginPolygon(int(pi));  // material slot = part order on this node

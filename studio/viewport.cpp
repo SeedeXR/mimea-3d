@@ -18,13 +18,16 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNrm;
 layout(location = 2) in vec2 aUv;
 layout(location = 3) in vec2 aWind;   // x = sway weight (0 anchored .. 1 tips), y = phase
+layout(location = 4) in vec3 aCol;    // vertex colour: per-leaf variation x baked AO (white when absent)
 uniform mat4 uViewProj;
 uniform float uTime;
 uniform float uWindAmp;
 out vec3 vNrm;
 out vec2 vUv;
+out vec3 vCol;
 void main() {
     vec3 p = aPos;
+    vCol = aCol;
     float w = aWind.x * aWind.x * uWindAmp;
     float ph = aWind.y * 6.2831853;
     p.x += w * sin(uTime * 1.3 + ph + p.y * 0.15);
@@ -37,6 +40,7 @@ void main() {
 const char* kMeshFS = R"(#version 330 core
 in vec3 vNrm;
 in vec2 vUv;
+in vec3 vCol;
 out vec4 oColor;
 uniform vec3 uBase;
 uniform sampler2D uTex;
@@ -47,7 +51,7 @@ uniform int uFlat;
 uniform vec3 uFlatColor;
 uniform vec3 uSun;
 void main() {
-    vec4 c = vec4(uBase, 1.0);
+    vec4 c = vec4(uBase * vCol, 1.0);
     if (uHasTex == 1) { vec4 t = texture(uTex, vUv); c.rgb *= t.rgb; c.a = t.a; }
     if (uAlphaTest == 1 && c.a < 0.5) discard;
     if (uFlat == 1) { oColor = vec4(uFlatColor, 1.0); return; }
@@ -296,15 +300,18 @@ void GlViewport::set_model(const mimea::Model* m, const mimea::Species&, const s
     for (auto& [name, id] : generated_) glDeleteTextures(1, &id);
     generated_.clear();
     for (const auto& [file, img] : m->images)
-        if (file == m->materials[mimea::kLeaf].texture) generated_[file] = upload(img);  // the viewport shades without normal maps
+        if (file == m->materials[mimea::kLeaf].texture || file == m->materials[mimea::kLeafBack].texture)
+            generated_[file] = upload(img);  // colour maps only: the viewport shades without normal maps
     float ymin = 1e30f, ymax = -1e30f;
     for (const mimea::Mesh& mesh : m->lods) {
         std::vector<DrawPart> lod;
         for (const mimea::Part& p : mesh) {
             DrawPart d;
-            std::vector<float> v(p.vertex_count() * 10);
+            std::vector<float> v(p.vertex_count() * 13);
+            const bool has_col = p.col.size() == 3 * p.vertex_count();
             for (size_t i = 0; i < p.vertex_count(); ++i) {
-                float* o = &v[i * 10];
+                float* o = &v[i * 13];
+                o[10] = has_col ? p.col[3 * i] : 1.0f, o[11] = has_col ? p.col[3 * i + 1] : 1.0f, o[12] = has_col ? p.col[3 * i + 2] : 1.0f;
                 o[0] = p.pos[i].x, o[1] = p.pos[i].y, o[2] = p.pos[i].z;
                 o[3] = p.nrm[i].x, o[4] = p.nrm[i].y, o[5] = p.nrm[i].z;
                 o[6] = p.uv[2 * i], o[7] = p.uv[2 * i + 1];
@@ -320,10 +327,10 @@ void GlViewport::set_model(const mimea::Model* m, const mimea::Species&, const s
             glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(v.size() * sizeof(float)), v.data(), GL_STATIC_DRAW);
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, d.ebo);
             glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(p.idx.size() * 4), p.idx.data(), GL_STATIC_DRAW);
-            const GLsizei stride = 10 * sizeof(float);
-            const int sizes[4] = {3, 3, 2, 2};
+            const GLsizei stride = 13 * sizeof(float);
+            const int sizes[5] = {3, 3, 2, 2, 3};
             size_t off = 0;
-            for (GLuint a = 0; a < 4; ++a) {
+            for (GLuint a = 0; a < 5; ++a) {
                 glEnableVertexAttribArray(a);
                 glVertexAttribPointer(a, sizes[a], GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(off * sizeof(float)));
                 off += size_t(sizes[a]);

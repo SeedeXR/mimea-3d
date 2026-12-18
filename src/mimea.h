@@ -66,15 +66,23 @@ struct Species {
     float leaf_cup = 0;        // blade halves fold about the midrib, degrees: + V (grasses), - drooping A (banana)
     // Generated leaf texture (houseplants, hero foliage): replaces leaf_texture when leaf_gen = 1.
     int leaf_gen = 0;
-    int leaf_outline = 0;      // 0 elliptic, 1 cordate (heart), 2 sagittate (arrow), 3 lanceolate, 4 obovate (fiddle), 5 split (Monstera)
+    int leaf_outline = 0;      // 0 elliptic, 1 cordate (heart), 2 sagittate (arrow), 3 lanceolate, 4 obovate (fiddle), 5 split (Monstera), 6 oblique (Begonia)
     int leaf_veins = 7;        // secondary vein pairs
     float leaf_vein_width = 1.0f;  // relative vein width (Alocasia: bold)
     float leaf_vein_color[3] = {0.55f, 0.68f, 0.38f};
     float leaf_holes = 0;      // fenestrations and margin splits, 0..1 (Monstera)
     float leaf_variegation = 0;  // 0..1 amount of the second colour
-    int leaf_var_type = 0;     // 0 marbled streaks (pothos), 1 cross bands (snake plant), 2 margin band
+    int leaf_var_type = 0;     // 0 marbled (pothos), 1 cross bands (snake plant), 2 margin band, 3 feathered (Calathea), 4 spots (Begonia)
     float leaf_var_color[3] = {0.92f, 0.86f, 0.45f};
     float leaf_gloss = 0;      // 0 matte .. 1 glossy (roughness map)
+    // Two-tone leaves: the underside (abaxial) gets its own colour, e.g. purple under Alocasia or red under
+    // Begonia maculata. Leaves then become two single-sided layers (front + back), doubling leaf triangles.
+    float leaf_back = 0;       // 0 off .. 1 full back colour
+    // Vertex colours (engines multiply them with the material): no two leaves the same shade, and darker crown
+    // interiors and bases. On by default at moderate strength; both 0 = no vertex colours written.
+    float leaf_color_var = 0.35f;  // per-leaf lightness/hue variation, 0..1
+    float ao = 0.5f;               // baked ambient occlusion strength, 0..1
+    float leaf_back_color[3] = {0.45f, 0.18f, 0.30f};
     float leaf_wave = 0;       // margin ruffle amplitude, fraction of the half-width (maize, banana, kale)
     int leaf_waves = 4;        // ruffles per margin along the blade
     int basal_leaves = 0;      // rosette leaves from the ground (grasses, perennials, agave, water lily)
@@ -152,6 +160,8 @@ struct Part {  // one material's triangles
     std::vector<Vec3> pos, nrm;
     std::vector<float> uv;  // 2 per vertex
     std::vector<float> uv2; // TEXCOORD_1 / UV2: x = wind weight 0 (anchored) .. 1 (tips, leaves), y = sway phase 0..1
+    std::vector<float> col; // optional linear RGB multiplier per vertex (3 per vertex): per-leaf colour variation and
+                            // baked ambient occlusion; exported as COLOR_0 / displayColor / FBX vertex colours
     std::vector<uint32_t> idx;
     size_t vertex_count() const { return pos.size(); }
     size_t triangle_count() const { return idx.size() / 3; }
@@ -170,7 +180,7 @@ struct LodSettings {
 };
 std::vector<LodSettings> default_lods(int count);  // count clamped to 1..4
 
-enum MaterialId { kBark = 0, kLeaf = 1, kImpostor = 2, kFlower = 3, kFruit = 4, kMaterialCount = 5 };
+enum MaterialId { kBark = 0, kLeaf = 1, kImpostor = 2, kFlower = 3, kFruit = 4, kLeafBack = 5, kMaterialCount = 6 };
 struct Material {
     std::string name;
     float color[3];

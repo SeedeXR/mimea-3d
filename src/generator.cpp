@@ -584,7 +584,7 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
             const float cu = 1.0f / float(cols), cv = 1.0f / float(rows);
             const float u0 = float(cell % cols) * cu, v0 = float(cell / cols) * cv;
             Part& lp = mesh[kLeaf];
-            const size_t first = lp.pos.size();
+            const size_t first = lp.pos.size(), first_idx = lp.idx.size();
             // Blade form is close-up detail: LOD0 gets cup + ruffles (enough segments for ~4 vertices per
             // ruffle), LOD1 keeps only the cup, coarser LODs are flat. Distant leaves cost what they did.
             LeafForm form;
@@ -606,11 +606,60 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
                                           normalize(lp.pos[v] - crown, lp.nrm[v]) * sp.leaf_normal_round, lp.nrm[v]);
             lift_above_ground(lp, first);
             fill_wind(lp, 1.0f, hash01(i));
+            if (sp.leaf_color_var > 0 || sp.ao > 0) {  // one shade per leaf: lightness +-, a little warmer or cooler
+                lp.col.resize(lp.pos.size() * 3, 1.0f);
+                const float h1 = hash01(i * 2654435761ull + 17), h2 = hash01(i * 40503ull + 5);
+                const float light = 1.0f + sp.leaf_color_var * 0.35f * (h1 * 2.0f - 1.0f), warm = sp.leaf_color_var * 0.12f * (h2 * 2.0f - 1.0f);
+                for (size_t v = first; v < lp.pos.size(); ++v) {
+                    lp.col[3 * v] = light * (1.0f + warm), lp.col[3 * v + 1] = light, lp.col[3 * v + 2] = light * (1.0f - warm);
+                }
+            }
+            if (sp.leaf_back > 0 && sp.leaf_thickness <= 0) {  // underside layer: same vertices, flipped normals and winding
+                Part& bp = mesh[kLeafBack];
+                const uint32_t off = uint32_t(bp.pos.size()) - uint32_t(first);
+                for (size_t v = first; v < lp.pos.size(); ++v) {
+                    bp.pos.push_back(lp.pos[v]);
+                    bp.nrm.push_back(-lp.nrm[v]);
+                    bp.uv.push_back(lp.uv[2 * v]), bp.uv.push_back(lp.uv[2 * v + 1]);
+                    bp.uv2.push_back(lp.uv2[2 * v]), bp.uv2.push_back(lp.uv2[2 * v + 1]);
+                    if (!lp.col.empty()) bp.col.insert(bp.col.end(), {lp.col[3 * v], lp.col[3 * v + 1], lp.col[3 * v + 2]});
+                }
+                for (size_t k = first_idx; k + 2 < lp.idx.size(); k += 3)
+                    bp.idx.insert(bp.idx.end(), {lp.idx[k] + off, lp.idx[k + 2] + off, lp.idx[k + 1] + off});
+            }
         }
         const int lon = std::max(5, lod.radial_max * 2 / 3), lat = std::max(3, lod.radial_max / 2);  // 96 tris at LOD0
         for (size_t i = 0; i < sk.fruits.size(); ++i) {
             add_ellipsoid(mesh[kFruit], sk.fruits[i], lon, lat);
             fill_wind(mesh[kFruit], 0.9f, hash01(i + 991));
+        }
+    }
+    if ((sp.ao > 0 || sp.leaf_color_var > 0) && !lod.billboard) {
+        // Baked ambient occlusion: darker toward the middle of the leaf mass and near the ground. Cheap
+        // self-shadowing for real-time engines (they multiply COLOR_0 with the material).
+        Vec3 c{0, 0, 0};
+        size_t n = 0;
+        float top = 0;
+        for (const Part& p : mesh)
+            for (const Vec3& v : p.pos) top = std::max(top, v.y);
+        for (int m : {int(kLeaf), int(kLeafBack)})
+            for (const Vec3& v : mesh[size_t(m)].pos) c = c + v, ++n;
+        if (n) c = c * (1.0f / float(n));
+        else c = Vec3{0, 0.6f * top, 0};
+        float rad = 1e-3f;
+        for (int m : {int(kLeaf), int(kLeafBack)})
+            for (const Vec3& v : mesh[size_t(m)].pos) rad = std::max(rad, length(v - c));
+        if (!n) rad = std::max(0.5f * top, 1e-3f);
+        const float ground_h = std::max(0.05f, 0.12f * top) + sp.elevation;
+        for (Part& p : mesh) {
+            if (p.material == kImpostor || p.pos.empty()) continue;
+            p.col.resize(p.pos.size() * 3, 1.0f);
+            for (size_t v = 0; v < p.pos.size(); ++v) {
+                const float inner = std::clamp(1.0f - length(p.pos[v] - c) / rad, 0.0f, 1.0f);
+                const float ground = std::exp(-std::max(0.0f, p.pos[v].y) / ground_h);
+                const float k = (1.0f - sp.ao * 0.55f * std::pow(inner, 1.5f)) * (1.0f - sp.ao * 0.35f * ground);
+                for (int ch = 0; ch < 3; ++ch) p.col[3 * v + size_t(ch)] *= k;
+            }
         }
     }
     mesh.erase(std::remove_if(mesh.begin(), mesh.end(), [](const Part& p) { return p.idx.empty(); }), mesh.end());
@@ -626,6 +675,7 @@ Model build_model(const Species& sp, int lod_count) {
         {sp.name + "_impostor", {sp.leaf_color[0], sp.leaf_color[1], sp.leaf_color[2]}, true, false, "", "", ""},
         {sp.name + "_flower", {sp.flower_color[0], sp.flower_color[1], sp.flower_color[2]}, true, !sp.flower_texture.empty(), sp.flower_texture, "", ""},
         {sp.name + "_fruit", {sp.fruit_color[0], sp.fruit_color[1], sp.fruit_color[2]}, false, false, "", "", ""},
+        {sp.name + "_leaf_back", {sp.leaf_color[0], sp.leaf_color[1], sp.leaf_color[2]}, false, false, "", "", ""},
     };
     m.materials[kBark].normal_texture = sp.bark_normal;
     m.materials[kBark].roughness_texture = sp.bark_roughness;
@@ -650,6 +700,29 @@ Model build_model(const Species& sp, int lod_count) {
         if (!t.roughness.rgba.empty()) {
             lm.roughness_texture = sp.name + "_leaf_roughness.png";
             m.images.push_back({lm.roughness_texture, std::move(t.roughness)});
+        }
+    }
+    if (sp.leaf_back > 0 && sp.leaf_thickness <= 0) {  // underside: same textures, back colour; both layers single-sided
+        Material& front = m.materials[kLeaf];
+        Material& back = m.materials[kLeafBack];
+        const std::string name = back.name;
+        back = front;
+        back.name = name;
+        front.double_sided = back.double_sided = false;
+        for (int c = 0; c < 3; ++c) back.color[c] = front.color[c] + (sp.leaf_back_color[c] - front.color[c]) * sp.leaf_back;
+        if (sp.leaf_gen) {  // generated leaves: the underside is drawn in its own colours (same outline and holes),
+                            // because tinting the green top texture red only darkens it
+            Species sb = sp;
+            for (int c = 0; c < 3; ++c) {
+                const float k = sp.leaf_back;
+                sb.leaf_color[c] = sp.leaf_color[c] + (sp.leaf_back_color[c] - sp.leaf_color[c]) * k;
+                sb.leaf_var_color[c] = sp.leaf_var_color[c] + (sp.leaf_back_color[c] * 0.55f - sp.leaf_var_color[c]) * k;
+                sb.leaf_vein_color[c] = sp.leaf_vein_color[c] + (std::min(1.0f, sp.leaf_back_color[c] * 1.25f) - sp.leaf_vein_color[c]) * k;
+            }
+            LeafTextures bt = make_leaf_textures(sb, 512);
+            back.texture = sp.name + "_leaf_back.png";
+            for (int c = 0; c < 3; ++c) back.color[c] = sp.leaf_tint[c];
+            m.images.push_back({back.texture, std::move(bt.color)});
         }
     }
     if (m.lod_settings.back().billboard) {

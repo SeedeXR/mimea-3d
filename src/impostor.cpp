@@ -17,10 +17,10 @@ void rasterize(const Mesh& mesh, const Species& sp, Image& img, std::vector<floa
     const int W = img.width, H = img.height;
     const Vec3 light = normalize(Vec3{0.35f, 0.8f, 0.5f});
     for (const Part& p : mesh) {
-        const bool leaf = p.material == kLeaf || p.material == kFlower;  // two-sided lighting
-        const bool cut = p.material == kLeaf && sp.leaf_shape == 0;     // atlas cards: cut to ellipses
+        const bool leaf = p.material == kLeaf || p.material == kLeafBack || p.material == kFlower;  // two-sided lighting
+        const bool cut = (p.material == kLeaf || p.material == kLeafBack) && sp.leaf_shape == 0;  // atlas cards: cut to ellipses
         const bool spray = cut && sp.leaf_atlas_cols * sp.leaf_atlas_rows == 1 && !sp.leaf_texture.empty();
-        const float* base = p.material == kFlower ? sp.flower_color : p.material == kLeaf ? sp.leaf_color
+        const float* base = p.material == kFlower ? sp.flower_color : (p.material == kLeaf || p.material == kLeafBack) ? sp.leaf_color
                           : p.material == kFruit ? sp.fruit_color : sp.bark_color;
         for (size_t t = 0; t < p.idx.size(); t += 3) {
             const uint32_t i0 = p.idx[t], i1 = p.idx[t + 1], i2 = p.idx[t + 2];
@@ -33,7 +33,10 @@ void rasterize(const Mesh& mesh, const Species& sp, Image& img, std::vector<floa
             const int y0 = std::max(0, int(std::floor(std::min({ay, by, qy}))));
             const int y1 = std::min(H - 1, int(std::ceil(std::max({ay, by, qy}))));
             const Vec3 n = normalize(p.nrm[i0] + p.nrm[i1] + p.nrm[i2], p.nrm[i0]);
-            const float lit = 0.35f + 0.65f * (leaf ? std::fabs(dot(n, light)) : std::max(0.0f, dot(n, light)));
+            float lit = 0.35f + 0.65f * (leaf ? std::fabs(dot(n, light)) : std::max(0.0f, dot(n, light)));
+            if (p.col.size() == 3 * p.vertex_count())  // vertex colours (AO, per-leaf shade): luminance of the triangle's mean
+                lit *= (p.col[3 * i0] + p.col[3 * i0 + 1] + p.col[3 * i0 + 2] + p.col[3 * i1] + p.col[3 * i1 + 1] + p.col[3 * i1 + 2] +
+                        p.col[3 * i2] + p.col[3 * i2 + 1] + p.col[3 * i2 + 2]) / 9.0f;
             for (int y = y0; y <= y1; ++y)
                 for (int x = x0; x <= x1; ++x) {
                     const float px = float(x) + 0.5f, py = float(y) + 0.5f;

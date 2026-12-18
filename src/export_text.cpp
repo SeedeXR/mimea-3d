@@ -1,5 +1,6 @@
 // Text exporters: USD ASCII (.usda) and Wavefront OBJ. Streamed through a buffered FILE*
 // so memory stays flat regardless of mesh size.
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
@@ -39,12 +40,24 @@ bool write_usda(const Model& m, const std::string& path, std::string& err) {
     for (size_t i = 0; i < m.lod_settings.size(); ++i) std::fprintf(o, "%s%g", i ? ", " : "", double(m.lod_settings[i].screen_size));
     std::fprintf(o, "]\n    }\n)\n{\n    variantSet \"lod\" = {\n");
 
+    std::vector<bool> used(m.materials.size(), false);  // unused materials are not written
+    for (const Mesh& lod : m.lods)
+        for (const Part& p : lod) used[size_t(p.material)] = true;
     for (size_t li = 0; li < m.lods.size(); ++li) {
         std::fprintf(o, "        \"LOD%zu\" {\n            def Xform \"LOD%zu\"\n            {\n", li, li);
+        std::vector<std::string> names;  // unique prim names: two parts sharing a material must not merge
         for (const Part& p : m.lods[li]) {
             const Material& mt = m.materials[size_t(p.material)];
+            std::string name = usd_name(mt.name);
+            while (std::find(names.begin(), names.end(), name) != names.end()) name += "_" + std::to_string(names.size());
+            names.push_back(name);
+            Vec3 lo = p.pos.empty() ? Vec3{} : p.pos[0], hi = lo;
+            for (const Vec3& v : p.pos)
+                lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)}, hi = {std::max(hi.x, v.x), std::max(hi.y, v.y), std::max(hi.z, v.z)};
             std::fprintf(o, "                def Mesh \"%s\" (\n                    prepend apiSchemas = [\"MaterialBindingAPI\"]\n                )\n                {\n",
-                         usd_name(mt.name).c_str());
+                         name.c_str());
+            std::fprintf(o, "                    float3[] extent = [(%g, %g, %g), (%g, %g, %g)]\n", double(lo.x), double(lo.y), double(lo.z),
+                         double(hi.x), double(hi.y), double(hi.z));
             std::fprintf(o, "                    uniform bool doubleSided = %d\n                    int[] faceVertexCounts = [", mt.double_sided ? 1 : 0);
             for (size_t t = 0; t < p.triangle_count(); ++t) std::fputs(t ? ",3" : "3", o);
             std::fputs("]\n                    int[] faceVertexIndices = [", o);
@@ -56,9 +69,15 @@ bool write_usda(const Model& m, const std::string& path, std::string& err) {
             std::fputs("] (\n                        interpolation = \"vertex\"\n                    )\n                    texCoord2f[] primvars:st = [", o);
             for (size_t i = 0; i < p.vertex_count(); ++i) std::fprintf(o, "%s(%g,%g)", i ? "," : "", double(p.uv[2 * i]), double(p.uv[2 * i + 1]));
             std::fputs("] (\n                        interpolation = \"vertex\"\n                    )\n", o);
-            if (p.uv2.size() == 2 * p.vertex_count()) {  // wind weight + phase for engine sway shaders
-                std::fputs("                    texCoord2f[] primvars:mimea_wind = [", o);
+            if (p.uv2.size() == 2 * p.vertex_count()) {  // wind weight + phase (float2, not a UV set: DCCs import it as data)
+                std::fputs("                    float2[] primvars:mimea_wind = [", o);
                 for (size_t i = 0; i < p.vertex_count(); ++i) std::fprintf(o, "%s(%g,%g)", i ? "," : "", double(p.uv2[2 * i]), double(p.uv2[2 * i + 1]));
+                std::fputs("] (\n                        interpolation = \"vertex\"\n                    )\n", o);
+            }
+            if (p.col.size() == 3 * p.vertex_count()) {  // per-leaf variation + baked AO
+                std::fputs("                    color3f[] primvars:displayColor = [", o);
+                for (size_t i = 0; i < p.vertex_count(); ++i)
+                    std::fprintf(o, "%s(%.4g,%.4g,%.4g)", i ? "," : "", double(p.col[3 * i]), double(p.col[3 * i + 1]), double(p.col[3 * i + 2]));
                 std::fputs("] (\n                        interpolation = \"vertex\"\n                    )\n", o);
             }
             std::fprintf(o, "                    uniform token subdivisionScheme = \"none\"\n"
@@ -68,7 +87,9 @@ bool write_usda(const Model& m, const std::string& path, std::string& err) {
         std::fputs("            }\n        }\n", o);
     }
     std::fprintf(o, "    }\n\n    def Scope \"Materials\"\n    {\n");
-    for (const Material& mt : m.materials) {
+    for (size_t mi = 0; mi < m.materials.size(); ++mi) {
+        if (!used[mi]) continue;
+        const Material& mt = m.materials[mi];
         const std::string n = usd_name(mt.name), base = "/" + root + "/Materials/" + n;
         std::fprintf(o, "        def Material \"%s\"\n        {\n            token outputs:surface.connect = <%s/Surface.outputs:surface>\n\n"
                         "            def Shader \"Surface\"\n            {\n                uniform token info:id = \"UsdPreviewSurface\"\n"
