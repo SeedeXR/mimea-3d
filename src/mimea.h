@@ -241,7 +241,9 @@ bool read_image(const std::string& path, Image& out);
 
 // Orthographic side view of `mesh` (flat shaded, leaf cells cut to ellipses) framed exactly like
 // the billboard quads: x in [cx-w, cx+w], y in [ymin, ymax], from build_lod's billboard bounds.
-Image bake_impostor(const Mesh& mesh, const Skeleton& sk, const Species& sp, int size);
+// Three views (one per crossed billboard quad, azimuth 0/60/120 degrees) in a 3:1 atlas of `size`-px cells.
+// normal_map (optional) receives the matching tangent-space normals (T = quad side, B = up, N = quad normal).
+Image bake_impostor(const Mesh& mesh, const Skeleton& sk, const Species& sp, int size, Image* normal_map = nullptr);
 // Orthographic flat-shaded view of `mesh` ("eyes" for agents and CI). view_dir points from the plant to
 // the camera: front {0,0,1}, side {1,0,0}, top {0,1,0} (up = -Z), iso {1,0.8,1}. Framed to the mesh with
 // a 5% margin on an opaque `bg` background. No texture sampling; leaf cards use the impostor cut-outs.

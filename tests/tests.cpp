@@ -168,7 +168,7 @@ static void test_leaf_textures(const fs::path& out) {
     sp.leaf_outline = 1;
     const Model m = build_model(sp, 4);
     CHECK(m.materials[kLeaf].texture == "leafy_leaf.png" && m.materials[kLeaf].normal_texture == "leafy_leaf_normal.png" &&
-          m.materials[kLeaf].alpha_mask && m.images.size() == 3);
+          m.materials[kLeaf].alpha_mask && m.images.size() == 4);  // leaf colour, normal, roughness + impostor normal
     std::string err;
     CHECK(write_glb(m, (out / "leafy.glb").string(), err));
     const std::string g = slurp(out / "leafy.glb");
@@ -271,17 +271,31 @@ static void test_exporters(const fs::path& out) {
     for (int i = 0; i < 4; ++i) CHECK(fs::exists(out / ("oak_LOD" + std::to_string(i) + ".obj")));
     CHECK(fs::exists(out / "oak.mtl"));
 
-    CHECK(m.impostor.width == 512 && m.impostor.rgba.size() == 512u * 512u * 4u);
+    CHECK(m.impostor.width == 3 * 512 && m.impostor.height == 512 && m.impostor.rgba.size() == 3u * 512u * 512u * 4u);  // 3 views
     size_t opaque = 0;
     for (size_t i = 3; i < m.impostor.rgba.size(); i += 4) opaque += m.impostor.rgba[i] == 255;
-    CHECK(opaque > 512u * 512u / 50 && opaque < 512u * 512u);  // something drawn, background clear
+    CHECK(opaque > 3u * 512u * 512u / 50 && opaque < 3u * 512u * 512u);  // something drawn, background clear
+    {  // the three views are different projections of the plant, not one image repeated
+        auto cell = [&](int c) {
+            std::vector<uint8_t> a;
+            for (int y = 0; y < 512; ++y) a.insert(a.end(), m.impostor.rgba.begin() + (y * 1536 + c * 512) * 4, m.impostor.rgba.begin() + (y * 1536 + c * 512 + 512) * 4);
+            return a;
+        };
+        CHECK(cell(0) != cell(1) && cell(1) != cell(2));
+        const Image* nm = nullptr;
+        for (const auto& [f, img] : m.images) if (f == "oak_impostor_normal.png") nm = &img;
+        CHECK(nm && nm->width == 1536 && m.materials[kImpostor].normal_texture == "oak_impostor_normal.png");
+        bool facing = nm != nullptr;
+        for (size_t i = 2; nm && i < nm->rgba.size(); i += 4) facing &= nm->rgba[i] >= 128;  // normals face the camera
+        CHECK(facing);
+    }
     CHECK(write_png(m.impostor, (out / "oak_impostor.png").string(), err));
     std::string png = slurp(out / "oak_impostor.png");
-    CHECK(png.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0 && png.size() < 512u * 512u * 4u / 2);  // deflate-compressed
+    CHECK(png.compare(0, 8, "\x89PNG\r\n\x1a\n") == 0 && png.size() < 3u * 512u * 512u * 4u / 2);  // deflate-compressed
     {  // decodes to exactly the pixels written
         int w = 0, h = 0, n = 0;
         unsigned char* px = stbi_load((out / "oak_impostor.png").string().c_str(), &w, &h, &n, 4);
-        CHECK(px && w == 512 && h == 512 && std::memcmp(px, m.impostor.rgba.data(), m.impostor.rgba.size()) == 0);
+        CHECK(px && w == 1536 && h == 512 && std::memcmp(px, m.impostor.rgba.data(), m.impostor.rgba.size()) == 0);
         stbi_image_free(px);
     }
 

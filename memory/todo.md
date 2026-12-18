@@ -36,11 +36,11 @@ Legend:
 - [x] ez-tree review (MIT, github.com/dgreenheck/ez-tree, eztree.dev): adopted crossed leaf cards, rounded canopy normals, growth force, world-scaled bark UVs, roughness maps, wind weights (UV2), tints, leaf spray textures and 11 CC0 ambientCG barks. Re-implemented in C++, no code copied.
 - [x] ~~Live editor like eztree.dev~~ Delivered as Mimea Studio (Dear ImGui desktop: sliders, seed, LOD/compare, triangle/time stats). A WebAssembly build stays optional.
 - [ ] Engine wind shaders that read UV2 (Unity Shader Graph subgraph, Unreal material function, Blender geometry nodes).
-- [ ] Autumn and seasonal variants (aspen spray texture is already downloaded).
+- [x] Autumn and seasonal variants: any deciduous preset with `season` > 0.
 - [x] Bark textures: 15 CC0 sets (Poly Haven ×4, ambientCG ×11); leaf sprays: ez-tree oak/ash/aspen/pine (MIT).
 - [ ] Read the PlantFactory user manual (`app/Documentation/TPF Documentation.pdf`; needs pdftotext) for the feature list, and compare features, not data.
 - [x] Stem end caps (blunt tips are domed).
-- [ ] Flower centre disc (daisy, sunflower) and cattail/spike heads.
+- [x] Flower centre disc (`flower_disc`). Cattail/spike heads: `fruit_axis` already covers them.
 
 ## M0.7 - Mimea 0.2: rename, studio, harness (2026-12-18, in progress)
 - [x] Rename Sylva -> Mimea everywhere (code, binaries, env vars MIMEA_*, MCP server, integrations, docs). Historical handover entries are kept as written.
@@ -58,7 +58,7 @@ Legend:
 - [ ] Linux release DEBs on the oldest supported distro (ubuntu-22.04 runner) so glibc requirements stay low; AppImage.
 - [x] ~~Decide the public dataset download URL~~ The dataset is public (2026-12-19); in-app Download (curl-based, resumable) and page link use it.
 - [x] Houseplants: procedural leaf textures (outline, veins, fenestration, variegation, gloss) and 8 houseplant presets + taro, sizes from cited sources.
-- [ ] Two-tone leaves (abaxial colour: Alocasia purple undersides) need a back-face material per engine; Begonia/Calathea patterns.
+- [x] Two-tone leaves (`leaf_back`): single-sided back layer, own underside texture for generated leaves; Calathea (feathered) and Begonia (spots) patterns.
 - [x] Houseplants uploaded. Rule (user): core plants publish automatically with `scripts/publish_hf.py`; PlantFactory-catalog equivalents never (local use only, removed from the dataset).
 - [x] `break_below`: self-pruning stubs under the live crown (catalog forest variants).
 - [ ] Verify the in-app download on Windows (curl.exe from System32) and Linux desktops by hand; CI covers it with file:// URLs only.
@@ -71,18 +71,18 @@ Legend:
 - [ ] Maya 2025+: FBX LOD group → `lodGroup`; USD variant switching via mayaUsd. UNTESTED.
 - [ ] Windows build with MSVC, with and without the FBX SDK (`libfbxsdk-md.lib` path glob is UNVERIFIED).
 - [ ] Linux build with the FBX SDK (library path layout UNVERIFIED).
-- [ ] Run `usdchecker` on the .usda output (OpenUSD tools not installed here).
+- [x] OpenUSD 26.11 validators: 0 errors on 6 representative files; follow-ups applied (extent, float2 wind, displayColor, unused materials, unique names).
 - [x] `codebase/` is the git repo SeedeXR/mimea-3d; CI builds, tests and packages on macOS, Windows and Linux.
 
 ## M2 - Quality
-- [ ] Multi-view impostor (one view per crossed quad, or an octahedral atlas) plus a normal map for the impostor.
-- [ ] Configurable impostor resolution. (Compressed PNG done: stb_image_write, ~90 KB.)
+- [x] Multi-view impostor: one view per crossed quad (3:1 atlas) plus a tangent-space impostor normal map. (Octahedral atlas: not needed so far.)
+- [x] Configurable impostor resolution (`impostor_size`, px per view); compressed PNG.
 - [x] Bark normal/roughness maps in materials (`bark_normal`, `bark_roughness`; used by baobab, fever tree and others).
-- [ ] Atlas cell orientation parameter, so LeafSet030 (sideways oak leaves) and Foliage001 (grass) become usable.
-- [ ] Conifer needle-cluster texture (PineNeedles001 is dead brown needles, so conifers are untextured cards for now).
-- [ ] Branch-collar blending and trunk root flare geometry.
+- [x] Atlas cell orientation (`leaf_atlas_rotate`).
+- [x] Generated conifer needle sprays (`leaf_outline = 7`), used by spruce and its catalog relatives.
+- [x] Branch collars (`collar`) and surface roots (`roots`, `root_reach`, `root_thickness`).
 - [ ] Wind: per-vertex hierarchy weights in vertex colours (engine-agnostic sway).
-- [ ] Seasonal variation (leaf colour or density curves).
+- [x] Seasons (`deciduous`, `season`, `autumn_color`): turning per cell/leaf, leaf fall, recoloured photo textures.
 
 ## M3 - Data-driven calibration
 - [ ] Fit `length`, `down_angle` and `branches` per genus against the Quercus TLS point clouds (`datasets/scans`).
@@ -90,6 +90,6 @@ Legend:
 - [ ] Crown-radius allometry from Tallo (`crown_radius_m`) as a validation metric in tests.
 
 ## M4 - Performance
-- [ ] Reserve vertex buffers from the skeleton counts (profile first).
-- [ ] Parallel batch generation (`mimea batch dir/`) with one plant per thread.
+- [x] ~~Reserve vertex buffers~~ Profiled first: build_lod is ~1% of the time, so not worth it. The real hotspots were the impostor bake (~70%, now 1.67x faster: incremental edge functions, depth test first) and PNG deflate (~17%).
+- [x] `mimea batch <dir>`: one plant per thread, byte-identical to serial, 5.3x faster on 10 cores (ctest `cli_batch`).
 - [ ] Binary USD (.usdc) when OpenUSD is available, since usda is ~11 MB of text for oak.

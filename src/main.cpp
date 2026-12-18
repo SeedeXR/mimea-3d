@@ -1,6 +1,8 @@
 // mimea CLI: generate a plant from a species preset and export its LODs.
 #include <algorithm>
 #include <chrono>
+#include <thread>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -348,7 +350,131 @@ int cmd_verify(int argc, char** argv) {
 
 }  // namespace
 
+// Writes the generated images and every requested format of `model` into out_dir. Returns 0, or 1 (I/O) / 2
+// (unknown format) with err set. Shared by single generation and `batch`.
+int export_model(const mimea::Model& model, const std::string& out_dir, const std::string& formats, std::vector<std::string>& files,
+                 std::string& err) {
+    std::error_code ec;
+    std::filesystem::create_directories(out_dir, ec);
+    if (ec) return err = "cannot create " + out_dir + ": " + ec.message(), 1;
+    const std::string base = (std::filesystem::path(out_dir) / model.name).string();
+    if (!model.impostor.rgba.empty()) {
+        const std::string png = base + "_impostor.png";
+        if (!mimea::write_png(model.impostor, png, err)) return 1;
+        files.push_back(png);
+    }
+    for (const auto& [file, img] : model.images) {  // generated leaf / autumn textures
+        const std::string p = (std::filesystem::path(out_dir) / file).string();
+        if (!mimea::write_png(img, p, err)) return 1;
+        files.push_back(p);
+    }
+    std::stringstream list(formats);
+    for (std::string f; std::getline(list, f, ',');) {
+        bool ok;
+        std::string file;
+        if (f == "glb") ok = mimea::write_glb(model, file = base + ".glb", err);
+        else if (f == "usda") ok = mimea::write_usda(model, file = base + ".usda", err);
+        else if (f == "obj") {
+            ok = mimea::write_obj(model, base + ".obj", err);
+            for (size_t i = 0; ok && i + 1 < model.lods.size(); ++i) files.push_back(base + "_LOD" + std::to_string(i) + ".obj");
+            file = base + "_LOD" + std::to_string(model.lods.size() - 1) + ".obj";
+        }
+        else if (f == "fbx") ok = mimea::write_fbx(model, file = base + ".fbx", true, err);
+        else if (f == "fbx-ascii") ok = mimea::write_fbx(model, file = base + "_ascii.fbx", false, err);
+        else return err = "unknown format '" + f + "'", 2;
+        if (!ok) return 1;
+        files.push_back(file);
+    }
+    return 0;
+}
+
+// mimea batch <dir|preset...> [-o out] [-f formats] [-l lods] [-t root] [-j threads] [-r] [--json]
+// One plant per thread (the core is re-entrant; the leaf-texture cache is mutex-guarded).
+int cmd_batch(int argc, char** argv) {
+    std::vector<std::string> inputs;
+    std::string out_dir = "out", formats = "glb", texture_root;
+    int lods = 4, jobs = int(std::max(1u, std::thread::hardware_concurrency()));
+    bool json = false, recursive = false;
+    for (int i = 2; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto value = [&]() -> const char* { return i + 1 < argc ? argv[++i] : nullptr; };
+        const char* v = nullptr;
+        if (a == "-h" || a == "--help") {
+            std::printf("usage: mimea batch <dir|preset.species...> [-o out] [-f glb,usda,obj,fbx,fbx-ascii] [-l lods] [-t texture-root]\n"
+                        "                   [-j threads] [-r] [--json]\n  -r  include sub-folders of a directory\n");
+            return 0;
+        }
+        if (a == "--json") json = true;
+        else if (a == "-r" || a == "--recursive") recursive = true;
+        else if ((a == "-o" || a == "--out") && (v = value())) out_dir = v;
+        else if ((a == "-f" || a == "--formats") && (v = value())) formats = v;
+        else if ((a == "-l" || a == "--lods") && (v = value())) lods = std::atoi(v);
+        else if ((a == "-t" || a == "--texture-root") && (v = value())) texture_root = v;
+        else if ((a == "-j" || a == "--jobs") && (v = value())) jobs = std::max(1, std::atoi(v));
+        else if (!a.empty() && a[0] != '-') inputs.push_back(a);
+        else return std::fprintf(stderr, "error: bad argument '%s'\n", a.c_str()), 2;
+    }
+    if (inputs.empty() || lods < 1 || lods > 4) return std::fprintf(stderr, "usage: mimea batch <dir|preset...> [options] (see --help)\n"), 2;
+    std::vector<std::string> presets;
+    std::error_code ec;
+    for (const std::string& in : inputs) {
+        if (fs::is_directory(in, ec)) {
+            auto add = [&](const fs::directory_entry& e) {
+                if (e.is_regular_file() && (e.path().extension() == ".species" || e.path().extension() == ".mimea")) presets.push_back(e.path().string());
+            };
+            if (recursive) for (const auto& e : fs::recursive_directory_iterator(in, ec)) add(e);
+            else for (const auto& e : fs::directory_iterator(in, ec)) add(e);
+        } else {
+            presets.push_back(in);
+        }
+    }
+    std::sort(presets.begin(), presets.end());
+    struct Row { std::string name, error; double ms = 0; size_t tris = 0; };
+    std::vector<Row> rows(presets.size());
+    std::atomic<size_t> next{0};
+    const auto t0 = std::chrono::steady_clock::now();
+    auto worker = [&] {
+        for (size_t i; (i = next++) < presets.size();) {
+            Row& r = rows[i];
+            mimea::Species sp;
+            std::string err;
+            if (!mimea::load_species(presets[i], sp, err)) { r.name = presets[i], r.error = err; continue; }
+            r.name = sp.name;
+            for (std::string* t : {&sp.bark_texture, &sp.leaf_texture, &sp.flower_texture, &sp.bark_normal, &sp.bark_roughness})
+                if (!t->empty()) *t = texture_root + *t;
+            const auto a = std::chrono::steady_clock::now();
+            const mimea::Model model = mimea::build_model(sp, lods, out_dir);
+            r.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count();
+            for (const auto& p : model.lods[0]) r.tris += p.triangle_count();
+            std::vector<std::string> files;
+            if (export_model(model, out_dir, formats, files, err) != 0) r.error = err;
+        }
+    };
+    std::vector<std::thread> pool;
+    for (int k = 0; k < std::min<int>(jobs, int(presets.size())); ++k) pool.emplace_back(worker);
+    for (std::thread& t : pool) t.join();
+    const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    size_t failed = 0;
+    for (const Row& r : rows) failed += !r.error.empty();
+    if (json) {
+        std::printf("{\"plants\":%zu,\"failed\":%zu,\"threads\":%d,\"total_ms\":%.1f,\"peak_rss_mb\":%.1f,\"results\":[", rows.size(), failed,
+                    std::min<int>(jobs, int(presets.size())), total, peak_rss_mb());
+        for (size_t i = 0; i < rows.size(); ++i)
+            std::printf("%s{\"preset\":\"%s\",\"name\":\"%s\",\"generate_ms\":%.2f,\"lod0_triangles\":%zu,\"error\":\"%s\"}", i ? "," : "",
+                        jesc(presets[i]).c_str(), jesc(rows[i].name).c_str(), rows[i].ms, rows[i].tris, jesc(rows[i].error).c_str());
+        std::printf("]}\n");
+    } else {
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].error.empty()) std::printf("  ok   %-40s %8.1f ms %9zu tris\n", rows[i].name.c_str(), rows[i].ms, rows[i].tris);
+            else std::printf("  FAIL %-40s %s\n", presets[i].c_str(), rows[i].error.c_str());
+        std::printf("%zu plants, %zu failed, %d threads, %.1f s total, peak RSS %.1f MB\n", rows.size(), failed,
+                    std::min<int>(jobs, int(presets.size())), total / 1000.0, peak_rss_mb());
+    }
+    return failed ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc > 1 && std::strcmp(argv[1], "batch") == 0) return cmd_batch(argc, argv);
     if (argc > 1 && (std::strcmp(argv[1], "render") == 0 || std::strcmp(argv[1], "verify") == 0)) {
         for (int i = 2; i + 1 < argc; ++i)  // shared logging flags
             if (std::strcmp(argv[i], "--log-level") == 0) {
@@ -412,39 +538,8 @@ int main(int argc, char** argv) {
     mimea::Model model = mimea::build_model(sp, lods, out_dir);
     const auto t1 = std::chrono::steady_clock::now();
 
-    std::error_code ec;
-    std::filesystem::create_directories(out_dir, ec);
-    if (ec) return std::fprintf(stderr, "error: cannot create %s: %s\n", out_dir.c_str(), ec.message().c_str()), 1;
-    const std::string base = (std::filesystem::path(out_dir) / sp.name).string();
-
     std::vector<std::string> files;
-    if (!model.impostor.rgba.empty()) {
-        const std::string png = (std::filesystem::path(out_dir) / (sp.name + "_impostor.png")).string();
-        if (!mimea::write_png(model.impostor, png, err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
-        files.push_back(png);
-    }
-    for (const auto& [file, img] : model.images) {  // generated leaf textures
-        const std::string p = (std::filesystem::path(out_dir) / file).string();
-        if (!mimea::write_png(img, p, err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
-        files.push_back(p);
-    }
-    std::stringstream list(formats);
-    for (std::string f; std::getline(list, f, ',');) {
-        bool ok;
-        std::string file;
-        if (f == "glb") ok = mimea::write_glb(model, file = base + ".glb", err);
-        else if (f == "usda") ok = mimea::write_usda(model, file = base + ".usda", err);
-        else if (f == "obj") {
-            ok = mimea::write_obj(model, base + ".obj", err);
-            for (size_t i = 0; ok && i + 1 < model.lods.size(); ++i) files.push_back(base + "_LOD" + std::to_string(i) + ".obj");
-            file = base + "_LOD" + std::to_string(model.lods.size() - 1) + ".obj";
-        }
-        else if (f == "fbx") ok = mimea::write_fbx(model, file = base + ".fbx", true, err);
-        else if (f == "fbx-ascii") ok = mimea::write_fbx(model, file = base + "_ascii.fbx", false, err);
-        else return std::fprintf(stderr, "error: unknown format '%s'\n", f.c_str()), 2;
-        if (!ok) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
-        files.push_back(file);
-    }
+    if (const int rc = export_model(model, out_dir, formats, files, err); rc != 0) return std::fprintf(stderr, "error: %s\n", err.c_str()), rc;
     const auto t2 = std::chrono::steady_clock::now();
     const double gen_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     const double exp_ms = std::chrono::duration<double, std::milli>(t2 - t1).count();

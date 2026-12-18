@@ -594,7 +594,8 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
             float a = kPi * float(i) / 3.0f;
             Vec3 side{std::cos(a) * w, 0, std::sin(a) * w};
             // Up-biased normals: crossed quads light evenly instead of one side going black.
-            add_quad(mesh[kImpostor], o, side, up, normalize(normalize(cross(side, up)) * 0.3f + Vec3{0, 1, 0}));
+            add_quad(mesh[kImpostor], o, side, up, normalize(normalize(cross(side, up)) * 0.3f + Vec3{0, 1, 0}),
+                     float(i) / 3.0f, 0.0f, float(i + 1) / 3.0f, 1.0f);  // its own view in the 3:1 impostor atlas
         }
         Part& bb = mesh[kImpostor];  // bottom vertices anchored, top sways a little
         for (size_t v = 0; v < bb.pos.size(); ++v) bb.uv2.insert(bb.uv2.end(), {bb.pos[v].y > o.y + 0.5f * up.y ? 0.3f : 0.0f, 0.0f});
@@ -843,7 +844,10 @@ Model build_model(const Species& sp, int lod_count, const std::string& texture_b
         Species isp = sp;  // the billboard shows the season's colour too
         if (sp.deciduous && sp.season > 0)
             for (int c = 0; c < 3; ++c) isp.leaf_color[c] += (sp.autumn_color[c] - sp.leaf_color[c]) * std::min(1.0f, sp.season * 1.2f);
-        m.impostor = bake_impostor(m.lods.size() > 1 ? m.lods[1] : m.lods[0], sk, isp, std::clamp(sp.impostor_size, 32, 4096));
+        Image inrm;
+        m.impostor = bake_impostor(m.lods.size() > 1 ? m.lods[1] : m.lods[0], sk, isp, std::clamp(sp.impostor_size, 32, 4096), &inrm);
+        m.materials[kImpostor].normal_texture = sp.name + "_impostor_normal.png";
+        m.images.push_back({m.materials[kImpostor].normal_texture, std::move(inrm)});
         m.materials[kImpostor].texture = sp.name + "_impostor.png";  // written next to the model
         m.materials[kImpostor].alpha_mask = true;
         m.materials[kImpostor].color[0] = m.materials[kImpostor].color[1] = m.materials[kImpostor].color[2] = 1.0f;
