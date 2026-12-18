@@ -116,6 +116,9 @@ if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_FOUND)
     add_test(NAME mcp_e2e COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_mcp.py $<TARGET_FILE:mimea>)
+    # Crown radius / height vs Tallo genus p5-p95; skips (passes) without datasets/traits/Tallo.csv.
+    add_test(NAME allometry_tallo COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_allometry.py
+             $<TARGET_FILE:mimea> ${CMAKE_SOURCE_DIR}/datasets)
   endif()
 endif()
 
