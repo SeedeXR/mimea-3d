@@ -4,6 +4,24 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1j: 2026-12-19 01:05 → 01:16 (requests: "made the data public"; "add a download button inside mimea")
+
+### Built
+- `studio/downloader.*` + `run_process` (platform.*): in-app dataset download via system curl; Download section in "Set up datasets" (folder checkboxes with sizes, destination picker, progress bar with files/MB/speed, cancel, resume, error text); status-bar progress chip; main loop keeps redrawing while downloading.
+- CMake `MIMEA_DATASET_REPO` (default the public dataset) and `MIMEA_DATASET_URL`.
+- `App::setting()` read accessor.
+
+### Bugs (root cause → fix)
+1. Listing failure accepted: curl 8.14.1 exits 0 after a failed file:// transfer when `--retry` is set (reproduced in a shell), and a stale listing from the previous run was then parsed. Listing file deleted before each fetch; must exist and name files. Caught by the new e2e test (its first version passed for the wrong reason; tightened to assert the error text).
+2. `settings.ini` filled with empty keys: reads used `map::operator[]`. Now `setting()`; test asserts reading never inserts.
+
+### Verification
+- Unit: `parse_hf_tree` (dirs skipped, nested lfs ignored, escapes), `url_path`. E2E with real curl over file:// (CI-safe): full download, completion flag once, no .part/work dir left, second run skips all 3 files, size mismatch rejected, missing listing rejected.
+- Live HF: listing textures = 122 files / 108.9 MB in one response; batch of 6 with the app's exact curl args, sizes exact. In-app (temporary env patch, reverted): 122 files / 104 MB in 64 s, then datasets switched automatically (121 textures).
+- ctest 8/8.
+
+---
+
 ## Session 1i: 2026-12-19 01:03 (request: "for the 3d view grid, make it like the one in blender")
 
 ### Built

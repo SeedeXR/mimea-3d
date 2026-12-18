@@ -110,6 +110,73 @@ void pick_folder(UiState& ui, std::string& target) {
     if (auto p = native([&] { return ui.dialogs->pick_folder(target); })) target = *p;
 }
 
+// In-app dataset download: choose folders and destination, then progress with cancel. On success
+// App::update switches to the new folder. Nothing here blocks: curl runs on a worker thread.
+void draw_download(App& app, UiState& ui) {
+    const auto& groups = dataset_groups();
+    if (ui.download_groups.size() != groups.size()) {
+        ui.download_groups.clear();
+        for (const DatasetGroup& g : groups) ui.download_groups.push_back(g.default_on);
+    }
+    if (ui.download_dest.empty()) {
+        const std::string saved = app.setting("download_dir");
+        ui.download_dest = saved.empty() ? default_download_dir() : saved;
+    }
+    if (std::strlen(MIMEA_DATASET_REPO) == 0) {
+        ImGui::TextDisabled(ICON_TERMINAL_SQUARE "  python3 scripts/fetch_datasets.py");
+        return;
+    }
+    const DatasetDownloader::Progress p = app.download.progress();
+    using S = DatasetDownloader::State;
+    if (p.state == S::Listing || p.state == S::Downloading) {
+        const float frac = p.bytes_total ? float(double(p.bytes_done) / double(p.bytes_total)) : 0.0f;
+        char overlay[96];
+        std::snprintf(overlay, sizeof overlay, "%s", p.state == S::Listing ? "Listing files..." : "");
+        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, tok::kAccent);
+        ImGui::ProgressBar(p.state == S::Listing ? -1.0f * float(ImGui::GetTime()) : frac, ImVec2(-1, 0), overlay);
+        ImGui::PopStyleColor();
+        if (p.state == S::Downloading)
+            ImGui::TextDisabled("%zu / %zu files   %s / %s   %s/s", p.files_done, p.files_total, human_bytes(p.bytes_done).c_str(),
+                                human_bytes(p.bytes_total).c_str(), human_bytes(uintmax_t(p.bytes_per_s)).c_str());
+        if (ImGui::Button(ICON_CIRCLE_X "  Cancel")) app.download.cancel();
+        ImGui::SameLine();
+        ImGui::TextDisabled("You can close this dialog; the download continues.");
+        return;
+    }
+    for (size_t i = 0; i < groups.size(); ++i) {
+        bool on = ui.download_groups[i];
+        char label[160];
+        std::snprintf(label, sizeof label, "%s   %s", groups[i].label, groups[i].approx_size);
+        if (w::checkbox(label, &on)) ui.download_groups[i] = on;
+    }
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 26);
+    ImGui::InputText("##dldest", &ui.download_dest);
+    ImGui::SetItemTooltip("Download folder (created if missing)");
+    ImGui::SameLine(0, 4);
+    if (icon_button(ICON_FOLDER_SEARCH, "Choose download folder...", false, ui.dialogs != nullptr)) pick_folder(ui, ui.download_dest);
+    std::vector<std::string> chosen;
+    for (size_t i = 0; i < groups.size(); ++i)
+        if (ui.download_groups[i]) chosen.push_back(groups[i].key);
+    const bool can = !chosen.empty() && !ui.download_dest.empty();
+    if (!can) ImGui::BeginDisabled();
+    ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(74, 222, 128, 70));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(74, 222, 128, 110));
+    const bool go = ImGui::Button(p.state == S::Failed || p.state == S::Cancelled ? ICON_HARD_DRIVE_DOWNLOAD "  Resume download"
+                                                                                : ICON_HARD_DRIVE_DOWNLOAD "  Download");
+    ImGui::PopStyleColor(2);
+    if (!can) ImGui::EndDisabled();
+    if (go) {
+        app.settings["download_dir"] = ui.download_dest;
+        app.save_settings();
+        app.download.start(DatasetDownloader::hugging_face(MIMEA_DATASET_REPO, ui.download_dest, chosen));
+    }
+    ImGui::SameLine();
+    ImGui::TextLinkOpenURL("Open dataset page", MIMEA_DATASET_URL);
+    if (p.state == S::Failed) ImGui::TextColored(v4(tok::kError), ICON_CIRCLE_X " %s", p.error.c_str());
+    else if (p.state == S::Cancelled) ImGui::TextColored(v4(tok::kWarn), ICON_TRIANGLE_ALERT " Cancelled. Resume continues where it stopped.");
+    else if (p.state == S::Done) ImGui::TextColored(v4(tok::kOk), ICON_CIRCLE_CHECK " Downloaded to %s", p.dest.c_str());
+}
+
 // Applies a datasets folder choice and reports the outcome as a toast.
 void apply_datasets(App& app, const std::string& picked) {
     if (picked.empty()) return;
@@ -333,7 +400,12 @@ void draw_status(App& app, UiState& ui, double now) {
         ImGui::SameLine();
         ImGui::TextDisabled("  |  ");
         ImGui::SameLine();
-        if (app.datasets.root.empty()) {
+        if (app.download.running()) {
+            const auto dp = app.download.progress();
+            ImGui::TextColored(v4(tok::kAccent), ICON_HARD_DRIVE_DOWNLOAD " Downloading datasets %.0f%%",
+                               dp.bytes_total ? 100.0 * double(dp.bytes_done) / double(dp.bytes_total) : 0.0);
+            ImGui::SetItemTooltip("%zu / %zu files. Click for details.", dp.files_done, dp.files_total);
+        } else if (app.datasets.root.empty()) {
             ImGui::TextColored(v4(tok::kWarn), ICON_DATABASE " No datasets");
             ImGui::SetItemTooltip("Plants generate without textures. Click to set up the dataset folder.");
         } else {
@@ -1131,20 +1203,13 @@ void draw_dialogs(App& app, UiState& ui, double now) {
         ImGui::EndGroup();
         ImGui::Spacing();
         ImGui::PushTextWrapPos(wrap);
-        ImGui::SeparatorText("1  Download");
-        if (std::strlen(MIMEA_DATASET_URL) > 0) {
-            ImGui::TextUnformatted("Download the Mimea dataset (open-licence textures, scans and traits).");
-            if (ImGui::Button(ICON_HARD_DRIVE_DOWNLOAD "  Open download page")) {
-                std::string err;
-                if (!open_url(MIMEA_DATASET_URL, err)) app.notify(ToastKind::Error, "Could not open the browser: " + err, 0);
-            }
-        } else {
-            ImGui::TextUnformatted("Fetch the open datasets with the script in the Mimea source tree:");
-        }
-        ImGui::TextDisabled(ICON_TERMINAL_SQUARE "  python3 scripts/fetch_datasets.py");
-        ImGui::SeparatorText("2  Choose the folder");
-        ImGui::TextUnformatted("Pick the downloaded folder. Mimea finds textures/ inside it, in a datasets/ "
-                               "subfolder, or in a Hugging Face cache, and remembers it.");
+        ImGui::SeparatorText("Download");
+        ImGui::PopTextWrapPos();
+        draw_download(app, ui);
+        ImGui::PushTextWrapPos(wrap);
+        ImGui::SeparatorText("Or use a folder you already have");
+        ImGui::TextUnformatted("Mimea finds textures/ inside the folder, in a datasets/ subfolder, or in a "
+                               "Hugging Face cache, and remembers it.");
         ImGui::PopTextWrapPos();
         if (ImGui::Button(ICON_FOLDER_SEARCH "  Choose folder...", ImVec2(0, 0)) && ui.dialogs) {
             std::string picked = app.datasets_dir;
@@ -1154,7 +1219,7 @@ void draw_dialogs(App& app, UiState& ui, double now) {
         ImGui::SameLine();
         dataset_status(app);
         ImGui::Spacing();
-        bool dont_ask = app.settings["datasets_prompt"] == "off";
+        bool dont_ask = app.setting("datasets_prompt") == "off";
         if (w::checkbox("Don't show at startup", &dont_ask)) app.settings["datasets_prompt"] = dont_ask ? "off" : "on", app.save_settings();
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 110);
         if (ImGui::Button(app.datasets.root.empty() ? "Later" : "Done", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();

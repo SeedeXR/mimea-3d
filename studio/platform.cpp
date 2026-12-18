@@ -1,6 +1,8 @@
 #include "platform.h"
 
+#include <chrono>
 #include <filesystem>
+#include <thread>
 
 #include "log.h"
 
@@ -10,6 +12,7 @@
 #include <shellapi.h>
 #else
 #include <spawn.h>
+#include <csignal>
 #include <sys/wait.h>
 extern char** environ;
 #endif
@@ -63,6 +66,61 @@ bool spawn(const char* tool, std::vector<std::string> args, std::string& err) {
 #endif
 }
 }  // namespace
+
+int run_process(const std::vector<std::string>& args, const std::function<bool()>& poll, std::string& err) {
+    if (args.empty()) return err = "no program", -1;
+#if defined(_WIN32)
+    // CreateProcess takes one command line: quote every argument (ours never contain quotes).
+    std::wstring cmd;
+    for (const std::string& a : args) {
+        const std::wstring w = std::filesystem::path(a).wstring();  // UTF-8 -> UTF-16
+        cmd += (cmd.empty() ? L"\"" : L" \"") + w + L"\"";
+    }
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+        return err = args[0] + " could not start (error " + std::to_string(GetLastError()) + ")", -1;
+    CloseHandle(pi.hThread);
+    int rc = -1;
+    while (true) {
+        if (WaitForSingleObject(pi.hProcess, 150) == WAIT_OBJECT_0) {
+            DWORD code = 1;
+            GetExitCodeProcess(pi.hProcess, &code);
+            rc = int(code);
+            break;
+        }
+        if (poll && !poll()) {
+            TerminateProcess(pi.hProcess, 1);
+            WaitForSingleObject(pi.hProcess, 5000);
+            err = "cancelled";
+            break;
+        }
+    }
+    CloseHandle(pi.hProcess);
+    return rc;
+#else
+    std::vector<char*> argv;
+    std::vector<std::string> copy(args);
+    for (std::string& a : copy) argv.push_back(a.data());
+    argv.push_back(nullptr);
+    pid_t pid = 0;
+    if (const int e = posix_spawnp(&pid, argv[0], nullptr, nullptr, argv.data(), environ); e != 0)
+        return err = args[0] + " could not start (" + std::to_string(e) + ")", -1;
+    while (true) {
+        int status = 0;
+        const pid_t r = waitpid(pid, &status, WNOHANG);
+        if (r == pid) return WIFEXITED(status) ? WEXITSTATUS(status) : (err = args[0] + " was killed", -1);
+        if (r < 0) return err = "waitpid failed", -1;
+        if (poll && !poll()) {
+            kill(pid, SIGTERM);
+            waitpid(pid, &status, 0);
+            return err = "cancelled", -1;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    }
+#endif
+}
 
 bool open_url(const std::string& url, std::string& err) {
     if (url.rfind("https://", 0) != 0) return err = "only https:// links are opened", false;

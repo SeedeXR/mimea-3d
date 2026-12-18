@@ -44,12 +44,13 @@ target_include_directories(mimea_imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE
 target_compile_definitions(mimea_imgui PUBLIC IMGUI_USER_CONFIG="imconfig_mimea.h")
 
 # UI and state, no windowing or GL: shared by the app and the headless tests.
-add_library(mimea_studio_ui STATIC app_state.cpp ui.cpp theme.cpp platform.cpp widgets.cpp)
+add_library(mimea_studio_ui STATIC app_state.cpp ui.cpp theme.cpp platform.cpp widgets.cpp downloader.cpp)
 target_include_directories(mimea_studio_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${stb_SOURCE_DIR})
 target_link_libraries(mimea_studio_ui PUBLIC mimea_core mimea_imgui)
-# Where people download the Mimea dataset (shown in "Set up datasets"). Empty: the dialog points to
-# scripts/fetch_datasets.py instead. Release builds set it, e.g. -DMIMEA_DATASET_URL=https://...
-set(MIMEA_DATASET_URL "" CACHE STRING "Download page of the Mimea dataset (https://), shown in the studio")
+# The public Mimea dataset (Hugging Face). The studio downloads it in-app ("Set up datasets" > Download)
+# and links its page. Forks can point at their own copy; an empty repo hides the in-app download.
+set(MIMEA_DATASET_REPO "alexmkwizu/mimea-3d-assets" CACHE STRING "Hugging Face dataset repo (owner/name) for the in-app download")
+set(MIMEA_DATASET_URL "https://huggingface.co/datasets/${MIMEA_DATASET_REPO}" CACHE STRING "Dataset page shown in the studio")
 # Development fallback: the app finds presets/ and datasets/ in this source tree. Release packages turn it
 # off so no build-machine path is compiled into shipped binaries.
 option(MIMEA_DEV_PATHS "Let the studio fall back to presets/datasets in the source tree (development)" ON)
@@ -57,7 +58,7 @@ set(_repo "")
 if(MIMEA_DEV_PATHS)
   set(_repo "${CMAKE_SOURCE_DIR}")
 endif()
-target_compile_definitions(mimea_studio_ui PUBLIC MIMEA_REPO_DIR="${_repo}" MIMEA_DATASET_URL="${MIMEA_DATASET_URL}")
+target_compile_definitions(mimea_studio_ui PUBLIC MIMEA_REPO_DIR="${_repo}" MIMEA_DATASET_URL="${MIMEA_DATASET_URL}" MIMEA_DATASET_REPO="${MIMEA_DATASET_REPO}")
 
 add_executable(mimea_studio WIN32 main.cpp viewport.cpp dialogs_native.cpp $<$<PLATFORM_ID:Darwin>:platform_mac.mm>
   ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)

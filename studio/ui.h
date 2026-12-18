@@ -32,6 +32,8 @@ struct UiState {
     bool show_datasets = false;                // "Set up datasets" dialog (first run, status bar, Preferences)
     ImTextureID logo = ImTextureID(0);         // Mimea logo (menu bar, About, datasets dialog); 0 = icon fallback
     int uploaded_datasets_gen = -1;            // datasets folder the viewport textures were loaded from
+    std::vector<bool> download_groups;         // dataset folders ticked for download (dataset_groups() order)
+    std::string download_dest;                 // where the in-app download goes
     std::string pending_open;      // preset waiting for "discard changes?" confirmation
     std::string save_as_path;
     std::string library_filter;

@@ -233,11 +233,11 @@ int main(int argc, char** argv) {
         studio::App app(presets_dir, "", assets_dir);
         app.set_config_dir(cfg);  // recent files, thumbnail cache, settings.ini
         // Datasets: --datasets, else the remembered folder, else auto-discovery (see find_datasets).
-        const std::string found = datasets_dir.empty() ? find_datasets(app.settings["datasets_dir"], exe_dir) : datasets_dir;
+        const std::string found = datasets_dir.empty() ? find_datasets(app.setting("datasets_dir"), exe_dir) : datasets_dir;
         if (!found.empty() && !app.set_datasets_dir(found, err)) MIMEA_LOG_WARN("%s", err.c_str());
-        if (app.datasets.root.empty() && app.settings["datasets_prompt"] != "off" && frames < 0) ui.show_datasets = true;
-        if (float s = std::strtof(app.settings["ui_scale"].c_str(), nullptr); s >= 0.75f && s <= 2.0f) ui.ui_scale = s, ImGui::GetStyle().FontScaleMain = s;
-        if (float s = std::strtof(app.settings["wind_strength"].c_str(), nullptr); s > 0.0f && s <= 2.0f) app.view.wind_strength = s;
+        if (app.datasets.root.empty() && app.setting("datasets_prompt") != "off" && frames < 0) ui.show_datasets = true;
+        if (float s = std::strtof(app.setting("ui_scale").c_str(), nullptr); s >= 0.75f && s <= 2.0f) ui.ui_scale = s, ImGui::GetStyle().FontScaleMain = s;
+        if (float s = std::strtof(app.setting("wind_strength").c_str(), nullptr); s > 0.0f && s <= 2.0f) app.view.wind_strength = s;
         ui.library_grid = start_grid;
         app.view.compare = start_compare;
         // Exports default to the user's documents: an app started from Finder/Explorer has no useful working
@@ -259,7 +259,7 @@ int main(int argc, char** argv) {
                 }
             }
             // Idle: sleep on events (near-zero CPU). Animating (wind, generation, toasts, export): poll.
-            const bool animating = app.view.wind || app.busy() || ui.exporting || !app.toasts.empty() || frames >= 0;
+            const bool animating = app.view.wind || app.busy() || ui.exporting || app.download.running() || !app.toasts.empty() || frames >= 0;
             if (animating) glfwPollEvents();
             else glfwWaitEventsTimeout(0.5);
             for (const std::string& p : g_dropped)

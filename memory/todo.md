@@ -56,7 +56,8 @@ Legend:
 - [ ] Developer ID signing + notarization run (needs an Apple Developer account; code path written, untested).
 - [ ] Windows installer: click through install, `.mimea` double-click and uninstall on a real Windows machine (CI only builds it).
 - [ ] Linux release DEBs on the oldest supported distro (ubuntu-22.04 runner) so glibc requirements stay low; AppImage.
-- [ ] Decide the public dataset download URL (`MIMEA_DATASET_URL`); the Hugging Face dataset is private today.
+- [x] ~~Decide the public dataset download URL~~ The dataset is public (2026-12-19); in-app Download (curl-based, resumable) and page link use it.
+- [ ] Verify the in-app download on Windows (curl.exe from System32) and Linux desktops by hand; CI covers it with file:// URLs only.
 - [x] Studio: native Open/Save As/folder dialogs (nativefiledialog-extended; Linux via xdg-desktop-portal), Open Recent (persisted), Library thumbnails (list + grid, disk-cached), side-by-side LOD compare, Reveal in file manager.
 - [ ] Native dialogs and Reveal on Windows and Linux desktops: built and unit-tested with fakes, but not yet clicked through by a person.
 

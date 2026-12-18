@@ -54,7 +54,7 @@ def main():
     ap.add_argument("--no-fbx", action="store_true", help="build without the Autodesk FBX SDK")
     ap.add_argument("--build-dir", default=os.path.join(ROOT, "build-release"))
     ap.add_argument("--dist", default=os.path.join(ROOT, "dist"))
-    ap.add_argument("--dataset-url", default="", help="https:// download page shown in the app's dataset setup")
+    ap.add_argument("--dataset-url", default="", help="override the dataset page shown in the app (default: the public Mimea dataset)")
     ap.add_argument("--sign", default="-", help="macOS codesign identity ('-' = ad-hoc)")
     ap.add_argument("--notarize", default="", help="macOS notarytool keychain profile (needs --sign Developer ID)")
     ap.add_argument("--universal", action="store_true", help="macOS: arm64 + x86_64 binary")
@@ -74,7 +74,7 @@ def main():
            f"-DMIMEA_WITH_FBXSDK={'OFF' if a.no_fbx else 'ON'}",
            f"-DMIMEA_BUNDLE_DATASETS={'ON' if a.with_datasets else 'OFF'}",
            f"-DMIMEA_DATASETS_SOURCE={os.path.abspath(a.datasets)}",
-           f"-DMIMEA_DATASET_URL={a.dataset_url}",
+           *([f"-DMIMEA_DATASET_URL={a.dataset_url}"] if a.dataset_url else []),
            "-DMIMEA_DEV_PATHS=OFF"]  # no source-tree paths in shipped binaries
     if system == "Darwin":
         cfg.append(f"-DMIMEA_CODESIGN_IDENTITY={a.sign}")

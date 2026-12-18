@@ -31,10 +31,14 @@ packages with CPack and writes `dist/SHA256SUMS`. macOS builds are ad-hoc signed
 `--sign "Developer ID Application: …" --notarize <profile>` for distribution. Installers register `.mimea`
 projects and `.species` presets with the Mimea icon, so a double-click opens them.
 
-**Datasets.** Textures, scans and trait data are a separate download (`scripts/fetch_datasets.py`, or the
-Mimea dataset). On first run, *Set up datasets* asks for the folder; Mimea finds `textures/` inside it, in a
-`datasets/` subfolder, or in a Hugging Face cache (`hf download` without `--local-dir`), and remembers it. It
-also looks in `MIMEA_DATASETS`, next to the app and in `~/Documents/Mimea/datasets`.
+**Datasets.** Textures, scans and trait data are a separate download: the public
+[Mimea dataset](https://huggingface.co/datasets/alexmkwizu/mimea-3d-assets) on Hugging Face. In the app,
+*Help > Set up datasets > Download* fetches the folders you tick (textures ~110 MB are what plants need) into
+`~/Documents/Mimea/datasets`, with progress, cancel and resume, and switches to them when done. It uses the
+system `curl` (macOS, Windows 10+, Linux), so no extra library ships. Already have a copy? Pick its folder:
+Mimea finds `textures/` inside it, in a `datasets/` subfolder, or in a Hugging Face cache (`hf download`
+without `--local-dir`), and remembers it. It also looks in `MIMEA_DATASETS` and next to the app. From a
+source checkout, `scripts/fetch_datasets.py` fetches the same open data from the original sources.
 
 ## Mimea Studio
 ```sh

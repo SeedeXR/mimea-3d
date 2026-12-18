@@ -296,6 +296,15 @@ std::string datasets_root(const std::string& picked) {
     return "";
 }
 
+std::string default_download_dir() {
+#if defined(_WIN32)
+    const char* home = std::getenv("USERPROFILE");
+#else
+    const char* home = std::getenv("HOME");
+#endif
+    return (fs::path(home ? home : ".") / "Documents" / "Mimea" / "datasets").string();
+}
+
 bool load_image(const std::string& path, mimea::Image& out) {
     int w = 0, h = 0, n = 0;
     stbi_set_flip_vertically_on_load_thread(0);
@@ -635,6 +644,14 @@ void App::regenerate_now() {
 }
 
 void App::update(double now) {
+    if (download.take_finished()) {  // downloaded: use it right away, and remember it
+        std::string err;
+        const auto p = download.progress();
+        if (set_datasets_dir(p.dest, err))
+            notify(ToastKind::Success, "Datasets downloaded: " + std::to_string(datasets.textures) + " textures ready", now);
+        else
+            notify(ToastKind::Error, err, now);
+    }
     if (regen_at >= 0 && now >= regen_at) regenerate_now();
     Generator::Result r;
     if (gen.poll(r)) {

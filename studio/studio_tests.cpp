@@ -229,7 +229,75 @@ static void test_projects_and_datasets(const fs::path& tmp) {
     }
     App again((kRepo / "presets").string(), "", MIMEA_ASSETS_DIR);
     again.set_config_dir(cfg.string());
-    CHECK(again.settings["datasets_dir"] == fs::absolute(ds / "parent/datasets").lexically_normal().string());
+    CHECK(again.setting("datasets_dir") == fs::absolute(ds / "parent/datasets").lexically_normal().string());
+    CHECK(again.setting("not_set").empty() && again.settings.count("not_set") == 0);  // reading never inserts
+}
+
+static std::string file_url(const fs::path& p) {  // file:///C:/... on Windows, file:///tmp/... elsewhere
+    std::string g = fs::absolute(p).generic_string();
+    return "file://" + std::string(g.rfind('/', 0) == 0 ? "" : "/") + g;
+}
+
+static void test_download(const fs::path& tmp) {
+    // Parser: files only, nested objects ignored, escapes handled.
+    const std::string json = R"([{"type":"directory","oid":"x","size":0,"path":"textures/bark"},
+        {"type":"file","oid":"a","size":1541940,"lfs":{"oid":"sha","size":1541940,"pointerSize":132},"path":"textures/bark/A b.jpg"},
+        {"type":"file","size":12,"path":"traits\/t.csv","xetHash":"h"}])";
+    const auto files = parse_hf_tree(json);
+    CHECK(files.size() == 2 && files[0].path == "textures/bark/A b.jpg" && files[0].size == 1541940 && files[1].path == "traits/t.csv");
+    CHECK(url_path("textures/bark/A b.jpg") == "textures/bark/A%20b.jpg");
+    CHECK(parse_hf_tree("").empty() && parse_hf_tree("[]").empty() && parse_hf_tree("{\"error\":\"x\"}").empty());
+
+    // End to end with the real curl over file:// URLs: a fake dataset repo with a listing per folder.
+    const fs::path repo = tmp / "fake_hf", api = tmp / "fake_api", dest = tmp / "downloaded";
+    fs::create_directories(repo / "textures/bark");
+    fs::create_directories(repo / "traits");
+    fs::create_directories(api);
+    std::ofstream(repo / "textures/bark/a b.jpg", std::ios::binary) << std::string(70000, 'x');
+    std::ofstream(repo / "textures/leaf.png", std::ios::binary) << "leafdata";
+    std::ofstream(repo / "traits/t.csv", std::ios::binary) << "h,w\n1,2\n";
+    std::ofstream(api / "textures.json") << R"([{"type":"file","size":70000,"path":"textures/bark/a b.jpg"},{"type":"file","size":8,"path":"textures/leaf.png"}])";
+    std::ofstream(api / "traits.json") << R"([{"type":"file","size":8,"path":"traits/t.csv"}])";
+    DatasetDownloader::Config c;
+    c.list_prefix = file_url(api) + "/";
+    c.list_suffix = ".json";
+    c.file_base = file_url(repo) + "/";
+    c.dest = dest.string();
+    c.groups = {"textures", "traits"};
+    auto run = [&](DatasetDownloader& d) {
+        d.start(c);
+        for (int i = 0; i < 2000 && d.running(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return d.progress();
+    };
+    {
+        DatasetDownloader d;
+        const auto p = run(d);
+        CHECK(p.state == DatasetDownloader::State::Done && p.files_total == 3 && p.files_done == 3 && p.bytes_done == 70016);
+        CHECK(d.take_finished() && !d.take_finished());
+        CHECK(fs::file_size(dest / "textures/bark/a b.jpg") == 70000 && fs::exists(dest / "traits/t.csv"));
+        CHECK(!fs::exists(dest / ".mimea-download") && !fs::exists(dest / "textures/leaf.png.part"));
+        CHECK(datasets_root(dest.string()) == fs::absolute(dest).lexically_normal().string());  // picked up as a dataset
+    }
+    {
+        DatasetDownloader d;  // second run: everything already complete, nothing fetched
+        const auto p = run(d);
+        CHECK(p.state == DatasetDownloader::State::Done && p.files_skipped == 3);
+    }
+    {
+        fs::remove(dest / "traits/t.csv");  // a size mismatch on the server side is reported, not accepted
+        std::ofstream(api / "traits.json") << R"([{"type":"file","size":999,"path":"traits/t.csv"}])";
+        DatasetDownloader d;
+        const auto p = run(d);
+        CHECK(p.state == DatasetDownloader::State::Failed && p.error.find("expected 999") != std::string::npos && !fs::exists(dest / "traits/t.csv"));
+    }
+    {
+        // Listing failure is an error even though curl 8.14 exits 0 here (--retry + file://), and a stale
+        // listing from the previous run must not be reused.
+        c.list_prefix = file_url(tmp / "no_such_api") + "/";
+        DatasetDownloader d;
+        const auto p = run(d);
+        CHECK(p.state == DatasetDownloader::State::Failed && p.error.find("listing") != std::string::npos);
+    }
 }
 
 static void frame(App& app, UiState& ui, double& t) {
@@ -473,6 +541,7 @@ int main() {
     test_generator_and_export(tmp);
     test_recent_and_thumbnails(tmp);
     test_projects_and_datasets(tmp);
+    test_download(tmp);
     test_widgets();
     test_ui_headless(tmp);
     std::printf(g_fail ? "%d studio check(s) FAILED\n" : "all studio checks passed\n", g_fail);

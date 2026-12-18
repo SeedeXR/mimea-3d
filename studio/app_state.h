@@ -11,6 +11,7 @@
 #include <thread>
 #include <vector>
 
+#include "downloader.h"
 #include "log.h"
 #include "mimea.h"
 
@@ -128,6 +129,8 @@ DatasetInfo scan_datasets(const std::string& root);
 
 // RGBA8 PNG/JPG from disk, top row first (UI images: logo, window icons). False when unreadable.
 bool load_image(const std::string& path, mimea::Image& out);
+// ~/Documents/Mimea/datasets: where the in-app download goes by default (also searched at startup).
+std::string default_download_dir();
 
 struct ExportResult {
     bool ok = false;
@@ -222,6 +225,7 @@ struct App {
     std::map<std::string, std::string> settings;  // <config>/settings.ini: datasets_dir, ui_scale, ...
     DatasetInfo datasets;              // what datasets_dir holds (textures found, ...)
     int datasets_gen = 0;              // bumps when datasets_dir changes: texture lists and GPU textures reload
+    DatasetDownloader download;        // in-app dataset download; on success the app switches to it
     std::vector<std::string> recent;   // most recent first, at most 10
     std::unique_ptr<ThumbnailCache> thumbs;
     Library library;
@@ -257,6 +261,11 @@ struct App {
     void push_recent(const std::string& path);
     void clear_recent();
     void save_settings() const;
+    // Read a setting without creating it (map::operator[] would insert empty keys into settings.ini).
+    std::string setting(const std::string& key) const {
+        const auto it = settings.find(key);
+        return it == settings.end() ? std::string() : it->second;
+    }
     // Points the app at a datasets folder (resolved with datasets_root) and remembers it. False + err when
     // the folder has no textures/.
     bool set_datasets_dir(const std::string& picked, std::string& err);
