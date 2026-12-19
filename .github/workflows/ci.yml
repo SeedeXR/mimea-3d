@@ -46,7 +46,9 @@ jobs:
         shell: bash
         run: |
           set -e
-          exe=$(ls build/mimea build/Release/mimea.exe build/mimea.exe 2>/dev/null | head -1)
+          exe=""
+          for c in build/mimea build/Release/mimea.exe build/mimea.exe; do [ -f "$c" ] && exe=$c && break; done
+          test -n "$exe"
           "$exe" --version | tee v.txt
           grep -q "fbx: yes" v.txt
           "$exe" presets/oak.species -o out -f fbx,fbx-ascii
