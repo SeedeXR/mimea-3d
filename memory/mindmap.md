@@ -30,7 +30,7 @@ mindmap
       Blender add-on (verified headless)
       Unity LODGroup script + URP wind shader (batch-tested, Unity 6000.4)
       Unreal Python importer (untested)
-      Maya Python importer (untested)
+      Maya Python importer (headless-tested, Maya 2027 + mayaUsd)
     Quality
       ctest: unit, integration, regression baseline, perf
       Khronos glTF validator

@@ -6,7 +6,7 @@ codebase/
   CMakeLists.txt         build (core lib, CLI, tests); FBX SDK detection
   src/                   C++17 core + CLI (see architecture.md)
   presets/               *.species plant presets + README (parameter reference)
-  tests/                 tests.cpp (ctest), test_mcp.py, test_blender_wind.py, baseline.txt
+  tests/                 tests.cpp (ctest), test_mcp.py, test_blender_wind.py, test_blender_import.py, test_maya_import.py, baseline.txt
   mcp/mimea_mcp.py       MCP server (stdio)
   integrations/          blender/ unity/Editor/ unreal/ maya/
   scripts/               fetch_datasets.py, render_preview.py (Blender visual QA)

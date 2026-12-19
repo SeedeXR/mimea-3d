@@ -127,6 +127,18 @@ if(BUILD_TESTING)
     if(BLENDER_EXECUTABLE)
       add_test(NAME blender_wind COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_blender_wind.py
                $<TARGET_FILE:mimea> ${BLENDER_EXECUTABLE})
+      # glb/fbx/usda import: LODs, per-part materials, images, vertex colours, wind UV + modifier
+      add_test(NAME blender_import COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_blender_import.py
+               $<TARGET_FILE:mimea> ${BLENDER_EXECUTABLE} ${CMAKE_SOURCE_DIR}/datasets)
+    endif()
+    # Optional: the Maya integration (mayapy + fbxmaya + mayaUsd), only where Maya is installed
+    find_program(MAYAPY_EXECUTABLE NAMES mayapy
+                 PATHS /Applications/Autodesk/maya2027/Maya.app/Contents/bin /Applications/Autodesk/maya2026/Maya.app/Contents/bin
+                       /Applications/Autodesk/maya2025/Maya.app/Contents/bin /usr/autodesk/maya2027/bin
+                       "C:/Program Files/Autodesk/Maya2027/bin" NO_DEFAULT_PATH)
+    if(MAYAPY_EXECUTABLE)
+      add_test(NAME maya_import COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_maya_import.py
+               $<TARGET_FILE:mimea> ${MAYAPY_EXECUTABLE} ${CMAKE_SOURCE_DIR}/datasets)
     endif()
     # Crown radius / height vs Tallo genus p5-p95; skips (passes) without datasets/traits/Tallo.csv.
     add_test(NAME allometry_tallo COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_allometry.py

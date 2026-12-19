@@ -1,7 +1,8 @@
-"""Maya integration (UNTESTED in Maya - see todo.md).
+"""Maya integration, tested headlessly in Maya 2027 + mayaUsd 0.37 by tests/test_maya_import.py.
 Script Editor (Python):  import mimea_maya; mimea_maya.generate("oak")
-The FBX LOD group imports as a native Maya lodGroup node. USD (.usda) also works through
-mayaUsd; its "lod" variant set switches LODs.
+The FBX LOD group imports as a native Maya lodGroup node (screen-height thresholds), one shading group
+per part, UV set mimea_wind and colour set colorSet0. USD (.usda) also works through mayaUsd
+(File > Import or a stage/proxy); its "lod" variant set switches LODs.
 """
 import json
 import os
@@ -27,7 +28,15 @@ def texture_root(out_dir):
 def import_fbx(path):
     if not cmds.pluginInfo("fbxmaya", query=True, loaded=True):
         cmds.loadPlugin("fbxmaya")
-    return cmds.file(path, i=True, type="FBX", ignoreVersion=True, returnNewNodes=True)
+    nodes = cmds.file(path, i=True, type="FBX", ignoreVersion=True, returnNewNodes=True)
+    # Mimea writes texture paths relative to the FBX (-t, impostor and generated PNGs), but Maya resolves a
+    # relative fileTextureName against the project's workspace, so the textures came in missing. Anchor them.
+    base = os.path.dirname(os.path.abspath(path))
+    for f in cmds.ls(nodes, type="file"):
+        p = cmds.getAttr(f + ".fileTextureName")
+        if p and not os.path.isabs(p):
+            cmds.setAttr(f + ".fileTextureName", os.path.normpath(os.path.join(base, p)), type="string")
+    return nodes
 
 
 def generate(preset, seed=None, lods=4):
