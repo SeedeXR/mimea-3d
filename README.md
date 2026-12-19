@@ -134,13 +134,13 @@ python3 scripts/usda_to_usdc.py out/*.usda --check      # binary USD via pip ins
 ## Use it from…
 | Tool | How |
 |---|---|
-| Blender | Install `integrations/blender/mimea_blender.py`, then File > Import > Mimea Plant ("Add wind" on by default). Wind on any imported Mimea mesh: Object > Add Mimea Wind, or `mimea_blender.add_wind(obj)` (Geometry Nodes, frame-driven) |
+| Blender | Install `integrations/blender/mimea_blender.py`, then File > Import > Mimea Plant ("Add wind" on by default). Scripting: `mimea_blender.import_plant(path, wind=True)` takes .glb, .fbx or .usda. Wind on any imported Mimea mesh: Object > Add Mimea Wind, or `mimea_blender.add_wind(obj)` (Geometry Nodes, frame-driven) |
 | Unity | Copy `integrations/unity/Editor` and `Shaders` into `Assets/`. FBX gets a LODGroup on import; for glb (glTFast) use Tools > Mimea > Add LOD Group. Wind: material shader `Mimea/Foliage` (URP 14+; tick "Wind UV from glTF" for glb), or `MimeaWind.hlsl` in a Shader Graph Custom Function node. See `integrations/unity/README.md` |
 | Unreal | Run `integrations/unreal/mimea_unreal.py`: `import_fbx(path)`, with Import Mesh LODs enabled. Wind: paste `MimeaWind.ush` into a Material Custom node, see `integrations/unreal/README.md` |
-| Maya | Run `integrations/maya/mimea_maya.py`: `generate("oak")`. The FBX LOD group becomes a `lodGroup` |
+| Maya | Run `integrations/maya/mimea_maya.py`: `generate("oak")` or `import_fbx(path)`. The FBX LOD group becomes a `lodGroup` (screen-height thresholds); USD through mayaUsd keeps the `lod` variant set |
 | AI agents | `claude mcp add mimea -- python3 <abs>/mcp/mimea_mcp.py` |
 
-All wind shaders read UV2 (weight, phase) and reproduce Mimea Studio's sway. Blender wind is tested headlessly (`tests/test_blender_wind.py`, ctest `blender_wind` when Blender is found). The Unity integration is tested in batch mode in Unity 6000.4 (`integrations/unity/Tests`): import, LODs and shader compilation pass, but the wind has not been watched on screen. The Unreal and Maya integrations are **not yet tested in those applications** (see `todo.md`).
+All wind shaders read UV2 (weight, phase) and reproduce Mimea Studio's sway. Blender wind and imports are tested headlessly (`tests/test_blender_wind.py`, `tests/test_blender_import.py`: ctests `blender_wind`, `blender_import` when Blender is found); Maya 2027 + mayaUsd likewise (`tests/test_maya_import.py`, ctest `maya_import` when `mayapy` is found). The Unity integration is tested in batch mode in Unity 6000.4 (`integrations/unity/Tests`): import, LODs and shader compilation pass, but the wind has not been watched on screen. The Unreal integration is **not yet tested in Unreal** (see `todo.md`).
 
 ## Docs
 Start with `session_start.md`. Then read `project_context.md`, `architecture.md`, `instruction.md`, `test.md`, `design.md`, `presets/README.md`, `todo.md` and `handover_session.md`.

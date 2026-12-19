@@ -11,6 +11,8 @@ A change is **incomplete** until every applicable check below passes and perform
 | Smoke | ctest `cli_smoke` | The CLI runs end to end and writes glb, usda and obj. |
 | End-to-end | ctest `mcp_e2e` (`tests/test_mcp.py`) | A real JSON-RPC session: initialize, list tools, generate with overrides, error paths. |
 | Integration (optional) | ctest `blender_wind` (`tests/test_blender_wind.py`), only when CMake finds Blender | Imports oak.glb headlessly, adds the wind modifier, evaluates frames 1 and 40: leaves move, weight-0 vertices stay, offsets match the studio formula. |
+| Integration (optional) | ctest `blender_import` (`tests/test_blender_import.py`), only when CMake finds Blender | oak, monstera, mpingo as glb, fbx and usda through `import_plant(wind=True)`: 4 LOD objects (usda: LOD0 + the `lod` variant set via pxr), triangles = `--json`, bark/leaf faces on separate materials, images load, vertex colours, wind UV, the wind modifier moves leaves only. |
+| Integration (optional) | ctest `maya_import` (`tests/test_maya_import.py`), only when CMake finds `mayapy` | Same presets in Maya (mayapy): FBX via `mimea_maya.import_fbx` (one lodGroup, 4 LODs, 50/25/10 % thresholds, triangles, bark/leaf shading groups, file textures resolve, `mimea_wind` UV set, colour set); usda via a mayaUsd proxy (4 `lod` variants, triangles, `mimea_wind` primvar) and `mayaUSDImport`; `generate()`. |
 | Performance | `test_regression_and_perf` | Per-plant time (all LODs) is under budget. Timings are printed on every run. |
 | Format conformance | manual / pre-release, see below | Reference tools accept the outputs. |
 | Visual | `scripts/render_preview.py` | The plants look plausible, and LOD and impostor continuity holds. |
@@ -45,7 +47,7 @@ Limits: renders are flat-shaded with no texture sampling, except for the imposto
 - **FBX**: the SDK readback in ctest, plus Blender `import_scene.fbx`. The triangle sum across LODs must match the baseline.
 - **USD**: Blender `wm.usd_import` must give LOD0 triangles (the default variant). Run `usdchecker` when available.
 - **OBJ**: Blender `wm.obj_import` triangle count equals LOD0.
-- **Unity / Unreal / Maya**: currently UNTESTED. The first run in each host app must be logged in `handover_session.md`.
+- **Maya**: ctest `maya_import` (Maya 2027, mayaUsd 0.37, fbxmaya 2020.3.9). **Unity**: batch-tested (see todo.md). **Unreal**: UNTESTED; the first run must be logged in `handover_session.md`.
 
 Last full conformance run: 2026-12-18. All 8 presets passed glTF 0/0; USD, OBJ and FBX matched in Blender 5.3.
 

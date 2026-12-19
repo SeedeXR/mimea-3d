@@ -16,7 +16,7 @@ Legend:
   - ~~Hand-written ASCII FBX writer~~ → **Autodesk FBX SDK** backend, binary and ASCII. Reason: the user chose the SDK as the key dependency for reliability; it is the reference implementation, including `FbxLODGroup`.
 - [x] CLI with `--json` report (timings, peak RSS, per-LOD stats).
 - [x] MCP server (stdio, stdlib Python) with tools `list_presets`, `get_preset`, `generate_plant` (overrides).
-- [x] Blender add-on (verified headless in Blender 5.3).
+- [x] Blender add-on (verified headless in Blender 5.3). `import_plant` takes glb, fbx and usda; ctest `blender_import` checks LODs, per-part materials, images, vertex colours, wind UV and modifier for oak, monstera, mpingo (2026-12-19).
 - [x] 8 presets calibrated to Tallo genus p90 height/DBH: oak, pine, spruce, birch, willow, maple, palm, shrub.
 - [x] Dataset fetcher (resumable, size checks, lock manifest): CC0 textures, Tallo, BAAD, Weber-Penn params, Quercus TLS sample, Bentley Plant Catalogs (local only).
 - [x] Tests: unit, integration (FBX SDK readback), regression baseline, perf, CLI smoke, MCP e2e.
@@ -90,7 +90,9 @@ Legend:
   - [ ] Unity on Windows/Linux editors, HDRP or the Built-in pipeline, and older URP 14-16: not run.
 - [ ] Unreal 5.9 is installed (`/Users/Shared/Epic Games/UE_5.9`): the headless test was stopped when the disk filled (its DerivedDataCache was deleted to free space). The FBX material-slot bug it found is fixed (Unity root cause; tests.cpp checks the last polygon's slot).
 - [ ] Unreal 5.x: run `mimea_unreal.import_fbx`, confirm a single StaticMesh with 4 LODs, and test with Interchange on and off. UNTESTED.
-- [ ] Maya 2025+: FBX LOD group → `lodGroup`; USD variant switching via mayaUsd. UNTESTED.
+- [x] Maya 2027 + mayaUsd 0.37 (2026-12-19, mayapy, macOS): ctest `maya_import` (`tests/test_maya_import.py`). FBX: one lodGroup, 4 LODs, screen-height thresholds 50/25/10 %, triangles = `--json`, bark and leaf on separate shading groups (the material-slot fix holds), `mimea_wind` UV set, colorSet0. USD: proxy stage keeps the 4-variant `lod` set with `mimea_wind`; `mayaUSDImport` gives LOD0 with UV set, displayColor and materials. Fixed: relative texture paths (impostor, generated textures) resolved against the Maya project, not the FBX, so they were missing; `import_fbx` now anchors them to the FBX folder.
+  - [ ] Maya 2025/2026, Windows/Linux Maya, and the viewport look (lodGroup switching on screen, OpenPBR shading): not run.
+  - [ ] FBX exporter writes `RelativeFilename` relative to the CLI's working directory, not the FBX (FbxFileTexture::SetFileName gets a relative path). Maya/Blender use `FileName` so it is harmless there; fix if another host reads `RelativeFilename`.
 - [ ] Windows build with MSVC, with and without the FBX SDK (`libfbxsdk-md.lib` path glob is UNVERIFIED).
 - [ ] Linux build with the FBX SDK (library path layout UNVERIFIED).
 - [x] OpenUSD 26.11 validators: 0 errors on 6 representative files; follow-ups applied (extent, float2 wind, displayColor, unused materials, unique names).

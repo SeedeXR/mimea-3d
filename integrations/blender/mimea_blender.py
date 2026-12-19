@@ -1,6 +1,6 @@
 # Blender add-on: generate a Mimea plant with the CLI and import it with its LODs.
 # Install: Edit > Preferences > Add-ons > Install from Disk > this file. Set the mimea binary path.
-# Scripting: import mimea_blender; mimea_blender.import_plant("/path/oak.glb", wind=True)
+# Scripting: import mimea_blender; mimea_blender.import_plant("/path/oak.glb", wind=True)  (also .fbx, .usda)
 # Wind on any Mimea mesh (glTF or FBX imported by hand): mimea_blender.add_wind(obj), or Object > Add Mimea Wind.
 bl_info = {
     "name": "Mimea Vegetation",
@@ -32,10 +32,17 @@ def texture_root(out_dir):
 
 
 
-def import_plant(glb_path, wind=False):
-    """Import a Mimea .glb. LOD1+ are hidden; the root keeps mimea_lod_screen_sizes (from glTF extras)."""
+def import_plant(path, wind=False):
+    """Import a Mimea .glb/.gltf, .fbx or .usd(a/c). LOD1+ are hidden; a glb root keeps mimea_lod_screen_sizes
+    (from glTF extras). USD: Blender imports only the selected "lod" variant (LOD0), as one mesh per part."""
     before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=glb_path)
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".fbx":
+        bpy.ops.import_scene.fbx(filepath=path)
+    elif ext in (".usd", ".usda", ".usdc", ".usdz"):
+        bpy.ops.wm.usd_import(filepath=path)
+    else:
+        bpy.ops.import_scene.gltf(filepath=path)
     new = [o for o in bpy.data.objects if o not in before]
     roots = [o for o in new if o.parent is None]
     for o in new:
