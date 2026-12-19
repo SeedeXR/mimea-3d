@@ -28,11 +28,15 @@ def outside(mimea, mayapy):
         subprocess.run([mimea, "scatter", os.path.join(ROOT, "presets", "marine", "thalassia_hemprichii.species"), "-o",
                         os.path.join(out, "meadow"), "-f", "fbx", "-l", "1", "--area", "1", "--max", "30", "--variants", "2"],
                        check=True, capture_output=True)
-        r = subprocess.run([mayapy, os.path.abspath(__file__), "--inside", out], capture_output=True, text=True)
-        print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("maya", "FAIL", "PASS"))))
-        if r.returncode:
-            print(r.stdout[-3000:], r.stderr[-3000:])
-        return r.returncode
+        rc = 0
+        for engine in ("compiled", "python"):  # the C++ plug-in (when built) and the Python fallback, same checks
+            env = dict(os.environ, MIMEA_MAYA_PLUGIN="python") if engine == "python" else dict(os.environ)
+            r = subprocess.run([mayapy, os.path.abspath(__file__), "--inside", out], capture_output=True, text=True, env=env)
+            print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("maya", "FAIL", "PASS"))))
+            if r.returncode:
+                print(r.stdout[-3000:], r.stderr[-3000:])
+            rc |= r.returncode
+        return rc
     finally:
         shutil.rmtree(out, ignore_errors=True)
 
@@ -112,14 +116,23 @@ def inside(out):
     # Wind on the oak, off the origin and turned: ground still, tips move, equals flow_math vertex by vertex.
     cmds.xform(lod0, worldSpace=True, translation=(300, 0, -200), rotation=(0, 25, 0))
     normals = fn.getVertexNormals(False, om2.MSpace.kObject)  # rest normals, before the deformer is attached
+    import time
     node = mm.add_wind(lod0, fbx, beaufort=6, direction_deg=30)
+    plugin = mm.load_plugin()
+    print(f"maya: deformer plug-in {plugin}")
     rest = [om2.MPoint(p) for p in pts]
 
     def deformed(frame):
         cmds.currentTime(frame)
         return om2.MFnMesh(sel.getDagPath(0)).getPoints(om2.MSpace.kObject)
 
-    a, b = deformed(1), deformed(40)
+    a = deformed(1)
+    t0 = time.time()
+    for f in range(2, 12):
+        deformed(f)
+    per_frame = (time.time() - t0) / 10
+    b = deformed(40)
+    print(f"maya: {plugin}: {per_frame * 1000:.1f} ms per frame for {len(rest)} vertices")
     fps = om2.MTime(1, om2.MTime.kSeconds).asUnits(om2.MTime.uiUnit())
     t = 40.0 / fps
     g = lambda at: cmds.getAttr(node + "." + at)  # noqa: E731

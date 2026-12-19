@@ -97,7 +97,7 @@ speed by `wind`, and scales the near-bed water speed and current by `water`.
 |---|---|---|---|
 | Blender | `mimea_blender.import_meadow(path)`, `load_weather(path)` | modifier inputs `Local Wind`, `Local Wind Dir`, `Local Water`, `Local Water Dir` | up to 1,500 plants: one linked duplicate each (exact). Above: Geometry Nodes instancing, with 16 bands of 2 m along the flow, each with one wind driver (14,230 plants: 1.0 s import, 0.29 GB) |
 | Unreal | `mimea_unreal.import_meadow(path)`, `load_weather(path)` | HISM custom data 0-3 (wind, wind_dir, water, water_dir), read by the flow material | one HISM per variant |
-| Maya | `mimea_maya.import_meadow(path)`, `load_weather(path)` | mimeaFlow deformer attributes `localWind`, `localWindDir`, `localWater`, `localWaterDir` | up to 200 plants: one deformed copy each. Above: an instancer with banded wind drivers (1,199-plant JD coast: 7.4 s import, ~1.8 s per frame, Python deformer) |
+| Maya | `mimea_maya.import_meadow(path)`, `load_weather(path)` | mimeaFlow deformer attributes `localWind`, `localWindDir`, `localWater`, `localWaterDir` | up to 200 plants: one deformed copy each. Above: an instancer with banded wind drivers (1,199-plant JD coast with the compiled deformer: 2.3 s import, 0.20 s per frame; Python fallback 8.2 s, 1.9 s) |
 | Unity | Tools ▸ Mimea ▸ Import Meadow (`MimeaMeadow.Import`) | `_MimeaLocal` (instancing buffer or MaterialPropertyBlock) | up to 500 plants: GameObjects. Above: `MimeaMeadowRenderer` (`Graphics.RenderMeshInstanced`, per-plant LOD and culling) |
 
 ## Status

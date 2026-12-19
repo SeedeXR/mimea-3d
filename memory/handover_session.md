@@ -4,6 +4,13 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1u: 2026-12-20 (request: "don't forget to build the C++ maya deformer for speed")
+
+- `integrations/maya/plugin/mimea_flow.cpp` + CMakeLists (Maya 2027 headers in the install; Autodesk moved the devkit out): same node name, id and attributes as the Python node; mimea_maya.load_plugin prefers it (env MIMEA_MAYA_PLUGIN, build/maya, plug-ins/), falls back to Python; packages install it in integrations/maya/plug-ins.
+- test_maya_wind runs both engines: both equal flow_math (1.8e-8 m); compiled 4.1 ms vs Python 51 ms per frame (47k-vertex oak); JD Small coast 0.20 s vs 1.92 s per frame, import 2.3 s vs 8.2 s.
+
+---
+
 ## Session 1t: 2026-12-20 (request: "build maya support"; JD contract addition world_extent_m)
 
 - `integrations/shaders/mimea_flow.py`: the Python flow model as one module (PyMath, numpy_math); the Blender add-on embeds an exact copy between COPY markers; `tests/test_flow_copies.py` checks the copy and float-vs-numpy equality.

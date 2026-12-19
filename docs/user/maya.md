@@ -24,9 +24,15 @@ mimea_maya.generate("oak")                        # or run mimea on a preset and
 
 ## Wind and water
 
-Mimea's wind and water run in Maya through the **mimeaFlow** deformer (`integrations/maya/mimea_flow_deformer.py`).
-It uses the same model as Blender, Unity, Unreal and the studio, evaluated with numpy on every vertex and driven by
-Maya's time. `tests/test_maya_wind.py` checks it against the reference model: the deformed oak matches to 0.00002 mm.
+Mimea's wind and water run in Maya through the **mimeaFlow** deformer, driven by Maya's time. It uses the same model
+as Blender, Unity, Unreal and the studio, and comes in two builds with the same node and attributes:
+- **Compiled (C++, fast):** `integrations/maya/plugin/`, built by CMake when Maya is installed
+  (`build/maya/mimea_flow.bundle`, `.so` or `.mll`). Installers ship it in `integrations/maya/plug-ins/`. Rebuild it
+  for each Maya version you use (`MAYA_LOCATION` picks the Maya).
+- **Python fallback:** `mimea_flow_deformer.py` (numpy), used when no compiled plug-in matches your Maya.
+
+`mimea_maya` loads the compiled one when it can. `MIMEA_MAYA_PLUGIN=python` forces the fallback. `tests/test_maya_wind.py`
+checks both against the reference model: the deformed oak matches to 0.00002 mm.
 
 ```python
 import mimea_maya
@@ -52,6 +58,10 @@ mimea_maya.import_meadow(r"/path/to/thalassia_hemprichii_meadow.json")   # `mime
 - A weather file beside the instances file (`<name>_weather.json`) sets the weather.
 - Maya is Y up in centimetres: plants land at the Mimea position × 100, the same frame as Jenga Dunia's terrain FBX.
 
-**Speed:** the deformer runs in Python, so it suits playblasts and renders rather than real-time playback. On a
-1,199-plant Jenga Dunia coast (111 drivers, oaks of 47,000 vertices) one frame takes about 1.8 s and the scene peaks
-at about 3.2 GB. For faster playback, scatter fewer variants or use the LOD1 mesh for distant plants.
+**Speed** (Maya 2027, Apple Silicon):
+
+| | Compiled | Python fallback |
+|---|---|---|
+| One oak (47,407 vertices), per frame | 4.1 ms | 51 ms |
+| 1,199-plant Jenga Dunia coast (111 drivers), per frame | 0.20 s | 1.9 s |
+| Same coast, import | 2.3 s | 8.2 s |

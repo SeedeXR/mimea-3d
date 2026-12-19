@@ -7,6 +7,7 @@ per part, UV set mimea_wind and colour set colorSet0. USD (.usda) also works thr
 import json
 import os
 import subprocess
+import sys
 import tempfile
 
 import maya.cmds as cmds
@@ -87,9 +88,35 @@ def wave_at_bed(height, period, depth):
     return math.pi * max(0.0, height) / (T * math.sinh(k * h)), 2 * math.pi / k
 
 
+def compiled_plugin():
+    """The compiled mimeaFlow plug-in (integrations/maya/plugin, built by CMake when Maya is installed): env
+    MIMEA_MAYA_PLUGIN (a path, or "python" to force the Python node), build/maya/ in a source checkout, or a
+    plug-ins/ folder beside this script. None when not built."""
+    env = os.environ.get("MIMEA_MAYA_PLUGIN", "")
+    if env.lower() == "python":
+        return None
+    ext = {"darwin": ".bundle", "win32": ".mll"}.get(sys.platform, ".so")
+    for p in (env, os.path.join(ROOT, "build", "maya", "mimea_flow" + ext), os.path.join(HERE, "plug-ins", "mimea_flow" + ext)):
+        if p and os.path.exists(p):
+            return p
+    return None
+
+
 def load_plugin():
-    if not cmds.pluginInfo("mimea_flow_deformer", query=True, loaded=True):
-        cmds.loadPlugin(os.path.join(HERE, "mimea_flow_deformer.py"), quiet=True)
+    """Load the mimeaFlow deformer: the compiled plug-in when built (fast), else the Python one (numpy). Both have
+    the same node name and attributes. Returns the loaded plug-in's name."""
+    for name in ("mimea_flow", "mimea_flow_deformer"):
+        if cmds.pluginInfo(name, query=True, loaded=True):
+            return name
+    path = compiled_plugin()
+    if path:
+        try:
+            cmds.loadPlugin(path, quiet=True)
+            return "mimea_flow"
+        except RuntimeError:  # built for another Maya version: fall back
+            pass
+    cmds.loadPlugin(os.path.join(HERE, "mimea_flow_deformer.py"), quiet=True)
+    return "mimea_flow_deformer"
 
 
 def plant_wind(path=None):

@@ -158,6 +158,11 @@ if(BUILD_TESTING)
   endif()
 endif()
 
+option(MIMEA_BUILD_MAYA_PLUGIN "Build the compiled Maya wind deformer when a Maya install is found" ON)
+if(MIMEA_BUILD_MAYA_PLUGIN)
+  add_subdirectory(integrations/maya/plugin)
+endif()
+
 option(MIMEA_BUILD_STUDIO "Build Mimea Studio (Dear ImGui, fetches GLFW/ImGui/stb/fonts)" ON)
 if(MIMEA_BUILD_STUDIO)
   add_subdirectory(studio)
