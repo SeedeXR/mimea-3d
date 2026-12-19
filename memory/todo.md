@@ -85,6 +85,7 @@ Legend:
 - [x] Marine sizes: fruit_size is a RADIUS; sea grapes, Sargassum bladders, Eucheuma spines and the bull kelp bulb had been entered as diameters (twice too big) and are fixed; unsourced bladder sizes are marked as estimates; generator floors lowered (fruit radius 0.3 mm, leaf 2 mm). Coral weed: pink axes with pale tips.
 - [ ] Halimeda: now chains of notched-round plate cards, but still reads more like lettuce than calcified segments; seagrass meadows need an engine-side scatter (one preset = one clump).
 - [ ] PlantFactory leaf images (`Bitmaps/Leaves`) are sprays for its own geometry with separate `_ALPHA` maps: not used.
+- [x] Catalog archives mirrored in a private HF dataset (sha256 list included); local copies deleted; `local_install.py` (git-ignored) restores them from the mirror or Bentley (2026-12-19).
 - [ ] PlantFactory executable is not in `app/` (only libraries, docs, plugins): catalog plants cannot be opened or exported with PlantFactory here.
 
 ## M1 - Verify in every host (next)

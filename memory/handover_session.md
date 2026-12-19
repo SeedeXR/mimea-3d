@@ -4,6 +4,28 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1o: 2026-12-19 05:40:00 to 19:00:00 (request: open items, test Blender/Unity/Maya/Unreal, private mirror of the PlantFactory catalog, git-ignored `local_install.py`, then delete local copies)
+
+### Built
+- Host tests: Unity 6000.4.8f1 + URP 17.4 + glTFast 6.14 (134 checks), Unreal 5.9 (138 checks, Interchange + legacy), Maya 2027 + mayaUsd 0.37, Blender 5.3 (153 checks). ctest registers `maya_import` / `blender_import` only when the host exists.
+- FBX texture paths: FileName is now absolute from the FBX's canonical folder (the SDK derives RelativeFilename from it); textures resolve from any working directory.
+- `local_install.py` (git-ignored, personal): checks or fetches open datasets and the 13 catalog archives (private HF repo or Bentley, sha256-verified), links the local PlantFactory library, builds `package.py --with-datasets --with-catalog` and installs the app.
+
+### Decisions
+- User chose to mirror the 13 Bentley archives in a PRIVATE HF dataset despite EULA section 6 ("Upload privately anyway"). It must stay private; never referenced from public files.
+- Local catalog archives deleted after the mirror was verified (user request). `local_install.py --catalog private` restores them.
+
+### Incidents
+- `hf upload-large-folder` ran 4 h with 0/13 files committed (it commits only at the end), then failed when something outside this session cleared `~/.cache/huggingface/xet` ("Failed to preupload LFS: No such file or directory"). User asked to wipe the private repo and start clean: repo deleted and recreated private.
+- Replaced by one `hf upload` per archive (one commit each, `HF_XET_CACHE` inside `datasets/proprietary/`) plus a watchdog that kills an attempt after 4 min with no bytes sent. 7 stalls killed; retries resume (4 GB archive re-sent in 13 min).
+
+### Verified
+- Private repo: 13 archives + README + SHA256SUMS, sizes equal to the local files, `private: true` (18:51).
+- `local_install.py --catalog private` into an empty folder: 636 MB archive downloaded, sha256 verified (3.5 min). Earlier: catalog-present, open-datasets download, Bentley route and full package + install scenarios.
+- Disk: 19 GB -> 39 GB free after deleting `datasets/proprietary/bentley` and the upload staging.
+
+---
+
 ## Session 1n: 2026-12-19 02:50:00 to 04:05:00 (request: bark and leaf textures for all species, deep research on sea plants as catalogues, no corals; Maya, Blender, Unity, Unreal are installed)
 
 ### Built
