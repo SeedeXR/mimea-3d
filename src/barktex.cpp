@@ -108,7 +108,7 @@ BarkTextures make_bark_textures(const Species& sp, int size) {
                 }
                 case 4: {  // plated (pine, ponderosa): irregular plates separated by dark fissures
                     float f1, f2, id;
-                    pvoronoi(u, v * 0.5f + 0.25f, 4 * k, 2 * k, s + 17u, f1, f2, id);  // plates taller than wide
+                    pvoronoi(u, v, 5 * k, 2 * k, s + 17u, f1, f2, id);  // plates ~2.5x taller than wide (fewer cells in v: stays seamless)
                     const float fiss = 1.0f - sstep(0.02f, 0.12f, f2 - f1);
                     hgt = (1.0f - fiss) * (0.5f + 0.3f * id + 0.2f * n);
                     mix2 = std::max(fiss, 0.25f * id);
@@ -123,7 +123,7 @@ BarkTextures make_bark_textures(const Species& sp, int size) {
                 }
                 default: {  // furrowed (oak, ash, generic): broad ridges split into blocks by deep furrows
                     float f1, f2, id;
-                    pvoronoi(u, v * 0.4f + 0.1f, 5 * k, 2 * k, s + 1u, f1, f2, id);  // blocks ~2.5x taller than wide
+                    pvoronoi(u, v, 6 * k, k, s + 1u, f1, f2, id);  // long blocks (fewer cells in v: stays seamless)
                     const float furrow = 1.0f - sstep(0.10f, 0.42f, f2 - f1);       // wide, deep furrows
                     const float bark = pfbm(u, v, 6 * k, 2 * k, s + 2u);       // fibrous relief on the ridges
                     hgt = (1.0f - furrow) * (0.55f + 0.25f * id + 0.25f * bark) - 0.2f * furrow;

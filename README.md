@@ -80,6 +80,20 @@ Installers and uploads never carry the original archives (`datasets/proprietary/
 leave out the catalog equivalents too: `scripts/publish_hf.py` never uploads them, and `scripts/package.py` adds
 them only with `--with-catalog`, for a package you build for your own machine.
 
+## Bark from your own photos
+Photograph a trunk, cut it out (transparent background), then:
+```sh
+pip install pillow numpy
+python3 scripts/bark_from_photo.py trunk.png datasets/textures/bark/mine my_bark            # seamless photo set
+blender -b --factory-startup -P scripts/blender_bark_material.py -- datasets/textures/bark/mine my_bark \
+        datasets/textures/bark/mine --size 2048 --lichen 0.1 --blend my_bark.blend          # artist material + bake
+python3 scripts/bark_stats.py datasets/textures/bark/mine/my_bark_Color.jpg                 # measure it
+```
+The Blender step keeps the photo's real detail and removes what gives a tile away: texture bombing (random
+offset and slight rotation per Voronoi cell, joins blended by height), large-scale colour drift, crevice
+darkening and lichen on raised bark. It bakes seamless `_bombed_Color/NormalGL/Roughness.jpg` maps for any
+engine and saves the node material for further work in Blender.
+
 ## Marine catalogue
 `presets/marine/` (35 plants; Library > **Marine**): 14 seagrasses (flowering plants) and 21 seaweeds (brown,
 green and red algae, which are not plants), Western Indian Ocean and Zanzibar species first: turtle grass, tape
