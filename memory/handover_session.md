@@ -35,7 +35,7 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 ## Session 1m: 2026-12-19 (request: test and fix the Unity integration for real)
 
 ### Verified (Unity 6000.4.8f1, URP 17.4.0, glTFast 6.14.1, batch mode, macOS)
-- A batch test (MimeaImportTest.cs; the file was lost when the disk filled and the throwaway project was deleted, recreate it) imported oak and monstera as FBX and glb. It checks the LODGroup (4 LODs, 0.5/0.25/0.1/0.02, billboard without shadows), the renderers, materials, textures and vertex colours. It compares FBX with glb (bounds, positions, wind uv1) and compiles `Mimea/Foliage` + `MimeaWind.hlsl` for Metal, Vulkan, D3D and GLES3x. Result: ALL PASS.
+- A batch test (`integrations/unity/Tests/MimeaImportTest.cs` + `run_unity_test.py`; recreated after the first copy was lost when the disk filled) imports oak, monstera and mpingo as FBX and glb. It checks the LODGroup (4 LODs, 0.5/0.25/0.1/0.02, billboard without shadows), the renderers, materials, textures and vertex colours. It compares FBX with glb (bounds, positions, wind uv1) and compiles `Mimea/Foliage` + `MimeaWind.hlsl` for Metal, Vulkan, D3D and GLES3x. Result: ALL PASS.
 
 ### Bugs (root cause → fix)
 1. Tools > Mimea > Add LOD Group threw MissingComponentException: `GetComponent<LODGroup>() ?? AddComponent` never adds, because the Editor returns a fake-null → `TryGetComponent`.
