@@ -1,6 +1,7 @@
 // FBX export through the Autodesk FBX SDK (the reference implementation of the format).
 // Scene: <name> (FbxLODGroup) -> <name>_LOD<i> (FbxMesh, one material per part, ByPolygon).
 // Maya, Unreal ("Import Mesh LODs") and Unity read the LOD group / _LOD<i> naming natively.
+#include <filesystem>
 #include "log.h"
 #include "mimea.h"
 
@@ -14,7 +15,14 @@ const char* fbx_notice() {
     return "This software contains Autodesk® FBX® code developed by Autodesk, Inc. Copyright 2019 Autodesk, Inc. All rights, reserved. Such code is provided “as is” and Autodesk, Inc. disclaims any and all warranties, whether express or implied, including without limitation the implied warranties of merchantability, fitness for a particular purpose or non-infringement of third party rights. In no event shall Autodesk, Inc. be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of such code.";
 }
 
-bool write_fbx(const Model& m, const std::string& path, bool binary, std::string& err) {
+bool write_fbx(const Model& m, const std::string& path_in, bool binary, std::string& err) {
+    // Texture paths are relative to the FBX's folder. The SDK ignores SetRelativeFileName and derives each
+    // texture's RelativeFilename from its FileName: a relative FileName is resolved against the process's working
+    // directory (wrong whenever that is not the FBX's folder), so give it the absolute path built from the
+    // FBX's fully resolved folder (macOS /var -> /private/var must match on both sides).
+    std::error_code ec;
+    const std::filesystem::path abs_path = std::filesystem::weakly_canonical(std::filesystem::absolute(path_in, ec), ec);
+    const std::string path = abs_path.string();
     FbxManager* mgr = FbxManager::Create();
     if (!mgr) return err = "FbxManager::Create failed", false;
     struct Guard { FbxManager* m; ~Guard() { m->Destroy(); } } guard{mgr};  // frees every SDK object
@@ -26,20 +34,25 @@ bool write_fbx(const Model& m, const std::string& path, bool binary, std::string
     FbxAxisSystem::MayaYUp.ConvertScene(scene);  // Y-up, right-handed (matches our geometry)
     FbxSystemUnit::m.ConvertScene(scene);         // 1 unit = 1 metre; importers rescale to cm
 
+    const std::filesystem::path fbx_dir = abs_path.parent_path();
+    auto set_paths = [&](FbxFileTexture* t, const std::string& rel) {
+        const std::filesystem::path p(rel);
+        t->SetFileName((p.is_absolute() ? p : (fbx_dir / p).lexically_normal()).generic_string().c_str());
+    };
     std::vector<FbxSurfaceLambert*> mats;
     for (const Material& mt : m.materials) {
         FbxSurfaceLambert* l = FbxSurfaceLambert::Create(scene, mt.name.c_str());
         l->Diffuse.Set(FbxDouble3(mt.color[0], mt.color[1], mt.color[2]));
         if (!mt.texture.empty()) {
             FbxFileTexture* t = FbxFileTexture::Create(scene, (mt.name + "_tex").c_str());
-            t->SetFileName(mt.texture.c_str());
+            set_paths(t, mt.texture);
             t->SetMaterialUse(FbxFileTexture::eModelMaterial);
             l->Diffuse.ConnectSrcObject(t);
             if (mt.alpha_mask) l->TransparentColor.ConnectSrcObject(t);
         }
         if (!mt.normal_texture.empty()) {
             FbxFileTexture* n = FbxFileTexture::Create(scene, (mt.name + "_normal").c_str());
-            n->SetFileName(mt.normal_texture.c_str());
+            set_paths(n, mt.normal_texture);
             n->SetMaterialUse(FbxFileTexture::eModelMaterial);
             l->NormalMap.ConnectSrcObject(n);
         }

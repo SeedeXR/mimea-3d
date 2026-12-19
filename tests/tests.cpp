@@ -329,6 +329,22 @@ static void test_exporters(const fs::path& out) {
                       lm->GetIndexArray().GetAt(mesh->GetPolygonCount() - 1) == int(m.lods[size_t(i)].size()) - 1);
             }
         }
+        // Texture RelativeFilename = the path Mimea wrote (relative to the FBX), whatever the process's working
+        // directory (ctest runs in build/, the FBX is in a temp dir); it used to climb up from the working
+        // directory. The SDK writes same-folder files with one leading '/' ("/oak_bark.png"), accepted here.
+        // FileName is the absolute path.
+        const int ntex = scene->GetSrcObjectCount<FbxFileTexture>();
+        CHECK(ntex > 0);
+        for (int i = 0; i < ntex; ++i) {
+            const FbxFileTexture* t = scene->GetSrcObject<FbxFileTexture>(i);
+            std::string rel = t->GetRelativeFileName();
+            if (!rel.empty() && rel[0] == '/' && rel.find('/', 1) == std::string::npos) rel.erase(0, 1);
+            bool known = false;
+            for (const Material& mt : m.materials) known |= rel == mt.texture || rel == mt.normal_texture;
+            CHECK(known);
+            if (!known) std::fprintf(stderr, "  fbx texture %s: RelativeFilename %s FileName %s (fbx %s)\n", t->GetName(), rel.c_str(), t->GetFileName(), fbx.string().c_str());
+            CHECK(fs::path(t->GetFileName()).is_absolute());
+        }
         mgr->Destroy();
     }
 #else
