@@ -68,7 +68,8 @@ struct Species {
     // Generated leaf texture (houseplants, hero foliage): replaces leaf_texture when leaf_gen = 1.
     int leaf_gen = 0;
     int leaf_outline = 0;      // 0 elliptic, 1 cordate (heart), 2 sagittate (arrow), 3 lanceolate, 4 obovate (fiddle), 5 split (Monstera), 6 oblique (Begonia), 7 needle spray, 8 palmate-lobed, 9 notched round (water lily), 10 peltate round (lotus),
-                               // 11 strip (whole cell; for leaf_shape 1/2 meshes, which give the outline)
+                               // 11 strip (whole cell; for leaf_shape 1/2 meshes, which give the outline),
+                               // 12 leafy spray (twig with small opposite leaves; needle_length/angle set leaf length/angle)
     float needle_length = 0.25f;   // outline 7: needle length, fraction of the card length (spruce ~0.05-0.1, pine ~0.2-0.35)
     int leaf_venation = 0;     // 0 pinnate (net-veined dicots), 1 parallel (monocots: grasses, palms, agave); polar outlines are radial
     int leaf_lobes = 5;        // outline 8: palmate lobes (fig 3-5, maple 5)

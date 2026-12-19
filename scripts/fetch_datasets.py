@@ -23,7 +23,8 @@ import sys
 import urllib.request
 import zipfile
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "datasets")
+# MIMEA_DATASETS overrides the target folder (e.g. local_install.py --datasets-dir, tests).
+ROOT = os.environ.get("MIMEA_DATASETS") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "datasets")
 UA = {"User-Agent": "mimea-dataset-fetch/1.0"}
 MIN_FREE = 10 * 2**30  # stop before the disk gets tight
 
@@ -142,6 +143,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--with", dest="extra", nargs="*", default=[], choices=["scans", "bentley"])
     ap.add_argument("--only", nargs="*", choices=[*GROUPS, "bentley", "plantfactory"])
+    ap.add_argument("--files", nargs="*", help="only items whose file name is listed (e.g. one catalog archive)")
     ap.add_argument("--plantfactory-library", help="PlantFactory content folder (contains Bitmaps/); default: the macOS install")
     a = ap.parse_args()
     if a.only == ["plantfactory"]:
@@ -154,6 +156,8 @@ def main():
     failed = 0
     for g in groups:
         items = bentley_items() if g == "bentley" else GROUPS[g]
+        if a.files:
+            items = [it for it in items if os.path.basename(it[1]) in a.files]
         for url, rel, lic in items:
             try:
                 dest, how = fetch(url, rel)

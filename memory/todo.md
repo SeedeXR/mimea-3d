@@ -81,8 +81,9 @@ Legend:
   - [ ] Confirm the species: compound leaves with 7-13 leaflets, flat papery pods, or a slash showing near-black heartwood would confirm mpingo.
 - [x] ~~Procedural "flaky" and "dead wood" bark patterns calibrated only on statistics~~ dropped: they matched the numbers but looked like cartoons (stained-glass cells, dot lichen). Replaced by the photo-based Blender material above.
 - [x] Generated furrowed and plated bark did not tile vertically (v was rescaled before a periodic lookup); fixed.
-- [ ] Palm crowns (coconut, date palm) look thin at full view and the catalog olive is sparse: preset realism pass against photos (not caused by textures; checked with and without).
-- [ ] Marine: Halimeda segments read as stacked discs, coral weed's joints dominate its colour; seagrass meadows need an engine-side scatter (one preset = one clump).
+- [x] Palm crowns (coconut and the 7 catalog palms built on it): ~100 leaflets a side instead of 45, fronds ascending (less gravity), 2026-12-19. Catalog olives: leafy-spray cards (new leaf outline 12) with silvery undersides: a full crown at 24k instead of 88k triangles (2.4 MB instead of 18 MB).
+- [x] Marine sizes: fruit_size is a RADIUS; sea grapes, Sargassum bladders, Eucheuma spines and the bull kelp bulb had been entered as diameters (twice too big) and are fixed; unsourced bladder sizes are marked as estimates; generator floors lowered (fruit radius 0.3 mm, leaf 2 mm). Coral weed: pink axes with pale tips.
+- [ ] Halimeda: now chains of notched-round plate cards, but still reads more like lettuce than calcified segments; seagrass meadows need an engine-side scatter (one preset = one clump).
 - [ ] PlantFactory leaf images (`Bitmaps/Leaves`) are sprays for its own geometry with separate `_ALPHA` maps: not used.
 - [ ] PlantFactory executable is not in `app/` (only libraries, docs, plugins): catalog plants cannot be opened or exported with PlantFactory here.
 

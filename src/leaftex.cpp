@@ -116,11 +116,14 @@ void draw_needles(const Species& sp, int cell, uint32_t seed, int ox, int oy, in
     std::vector<Seg> segs;
     const float aspect = std::max(0.05f, sp.leaf_aspect);  // card width / length: work in length units
     const float half_w = 0.5f * aspect;
-    const int per_side = std::max(3, sp.leaf_veins * 7);
+    // outline 12, leafy spray: small broad leaves in opposite pairs (olive, privet...) instead of needles.
+    const bool leafy = sp.leaf_outline == 12;
+    const int per_side = leafy ? std::max(3, sp.leaf_veins * 2) : std::max(3, sp.leaf_veins * 7);
     const float len = std::clamp(sp.needle_length, 0.01f, 1.0f), ang = sp.needle_angle * kPiF / 180.0f;
     // Needles are drawn wider than life: a 1-2 px needle vanishes in the mip chain at game distances (alpha
     // averages below the cut-off). Width scales with the card, so coverage stays ~35-45% of the spray.
-    const float nw = 0.0135f * std::max(0.2f, sp.leaf_vein_width);
+    // Leafy sprays: half-width of each leaf (lanceolate, ~1:5 like olive), scaled by leaf_vein_width.
+    const float nw = leafy ? 0.1f * len * std::max(0.2f, sp.leaf_vein_width) : 0.0135f * std::max(0.2f, sp.leaf_vein_width);
     // Twigs: the main shoot up the middle plus alternating side shoots (a spray, as on real conifer branches).
     struct Twig { float ax, ay, bx, by; };
     std::vector<Twig> twigs{{0, 0.03f, 0, 0.97f}};
@@ -139,7 +142,8 @@ void draw_needles(const Species& sp, int cell, uint32_t seed, int ox, int oy, in
         const int n = std::max(3, int(float(per_side) * tl / 0.94f));
         for (int side = -1; side <= 1; side += 2)
             for (int i = 0; i < n; ++i) {
-                const float f = 0.03f + 0.95f * (float(i) + 0.5f * hash2(i + int(ti) * 97, side, seed)) / float(n);
+                // Leafy sprays: opposite pairs (same position on both sides); needles: scattered.
+                const float f = 0.03f + 0.95f * (float(i) + 0.5f * hash2(i + int(ti) * 97, leafy ? 0 : side, seed)) / float(n);
                 const float a = ang + 0.25f * (hash2(i + int(ti) * 97, side + 7, seed) - 0.5f);
                 const float l = len * (0.75f + 0.5f * hash2(i + int(ti) * 97, side + 13, seed)) * (f > 0.9f ? 1.0f - (f - 0.9f) * 5.0f : 1.0f);
                 const float ca = std::cos(a), sa = std::sin(a) * float(side);  // rotate the twig direction by +-a
@@ -160,7 +164,8 @@ void draw_needles(const Species& sp, int cell, uint32_t seed, int ox, int oy, in
         const std::vector<uint32_t>& row = bins[size_t(std::clamp(int(y * kBins), 0, kBins - 1))];
         for (int i = 0; i < cell; ++i) {
             const float x = ((float(i) + 0.5f) / float(cell) * 2.0f - 1.0f) * half_w;
-            float best = 1e9f, along = 0;
+            float best = 1e9f, along = 0, across = 0;
+            uint32_t best_k = 0;
             bool twig = false;
             for (uint32_t k : row) {
                 const Seg& s = segs[k];
@@ -168,15 +173,23 @@ void draw_needles(const Species& sp, int cell, uint32_t seed, int ox, int oy, in
                 const float dx = s.bx - s.ax, dy = s.by - s.ay, l2 = dx * dx + dy * dy;
                 const float t = l2 > 0 ? std::clamp(((x - s.ax) * dx + (y - s.ay) * dy) / l2, 0.0f, 1.0f) : 0.0f;
                 const bool is_twig = k < n_twigs;
-                const float d = std::hypot(x - (s.ax + dx * t), y - (s.ay + dy * t)) - s.w * (is_twig ? 1.0f - 0.5f * t : 1.0f - 0.6f * t);
-                if (d < best) best = d, along = t, twig = is_twig;
+                const float r = std::hypot(x - (s.ax + dx * t), y - (s.ay + dy * t));
+                // Leaves: lanceolate width profile (0 at base and tip, widest a little below the middle).
+                const float prof = (leafy && !is_twig) ? std::pow(std::sin(kPiF * std::pow(t, 0.85f)), 0.8f) : (is_twig ? 1.0f - 0.5f * t : 1.0f - 0.6f * t);
+                const float d = r - s.w * prof;
+                if (d < best) best = d, along = t, twig = is_twig, best_k = k, across = s.w * prof > 0 ? r / (s.w * prof) : 1.0f;
             }
             const float px = 1.0f / float(cell);
             const float a = std::clamp(0.5f - best / px, 0.0f, 1.0f);
             const size_t o = size_t(oy + j) * size_t(atlas_w) + size_t(ox + i);
             float c[3];
-            for (int ch = 0; ch < 3; ++ch)
-                c[ch] = twig ? sp.bark_color[ch] : sp.leaf_color[ch] * (0.85f + 0.3f * along);  // tips catch more light
+            const float var = 0.85f + 0.3f * hash2(int(best_k), 3, seed);  // leaf-to-leaf shade
+            for (int ch = 0; ch < 3; ++ch) {
+                if (twig) c[ch] = sp.bark_color[ch];
+                else if (leafy)  // pale midrib, darker margin, per-leaf variation
+                    c[ch] = sp.leaf_color[ch] * var * (0.8f + 0.2f * (1.0f - across)) + (across < 0.12f ? 0.12f : 0.0f);
+                else c[ch] = sp.leaf_color[ch] * (0.85f + 0.3f * along);  // tips catch more light
+            }
             uint8_t* p = &rgba[o * 4];
             for (int ch = 0; ch < 3; ++ch) p[ch] = uint8_t(std::pow(std::clamp(c[ch], 0.0f, 1.0f), 1.0f / 2.2f) * 255.0f + 0.5f);
             p[3] = uint8_t(a * 255.0f + 0.5f);
@@ -187,8 +200,8 @@ void draw_needles(const Species& sp, int cell, uint32_t seed, int ox, int oy, in
 
 void draw_cell(const Species& sp, int cell, uint32_t seed, int ox, int oy, int atlas_w, std::vector<float>& height,
                std::vector<uint8_t>& rgba) {
-    if (sp.leaf_outline == 7) return draw_needles(sp, cell, seed, ox, oy, atlas_w, height, rgba);
-    const int outline = std::clamp(sp.leaf_outline, 0, 11);
+    if (sp.leaf_outline == 7 || sp.leaf_outline == 12) return draw_needles(sp, cell, seed, ox, oy, atlas_w, height, rgba);
+    const int outline = std::clamp(sp.leaf_outline, 0, 12);
     const float aspect = std::max(0.05f, sp.leaf_aspect);  // card width / length: keeps spots round in 3D
     const int veins = std::max(0, sp.leaf_veins);
     const float spacing = veins > 0 ? 0.85f / float(veins) : 1.0f;  // along y between secondary veins

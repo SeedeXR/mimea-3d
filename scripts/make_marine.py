@@ -119,7 +119,7 @@ SPECIES = [
               root_reach="0.12", root_thickness="0.6", leaves_per_stem="70", leaf_start="0.08", leaf_size="0.45",
               leaf_size_var="0.2", leaf_aspect="0.14", leaf_shape="1", leaf_segments="5", leaf_bend="35", leaf_down_angle="50",
               leaf_wave="0.35", leaf_waves="10", leaf_color="0.42 0.30 0.10", bark_color="0.38 0.27 0.10",
-              fruits_per_stem="66", fruit_level="0", fruit_start="0.1", fruit_size="0.03", fruit_elong="1.6", fruit_color="0.48 0.36 0.14"),
+              fruits_per_stem="66", fruit_level="0", fruit_start="0.1", fruit_size="0.03", fruit_elong="1.6", fruit_color="0.48 0.36 0.14"),  # bladder size not found: estimate
          {0: dict(length="1", taper="0.2", curve_var="25", segments="24", gravity="-10")}),
     alga("bull_kelp", "Brown alga (kelp)", "Bull kelp", "Nereocystis luetkeana",
          "Single stipe to 30-35 m, hollow above, ending in one gas bulb carrying 30-60 strap blades ~4 m long, "
@@ -128,8 +128,8 @@ SPECIES = [
               root_thickness="0.6", trunk_bulge="5", trunk_bulge_pos="1", leaves_per_stem="36", leaf_start="0.995",
               leaf_size="3.0", leaf_size_var="0.2", leaf_aspect="0.014", leaf_shape="2", leaf_segments="10", leaf_bend="80",
               leaf_down_angle="70", leaf_wave="0.3", leaf_waves="16", leaf_color="0.40 0.30 0.10", bark_color="0.36 0.26 0.10",
-              fruits_per_stem="1", fruit_level="0", fruit_start="1", fruit_size="0.11", fruit_elong="1.3", fruit_axis="1",
-              fruit_color="0.42 0.31 0.12"),
+              fruits_per_stem="1", fruit_level="0", fruit_start="1", fruit_size="0.06", fruit_elong="1.3", fruit_axis="1",
+              fruit_color="0.42 0.31 0.12"),  # bulb 9-15 cm across (weak source)
          {0: dict(length="1", taper="-1.5", curve_var="20", segments="20")}),
     alga("laminaria_hyperborea", "Brown alga (kelp)", "Forest kelp", "Laminaria hyperborea",
          "Stiff rough erect stipe to 1 m (often covered in red algae); glossy blade ~1 m split into 5-20 digits. NE Atlantic.",
@@ -163,7 +163,7 @@ SPECIES = [
               leaf_size="2.0", leaf_size_var="0.25", leaf_aspect="0.06", leaf_shape="2", leaf_segments="8", leaf_bend="70",
               leaf_down_angle="40", leaf_color="0.38 0.28 0.10", bark_color="0.36 0.27 0.10",
               fruits_per_stem="1", fruit_level="0", fruit_start="1", fruit_size="0.14", fruit_elong="1.2", fruit_axis="1",
-              fruit_color="0.40 0.30 0.11"),
+              fruit_color="0.40 0.30 0.11"),  # float bulb size not found: estimate
          {0: dict(length="1", taper="-0.6", curve_var="15", segments="16")}),
     alga("ecklonia_radiata", "Brown alga (kelp)", "Common kelp", "Ecklonia radiata",
          "0.3-2 m; solid stipe 2-20 cm x 2-12 mm; lateral blades 5-20 x 1-10 cm with 2-4 mm spines. Australia/S Africa.",
@@ -181,7 +181,7 @@ SPECIES = [
          dict(levels="3", trunks="3", trunk_spread="25", height="0.45", height_var="0.1", base_radius="0.003",
               leaves_per_stem="6", leaf_start="0.1", leaf_size="0.09", leaf_size_var="0.2", leaf_aspect="0.18", leaf_shape="1",
               leaf_down_angle="15", leaf_color="0.36 0.30 0.10", bark_color="0.34 0.28 0.10",
-              fruits_per_stem="4", fruit_level="-1", fruit_start="0.2", fruit_size="0.012", fruit_elong="1.0", fruit_color="0.40 0.33 0.12"),
+              fruits_per_stem="4", fruit_level="-1", fruit_start="0.2", fruit_size="0.005", fruit_elong="1.0", fruit_color="0.40 0.33 0.12"),  # bladder size not found: estimate
          {0: dict(length="1", taper="0.3", curve_var="15", segments="5", branches="2", start="0.45", down_angle="30"),
           1: dict(length="0.6", taper="0.3", curve_var="15", segments="4", branches="2", start="0.6", down_angle="30"),
           2: dict(length="0.5", taper="0.3", curve_var="15", segments="3")}),
@@ -190,7 +190,7 @@ SPECIES = [
          "(~1 per year); olive to yellow-brown. N Atlantic.", "AB-FS, MARLIN-AN",
          dict(levels="2", trunks="5", trunk_spread="30", height="1.2", height_var="0.3", base_radius="0.004",
               bark_color="0.42 0.36 0.12", leaves_per_stem="0",
-              fruits_per_stem="7", fruit_level="0", fruit_start="0.15", fruit_size="0.02", fruit_elong="1.5", fruit_axis="1",
+              fruits_per_stem="7", fruit_level="0", fruit_start="0.15", fruit_size="0.008", fruit_elong="1.5", fruit_axis="1",  # bladder size not found: estimate
               fruit_color="0.45 0.38 0.13"),
          {0: dict(length="1", taper="0.4", curve_var="35", segments="12", branches="4", start="0.3", down_angle="25", gravity="15"),
           1: dict(length="0.4", taper="0.5", curve_var="25", segments="6")}),
@@ -200,7 +200,7 @@ SPECIES = [
          dict(levels="3", trunks="1", height="1.2", height_var="0.3", base_radius="0.0025", leaves_per_stem="14",
               leaf_start="0.1", leaf_size="0.04", leaf_size_var="0.3", leaf_aspect="0.18", leaf_shape="1", leaf_down_angle="45",
               leaf_color="0.48 0.38 0.12", bark_color="0.40 0.32 0.10",
-              fruits_per_stem="10", fruit_level="-1", fruit_start="0.1", fruit_size="0.004", fruit_elong="1.0", fruit_hang="0.003",
+              fruits_per_stem="10", fruit_level="-1", fruit_start="0.1", fruit_size="0.002", fruit_elong="1.0", fruit_hang="0.003",  # 1-6 mm bladders
               fruit_color="0.50 0.40 0.14"),
          {0: dict(length="1", taper="0.5", curve_var="10", segments="10", branches="14", start="0.1", down_angle="40"),
           1: dict(length="0.3", taper="0.5", curve_var="15", segments="4", branches="4", start="0.3", down_angle="45"),
@@ -224,7 +224,7 @@ SPECIES = [
          "FLORA-CR, GBIF",
          dict(levels="1", trunks="12", trunk_spread="25", height="0.06", height_var="0.02", base_radius="0.0007",
               leaves_per_stem="0", bark_color="0.35 0.58 0.20",
-              fruits_per_stem="26", fruit_level="0", fruit_start="0.2", fruit_size="0.0028", fruit_elong="1.0", fruit_hang="0.0015",
+              fruits_per_stem="26", fruit_level="0", fruit_start="0.2", fruit_size="0.0014", fruit_elong="1.0", fruit_hang="0.0015",  # 2-3 mm grapes (radius)
               fruit_color="0.30 0.60 0.20"),
          {0: dict(length="1", taper="0.1", curve_var="15", segments="4")}),
     alga("caulerpa_taxifolia", "Green alga", "Feather caulerpa", "Caulerpa taxifolia",
@@ -245,10 +245,11 @@ SPECIES = [
     alga("halimeda_opuntia", "Green alga (calcified)", "Cactus alga", "Halimeda opuntia",
          "Chains of calcified kidney/three-lobed segments 3-8 x 4-10 mm, branching in mats; clumps 15-34 cm; "
          "greenish to cream. TZ: 73.", "SI-HO, GBIF",
+         # Segments: flat kidney-shaped plates in chains, as leaf cards (notched-round outline) along each stem.
          dict(levels="2", trunks="4", trunk_spread="35", height="0.12", height_var="0.03", base_radius="0.0007",
-              leaves_per_stem="0", bark_color="0.45 0.55 0.30",
-              fruits_per_stem="12", fruit_level="-1", fruit_start="0", fruit_size="0.009", fruit_elong="0.35", fruit_axis="1",
-              fruit_color="0.52 0.62 0.36"),
+              leaves_per_stem="7", leaf_start="0", leaf_size="0.006", leaf_size_var="0.25", leaf_aspect="1.25",
+              leaf_shape="0", leaf_down_angle="8", leaf_gen="1", leaf_outline="9", leaf_veins="0",
+              leaf_color="0.52 0.62 0.36", leaf_translucency="0.2", bark_color="0.45 0.55 0.30"),
          {0: dict(length="1", taper="0", curve_var="25", segments="6", branches="4", start="0.3", down_angle="35"),
           1: dict(length="0.6", taper="0", curve_var="25", segments="4")}),
     # ---- Red algae ---------------------------------------------------------------------------------------------
@@ -265,7 +266,7 @@ SPECIES = [
          "to green; Zanzibar's main farmed seaweed (cuttings every 20-25 cm on lines). TZ: 131.", "FLORA-ED, FAO-EU, GBIF",
          dict(levels="3", trunks="1", height="0.18", height_var="0.04", base_radius="0.0025", leaves_per_stem="0",
               bark_color="0.45 0.20 0.14",
-              fruits_per_stem="24", fruit_level="-1", fruit_start="0", fruit_size="0.0012", fruit_elong="3", fruit_color="0.48 0.24 0.16"),
+              fruits_per_stem="24", fruit_level="-1", fruit_start="0", fruit_size="0.0003", fruit_elong="3", fruit_color="0.48 0.24 0.16"),  # spines 1-2 mm long
          {0: dict(length="1", taper="0.5", curve_var="30", segments="6", branches="6", start="0.2", down_angle="45"),
           1: dict(length="0.5", taper="0.5", curve_var="30", segments="4", branches="3", start="0.3", down_angle="45"),
           2: dict(length="0.4", taper="0.6", curve_var="25", segments="3")}),
@@ -291,8 +292,8 @@ SPECIES = [
          "white joints and tips; on a crust ~70 mm across.", "MARLIN-CO",
          dict(levels="3", trunks="6", trunk_spread="22", height="0.08", height_var="0.02", base_radius="0.0006",
               leaves_per_stem="0", bark_color="0.52 0.24 0.36",
-              fruits_per_stem="4", fruit_level="-1", fruit_start="0", fruit_size="0.0008", fruit_elong="1.5", fruit_axis="1",
-              fruit_color="0.78 0.58 0.68"),
+              fruits_per_stem="1", fruit_level="-1", fruit_start="1", fruit_size="0.0009", fruit_elong="1.5", fruit_axis="1",
+              fruit_color="0.86 0.80 0.82"),  # pale tips only; the segments themselves are the pink axes
          {0: dict(length="1", taper="0.2", curve_var="10", segments="6", branches="8", start="0.2", down_angle="45"),
           1: dict(length="0.3", taper="0.3", curve_var="10", segments="3", branches="3", start="0.3", down_angle="45"),
           2: dict(length="0.4", taper="0.3", curve_var="10", segments="2")}),

@@ -259,6 +259,9 @@ FLOWERS = lambda color, petals=6, size=0.02, cup=60, chance=0.5: dict(flower_pet
 FRUIT = lambda color, size, elong=1.0, hang=0.05, level=-1, n=2: dict(fruits_per_stem=n, fruit_size=size, fruit_elong=elong, fruit_hang=hang, fruit_color=color, fruit_level=level)
 COLUMNAR = ({"crown_shape": 2}, {1: dict(down_angle=12, down_angle_var=5, length=0.3)})
 
+OLIVE_SPRAY = {"leaf_shape": 0, "leaf_size": 0.3, "leaf_aspect": 0.6, "leaf_texture": "", "leaf_gen": 1, "leaf_outline": 12,
+               "needle_length": 0.22, "needle_angle": 50, "leaf_veins": 4, "leaf_atlas_cols": 2, "leaf_atlas_rows": 2,
+               "leaf_color": "0.30 0.36 0.24", "leaf_back": 1, "leaf_back_color": "0.62 0.64 0.56"}
 T = {
     # Broadleaf trees
     "adansonia_digitata": ("baobab", None, {}, {}),
@@ -282,11 +285,12 @@ T = {
                              "leaf_start": 0.45, "leaf_down_angle": 105, "leaf_tint": "0.78 0.92 0.82", "leaf_color": "0.42 0.52 0.42"},
                              {0: dict(wobble=6), 1: dict(wobble=16, length_var=0.25)}),
     "quercus_rubra": ("oak", None, {}, {}),
-    "olea_europaea": ("cashew", 8, {"leaf_shape": 1, "leaf_segments": 2, "leaf_aspect": 0.2, "leaf_size": 0.07, "leaf_texture": "",
-                      "leaf_color": "0.45 0.52 0.42", "bark_color": "0.45 0.42 0.38", **FRUIT("0.25 0.25 0.12", 0.012, 1.3, 0.02, -1, 2)},
-                      {0: dict(wobble=14), 1: dict(wobble=18)}),
-    "olea_europaea_ornamental": ("cashew", 4, {"leaf_shape": 1, "leaf_segments": 2, "leaf_aspect": 0.2, "leaf_size": 0.07,
-                                 "leaf_texture": "", "leaf_color": "0.45 0.52 0.42", "crown_shape": 1}, {0: dict(wobble=20, length=0.6)}),
+    # Olive: dense twiggy evergreen crown of small narrow leaves (dark grey-green above, silvery beneath), drawn as
+    # leafy-spray cards (outline 12: twigs with opposite leaves): thousands of leaves at a game-asset budget.
+    "olea_europaea": ("cashew", 8, {**OLIVE_SPRAY, "leaves_per_stem": 10,
+                      "bark_color": "0.45 0.42 0.38", **FRUIT("0.25 0.25 0.12", 0.012, 1.3, 0.02, -1, 2)},
+                      {0: dict(wobble=14), 1: dict(wobble=18, branches=12)}),
+    "olea_europaea_ornamental": ("cashew", 4, {**OLIVE_SPRAY, "leaves_per_stem": 10, "crown_shape": 1}, {0: dict(wobble=20, length=0.6)}),
     "aesculus_carnea": ("maple", 15, {**BROAD, **FLOWERS("0.90 0.35 0.40", 8, 0.08, 10, 0.6)}, {}),
     "eucalyptus_camaldulensis": ("fever_tree", 30, {"crown_shape": 1, **BROAD, **BARK("Bark004"), "bark_tint": "1.0 0.97 0.9", "leaf_size": 0.32, "leaves_per_stem": 60,
                              "leaf_start": 0.45, "leaf_down_angle": 105, "leaf_tint": "0.78 0.92 0.82", "leaf_color": "0.42 0.52 0.42"},

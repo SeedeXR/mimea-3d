@@ -11,3 +11,6 @@ dist/
 out/
 .env
 .env.*
+
+# Personal installer (uses a private Hugging Face repo): never committed
+local_install.py

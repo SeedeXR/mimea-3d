@@ -39,7 +39,7 @@
 | deciduous, season, autumn_color | 0, 0, yellow | 0/1, 0..1, rgb | seasons: leaves turn (per atlas cell / per leaf) and fall past mid-autumn; photo leaf textures are recoloured, generated ones redrawn. African trees: the dry season |
 | needle_length, needle_angle | 0.25, 55 | fraction of card length, degrees | leaf_outline 7: generated conifer needle spray (twig + side shoots) |
 | leaf_gen | 0 | 0/1 | 1: generate the leaf texture (replaces leaf_texture); use leaf_shape 0 cards and an atlas (e.g. 2 x 2) for variants |
-| leaf_outline | 0 | enum | 0 elliptic, 1 cordate, 2 sagittate (scalloped), 3 lanceolate, 4 obovate/fiddle, 5 split (Monstera), 6 oblique (Begonia), 7 needle spray (conifers), 8 palmate-lobed (fig, maple, ivy), 9 notched round (water lily), 10 peltate round (lotus), 11 strip (leaf_shape 1/2 meshes: the mesh is the outline) |
+| leaf_outline | 0 | enum | 0 elliptic, 1 cordate, 2 sagittate (scalloped), 3 lanceolate, 4 obovate/fiddle, 5 split (Monstera), 6 oblique (Begonia), 7 needle spray (conifers), 8 palmate-lobed (fig, maple, ivy), 9 notched round (water lily), 10 peltate round (lotus), 11 strip (leaf_shape 1/2 meshes: the mesh is the outline), 12 leafy spray (a twig with small opposite leaves on one card: olive-like crowns at a fraction of the triangles; needle_length/needle_angle set leaf length/angle, leaf_vein_width leaf width) |
 | leaf_venation | 0 | 0/1 | 0 pinnate (net-veined dicots), 1 parallel (grasses, palms, agave, seagrass); round and lobed outlines are radial |
 | leaf_lobes | 5 | count | outline 8: palmate lobes |
 | leaf_teeth, leaf_tooth_size | 0, 0.1 | per side, fraction of half-width | toothed margins (hibiscus, aloe, serrate seagrass) |

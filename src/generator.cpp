@@ -147,7 +147,7 @@ struct Grower {
                     lf.normal = Vec3{0, 0, 1};
                 }
                 lf.pos = ap;
-                lf.length = std::max(0.005f, rng.vary(sp.leaf_size, sp.leaf_size_var));
+                lf.length = std::max(0.002f, rng.vary(sp.leaf_size, sp.leaf_size_var));  // floor: degenerate cards only
                 if (pinnate) lf.length *= 1.0f - 0.6f * rel;  // leaflets shrink toward the frond tip
                 out.leaves.push_back(lf);
             }
@@ -163,7 +163,7 @@ struct Grower {
                 sample(out.stems[self], t / keep, ap, ad, ar);
                 const Vec3 side = rotate(perpendicular(ad), ad, rng.uniform() * 2.0f * kPi);
                 Fruit fr;
-                fr.radius = std::max(0.002f, rng.vary(sp.fruit_size, 0.1f * sp.fruit_size));
+                fr.radius = std::max(0.0003f, rng.vary(sp.fruit_size, 0.1f * sp.fruit_size));  // seaweed bladders/ramuli are mm-sized
                 fr.elong = sp.fruit_elong;
                 const Vec3 attach = ap + side * ar;
                 if (sp.fruit_axis == 1) {  // sits on the stem axis (cattail head)
