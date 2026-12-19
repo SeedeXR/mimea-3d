@@ -1,4 +1,5 @@
-// Mimea wind for Unity. UNTESTED: Unity is not installed where this was written (see memory/todo.md).
+// Mimea wind for Unity. Compiles (float and half) in Unity 6000.4 / URP 17.4 (integrations/unity/Tests); the motion
+// itself has not been watched in Unity yet.
 // Same motion as Mimea Studio's viewport (studio/viewport.cpp, kMeshVS). Reads UV2 = (sway weight 0..1, phase 0..1):
 // FBX UV set "mimea_wind" and glTF TEXCOORD_1 both import as mesh uv1 (UV1 in Shader Graph, TEXCOORD1 in HLSL).
 //
@@ -8,9 +9,10 @@
 //           Frequency (Float, 1 = studio speed)
 //   Output  Out (Vector3) -> Vertex stage Position (Object space).
 //
-// Unity mirrors X on import (right- to left-handed, both FBX and glTFast), so Mimea's x is -x here.
-// glTFast may flip V of every UV set (v -> 1 - v): the sway still de-syncs, but the phases then differ from
-// the studio. Use FBX for identical motion.
+// Unity mirrors X on import (right- to left-handed): measured, FBX and glTFast vertices match at (-x, y, z) in metres.
+// glTFast flips V of every UV set, TEXCOORD_1 included (measured: glb uv1.y == 1 - FBX uv1.y), FBX keeps it as is.
+// For glb, feed UV1 as (x, 1 - y) (Split, One Minus, Combine) to get the studio's phases; Mimea/Foliage has a
+// "Wind UV from glTF" toggle for this.
 #ifndef MIMEA_WIND_INCLUDED
 #define MIMEA_WIND_INCLUDED
 

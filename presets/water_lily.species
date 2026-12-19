@@ -19,6 +19,15 @@ flower_cup = 45
 flower_color = 0.97 0.92 0.95
 leaf_color = 0.18 0.40 0.15
 bark_color = 0.30 0.45 0.20
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.135 0.203 0.09
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 1
+leaf_veins = 6
+leaf_vein_color = 0.284 0.57 0.245
 
 [level0]
 length = 1

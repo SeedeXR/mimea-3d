@@ -19,6 +19,15 @@ leaf_size = 0.3674
 leaf_size_var = 0
 leaf_aspect = 0.5
 leaf_shape = 1
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.135 0.099 0.072
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 0
+leaf_veins = 5
+leaf_vein_color = 0.31 0.57 0.206
 
 [level0]
 length = 1

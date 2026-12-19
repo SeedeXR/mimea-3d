@@ -26,6 +26,14 @@ trunk_spread = 15
 leaf_start = 0.98
 leaf_size = 0.4
 leaf_down_angle = 90
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.135 0.203 0.09
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 0
+leaf_veins = 5
+leaf_vein_color = 0.284 0.57 0.245
 
 [level0]
 length = 1

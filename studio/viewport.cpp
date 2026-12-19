@@ -300,7 +300,7 @@ void GlViewport::set_model(const mimea::Model* m, const mimea::Species&, const s
     for (auto& [name, id] : generated_) glDeleteTextures(1, &id);
     generated_.clear();
     for (const auto& [file, img] : m->images)
-        if (file == m->materials[mimea::kLeaf].texture || file == m->materials[mimea::kLeafBack].texture)
+        if (file == m->materials[mimea::kLeaf].texture || file == m->materials[mimea::kLeafBack].texture || file == m->materials[mimea::kBark].texture)
             generated_[file] = upload(img);  // colour maps only: the viewport shades without normal maps
     float ymin = 1e30f, ymax = -1e30f;
     for (const mimea::Mesh& mesh : m->lods) {

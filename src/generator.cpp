@@ -804,6 +804,28 @@ Model build_model(const Species& sp, int lod_count, const std::string& texture_b
     const Skeleton sk = generate(sp);
     MIMEA_LOG_DEBUG("%s: skeleton %zu stems, %zu leaves, %zu fruits", sp.name.c_str(), sk.stems.size(), sk.leaves.size(), sk.fruits.size());
     for (const LodSettings& l : m.lod_settings) m.lods.push_back(build_lod(sk, sp, l));
+    // bark_gen with a bark_texture: the photo wins when it exists on this machine (e.g. a local-only
+    // PlantFactory library linked under datasets/proprietary), the generated bark is the fallback.
+    auto present = [&](const std::string& rel) {
+        std::error_code ec;
+        return !rel.empty() && std::filesystem::is_regular_file(texture_base.empty() ? std::filesystem::path(rel) : std::filesystem::path(texture_base) / rel, ec);
+    };
+    bool use_gen_bark = sp.bark_gen != 0 && !present(sp.bark_texture);
+    if (present(sp.bark_local)) {  // local-only photo wins (its own normal map; no roughness map)
+        Material& bm = m.materials[kBark];
+        bm.texture = sp.bark_local, bm.normal_texture = sp.bark_local_normal, bm.roughness_texture.clear();
+        for (int c = 0; c < 3; ++c) bm.color[c] = sp.bark_tint[c];
+        use_gen_bark = false;
+    }
+    if (use_gen_bark) {  // procedural bark replaces bark_texture/normal/roughness
+        BarkTextures b = make_bark_textures(sp, 512);
+        Material& bm = m.materials[kBark];
+        bm.texture = sp.name + "_bark.png", bm.normal_texture = sp.name + "_bark_normal.png", bm.roughness_texture = sp.name + "_bark_roughness.png";
+        for (int c = 0; c < 3; ++c) bm.color[c] = sp.bark_tint[c];
+        m.images.push_back({bm.texture, std::move(b.color)});
+        m.images.push_back({bm.normal_texture, std::move(b.normal)});
+        m.images.push_back({bm.roughness_texture, std::move(b.roughness)});
+    }
     if (sp.leaf_gen) {  // procedural leaf atlas replaces leaf_texture; files are written next to the model
         LeafTextures t = make_leaf_textures(sp, 512);
         Material& lm = m.materials[kLeaf];

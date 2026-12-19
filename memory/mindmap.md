@@ -28,7 +28,7 @@ mindmap
       C++ API mimea.h
     Integrations
       Blender add-on (verified headless)
-      Unity LODGroup script (untested)
+      Unity LODGroup script + URP wind shader (batch-tested, Unity 6000.4)
       Unreal Python importer (untested)
       Maya Python importer (untested)
     Quality

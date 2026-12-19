@@ -38,6 +38,9 @@ bark_tile = 1.0
 roots = 5
 root_reach = 0.1
 root_thickness = 0.5
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.135 0.122 0.108
 
 [level0]
 length = 0.55

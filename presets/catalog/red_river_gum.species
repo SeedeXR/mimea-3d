@@ -29,6 +29,9 @@ bark_tile = 1.0
 bark_tint = 1.0 0.97 0.9
 leaf_down_angle = 105
 leaf_tint = 0.78 0.92 0.82
+bark_gen = 1
+bark_pattern = 5
+bark_color2 = 0.9 0.912 0.45
 
 [level0]
 length = 1

@@ -31,6 +31,9 @@ flower_size = 0.08
 flower_cup = 10
 flower_chance = 0.6
 flower_color = 0.90 0.35 0.40
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.162 0.14 0.122
 
 [level0]
 length = 1

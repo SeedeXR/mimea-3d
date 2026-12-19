@@ -33,6 +33,11 @@ basal_leaves = 0
 flower_petals = 0
 fruits_per_stem = 0
 bark_texture = textures/bark/Bark013_1K-JPG/Bark013_1K-JPG_Color.jpg
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.0945 0.147 0.0783
+bark_local = proprietary/plantfactory/Bark/White Oak Bark.jpg
+bark_local_normal = proprietary/plantfactory/Bark/White Oak Bark_NOR.png
 
 [level0]
 length = 1

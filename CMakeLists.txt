@@ -38,7 +38,7 @@ FetchContent_MakeAvailable(stb)
 
 add_library(mimea_core STATIC
   src/species.cpp src/generator.cpp src/export_gltf.cpp src/export_text.cpp src/export_fbx.cpp src/impostor.cpp src/log.cpp src/params.cpp
-  src/leaftex.cpp src/png_stb.cpp)
+  src/leaftex.cpp src/barktex.cpp src/png_stb.cpp)
 target_include_directories(mimea_core PUBLIC src "${CMAKE_BINARY_DIR}/generated")
 target_include_directories(mimea_core SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 if(MSVC)

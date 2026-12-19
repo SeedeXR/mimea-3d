@@ -39,7 +39,10 @@
 | deciduous, season, autumn_color | 0, 0, yellow | 0/1, 0..1, rgb | seasons: leaves turn (per atlas cell / per leaf) and fall past mid-autumn; photo leaf textures are recoloured, generated ones redrawn. African trees: the dry season |
 | needle_length, needle_angle | 0.25, 55 | fraction of card length, degrees | leaf_outline 7: generated conifer needle spray (twig + side shoots) |
 | leaf_gen | 0 | 0/1 | 1: generate the leaf texture (replaces leaf_texture); use leaf_shape 0 cards and an atlas (e.g. 2 x 2) for variants |
-| leaf_outline | 0 | enum | 0 elliptic, 1 cordate, 2 sagittate (scalloped), 3 lanceolate, 4 obovate/fiddle, 5 split (Monstera), 6 oblique (Begonia), 7 needle spray (conifers) |
+| leaf_outline | 0 | enum | 0 elliptic, 1 cordate, 2 sagittate (scalloped), 3 lanceolate, 4 obovate/fiddle, 5 split (Monstera), 6 oblique (Begonia), 7 needle spray (conifers), 8 palmate-lobed (fig, maple, ivy), 9 notched round (water lily), 10 peltate round (lotus), 11 strip (leaf_shape 1/2 meshes: the mesh is the outline) |
+| leaf_venation | 0 | 0/1 | 0 pinnate (net-veined dicots), 1 parallel (grasses, palms, agave, seagrass); round and lobed outlines are radial |
+| leaf_lobes | 5 | count | outline 8: palmate lobes |
+| leaf_teeth, leaf_tooth_size | 0, 0.1 | per side, fraction of half-width | toothed margins (hibiscus, aloe, serrate seagrass) |
 | leaf_veins, leaf_vein_width, leaf_vein_color | 7, 1, green | count, relative, rgb | secondary vein pairs; bold light veins = Alocasia |
 | leaf_holes | 0 | 0..1 | fenestrations and margin splits |
 | leaf_variegation, leaf_var_type, leaf_var_color | 0, 0, cream | 0..1, enum, rgb | 0 marbled streaks (pothos), 1 cross bands (snake plant), 2 margin band, 3 feathered (Calathea), 4 spots (Begonia) |
@@ -59,6 +62,9 @@
 | basal_spread | 0 | m | scatter radius of basal leaves (leaf litter) |
 | bark_normal | – | path relative to `datasets/` | OpenGL-convention bark normal map (exported with tangents in glTF) |
 | bark_roughness | – | path relative to `datasets/` | greyscale roughness map (glTF metallicRoughness, USD roughness) |
+| bark_gen, bark_pattern | 0, 0 | 0/1, enum | generated seamless bark (colour, normal, roughness): 0 furrowed, 1 smooth, 2 birch, 3 ringed palm, 4 plated pine, 5 peeling camo. With a bark photo set it is the fallback, used only when the photo is missing |
+| bark_color2, bark_scale | dark, 2 | rgb, features per repeat | crevice / lenticel / scar colour; pattern density |
+| bark_local, bark_local_normal | – | path relative to `datasets/` | local-only photo (a licensed PlantFactory library linked by `fetch_datasets.py --only plantfactory`), preferred when present; never published |
 | bark_tile | 1.0 | m per texture repeat | world-scaled bark UVs: thick trunks wrap several times (0 = one wrap per stem) |
 | leaf_tint, bark_tint | 1 1 1 | `r g b` | multiply the texture (grey-green gums from a green atlas) |
 | leaf_cross | 0 | 0/1 | second card at 90 degrees around each leaf: full crowns from every view |

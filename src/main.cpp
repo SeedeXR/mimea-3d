@@ -108,7 +108,7 @@ std::string auto_texture_root(const std::string& preset, const std::string& out_
 }
 
 void apply_texture_root(mimea::Species& sp, const std::string& root) {
-    for (std::string* t : {&sp.bark_texture, &sp.leaf_texture, &sp.flower_texture, &sp.bark_normal, &sp.bark_roughness})
+    for (std::string* t : mimea::texture_paths(sp))
         if (!t->empty()) *t = root + *t;
 }
 
@@ -316,7 +316,16 @@ int cmd_verify(int argc, char** argv) {
         std::string missing;
         size_t found = 0;
         for (const std::string& u : uris) {
-            if (fs::exists(fs::path(glb).parent_path() / u, ec)) ++found;
+            std::string path;  // URIs are percent-encoded (spaces in texture names)
+            for (size_t i = 0; i < u.size(); ++i) {
+                if (u[i] == '%' && i + 2 < u.size()) {
+                    path += char(std::strtol(u.substr(i + 1, 2).c_str(), nullptr, 16));
+                    i += 2;
+                } else {
+                    path += u[i];
+                }
+            }
+            if (fs::exists(fs::path(glb).parent_path() / path, ec)) ++found;
             else missing += (missing.empty() ? "" : ", ") + u;
         }
         if (texture_check) add("textures_exist", missing.empty(), std::to_string(found) + "/" + std::to_string(uris.size()), "all", missing);
@@ -440,7 +449,7 @@ int cmd_batch(int argc, char** argv) {
             std::string err;
             if (!mimea::load_species(presets[i], sp, err)) { r.name = presets[i], r.error = err; continue; }
             r.name = sp.name;
-            for (std::string* t : {&sp.bark_texture, &sp.leaf_texture, &sp.flower_texture, &sp.bark_normal, &sp.bark_roughness})
+            for (std::string* t : mimea::texture_paths(sp))
                 if (!t->empty()) *t = texture_root + *t;
             const auto a = std::chrono::steady_clock::now();
             const mimea::Model model = mimea::build_model(sp, lods, out_dir);
@@ -531,7 +540,7 @@ int main(int argc, char** argv) {
         sp.name = name;
     }
 
-    for (std::string* t : {&sp.bark_texture, &sp.leaf_texture, &sp.flower_texture, &sp.bark_normal, &sp.bark_roughness})
+    for (std::string* t : mimea::texture_paths(sp))
         if (!t->empty()) *t = texture_root + *t;
 
     const auto t0 = std::chrono::steady_clock::now();

@@ -16,3 +16,6 @@ leaf_atlas_cols = 9
 leaf_atlas_rows = 1
 base_radius = 0.04
 basal_spread = 1
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.135 0.099 0.072

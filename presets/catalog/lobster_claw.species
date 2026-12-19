@@ -22,6 +22,14 @@ flower_cup = 20
 flower_chance = 1
 flower_color = 0.95 0.30 0.15
 height_var = 0.03
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.135 0.099 0.072
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 1
+leaf_veins = 6
+leaf_vein_color = 0.596 0.778 0.518
 
 [level0]
 length = 1

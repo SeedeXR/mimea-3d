@@ -37,6 +37,10 @@ bark_tile = 1.0
 # Season: deciduous; peak colour approximate, yellow before dry-season leaf fall (Sclerocarya).
 deciduous = 1
 autumn_color = 0.70 0.55 0.18
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.203 0.189 0.171
 
 [level0]
 length = 0.55

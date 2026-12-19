@@ -35,6 +35,9 @@ bark_tile = 1.0
 crown_flatten = 0.4
 crown_base = 0.62
 flowers_per_stem = 14
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.135 0.113 0.099
 
 [level0]
 length = 0.45

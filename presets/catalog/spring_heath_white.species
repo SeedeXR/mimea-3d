@@ -23,6 +23,14 @@ flower_cup = 10
 flower_color = 0.97 0.97 0.97
 leaf_color = 0.45 0.55 0.42
 bark_color = 0.45 0.55 0.40
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.203 0.248 0.18
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 0
+leaf_veins = 5
+leaf_vein_color = 0.635 0.765 0.596
 
 [level0]
 length = 1

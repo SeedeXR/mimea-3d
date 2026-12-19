@@ -26,6 +26,11 @@ leaf_segments = 1
 leaf_cross = 1
 leaf_normal_round = 0.5
 bark_roughness = textures/bark/pine_bark_rough_1k.jpg
+bark_gen = 1
+bark_pattern = 4
+bark_color2 = 0.248 0.158 0.099
+bark_local = proprietary/plantfactory/Bark/Pin Bark.jpg
+bark_local_normal = proprietary/plantfactory/Bark/Pin Bark_NOR.png
 
 [level0]
 whorl = 5

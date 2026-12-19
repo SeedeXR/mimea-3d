@@ -26,6 +26,9 @@ flower_petals = 0
 flower_size = 0.04
 flower_cup = 18
 flower_color = 0.55 0.26 0.16
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.113 0.18 0.099
 
 [level0]
 length = 1

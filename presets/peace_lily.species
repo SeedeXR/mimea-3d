@@ -40,6 +40,10 @@ fruit_size = 0.012
 fruit_elong = 3.5
 fruit_color = 0.93 0.88 0.68
 bark_color = 0.24 0.40 0.18
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.108 0.18 0.081
 
 [level0]
 length = 1

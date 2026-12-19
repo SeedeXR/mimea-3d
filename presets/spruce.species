@@ -32,6 +32,10 @@ leaf_atlas_cols = 2
 leaf_atlas_rows = 2
 
 # Crown width calibrated to Tallo (Jucker et al. 2022): crown radius / height 0.34 -> ~0.18 (genus median-p90).
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.135 0.099 0.0765
 
 [level0]
 whorl = 5

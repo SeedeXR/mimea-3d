@@ -29,6 +29,10 @@ leaf_normal_round = 0.5
 
 # Crown width calibrated to Tallo (Jucker et al. 2022): crown radius / height 0.60 -> ~0.42. Kept near the genus p90:
 # A. occidentale has a low, spreading crown, while Tallo's Anacardium also holds tall forest species (A. excelsum).
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.171 0.149 0.126
 
 [level0]
 length = 0.55

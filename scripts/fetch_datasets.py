@@ -11,6 +11,7 @@ Groups (default: textures traits presets):
             commit or redistribute, do not reverse engineer the .zeon archives.  ~20 GB
 
 Usage: python3 -I scripts/fetch_datasets.py [--with scans bentley] [--only textures]
+       python3 -I scripts/fetch_datasets.py --only plantfactory   # link an installed PlantFactory library (local only)
 """
 import argparse
 import hashlib
@@ -105,11 +106,42 @@ def sha256(path):
     return h.hexdigest()
 
 
+# Where PlantFactory installs its content library (Bitmaps/Bark, ...). Only the macOS path is verified;
+# elsewhere pass --plantfactory-library <folder containing Bitmaps/>.
+PF_LIBRARY = ["/Users/Shared/e-onsoftware/PlantFactory"]
+
+
+def link_plantfactory(library=None):
+    """Make an installed PlantFactory library's bitmaps visible to catalog presets (bark_local) as
+    datasets/proprietary/plantfactory -> <library>/Bitmaps. A link, not a copy: nothing leaves this machine,
+    and datasets/proprietary is excluded from git, packages and the Hugging Face dataset (e-on EULA section 6)."""
+    src = next((os.path.join(d, "Bitmaps") for d in ([library] if library else PF_LIBRARY) if os.path.isdir(os.path.join(d, "Bitmaps"))), None)
+    if not src:
+        raise FileNotFoundError("no PlantFactory library with a Bitmaps/ folder found; pass --plantfactory-library")
+    dest = os.path.join(ROOT, "proprietary", "plantfactory")
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if os.path.islink(dest):
+        os.remove(dest)
+    if os.path.exists(dest):
+        raise FileExistsError(dest + " exists and is not a link; remove it first")
+    try:
+        os.symlink(src, dest, target_is_directory=True)
+        how = "linked"
+    except OSError:  # Windows without symlink rights: local copy of the bark folder only
+        shutil.copytree(os.path.join(src, "Bark"), os.path.join(dest, "Bark"))
+        how = "copied"
+    print(f"[{how}] proprietary/plantfactory -> {src} (PROPRIETARY e-on EULA, local use only)", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--with", dest="extra", nargs="*", default=[], choices=["scans", "bentley"])
-    ap.add_argument("--only", nargs="*", choices=[*GROUPS, "bentley"])
+    ap.add_argument("--only", nargs="*", choices=[*GROUPS, "bentley", "plantfactory"])
+    ap.add_argument("--plantfactory-library", help="PlantFactory content folder (contains Bitmaps/); default: the macOS install")
     a = ap.parse_args()
+    if a.only == ["plantfactory"]:
+        link_plantfactory(a.plantfactory_library)
+        return 0
     groups = a.only or ["textures", "traits", "presets", *a.extra]
     os.makedirs(ROOT, exist_ok=True)
     manifest_path = os.path.join(ROOT, "manifest.lock.json")

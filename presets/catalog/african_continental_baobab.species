@@ -37,6 +37,9 @@ bark_tile = 1.0
 bark_tint = 0.85 0.82 0.80
 deciduous = 1
 autumn_color = 0.62 0.56 0.22
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.252 0.23 0.211
 
 [level0]
 length = 1

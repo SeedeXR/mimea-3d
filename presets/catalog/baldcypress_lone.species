@@ -31,6 +31,11 @@ needle_length = 0.045
 needle_angle = 60
 leaf_atlas_cols = 2
 leaf_atlas_rows = 2
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.135 0.099 0.0765
+bark_local = proprietary/plantfactory/Bark/Conifer Bark.png
+bark_local_normal = proprietary/plantfactory/Bark/Conifer Bark_NOR.png
 
 [level0]
 whorl = 1

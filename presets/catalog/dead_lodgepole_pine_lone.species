@@ -28,6 +28,11 @@ bark_roughness = textures/bark/pine_bark_rough_1k.jpg
 basal_leaves = 0
 flower_petals = 0
 fruits_per_stem = 0
+bark_gen = 1
+bark_pattern = 4
+bark_color2 = 0.125 0.102 0.0882
+bark_local = proprietary/plantfactory/Bark/Pin Bark.jpg
+bark_local_normal = proprietary/plantfactory/Bark/Pin Bark_NOR.png
 
 [level0]
 whorl = 5

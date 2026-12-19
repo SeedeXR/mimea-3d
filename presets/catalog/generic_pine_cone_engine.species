@@ -25,6 +25,9 @@ leaf_segments = 2
 leaf_cross = 0
 leaf_normal_round = 0.5
 bark_roughness = textures/bark/pine_bark_rough_1k.jpg
+bark_gen = 1
+bark_pattern = 4
+bark_color2 = 0.149 0.099 0.0675
 trunks = 1
 basal_leaves = 60
 basal_angle = 88
@@ -38,6 +41,13 @@ fruit_start = 0
 fruit_size = 0.035
 fruit_elong = 1.6
 fruit_color = 0.45 0.30 0.18
+bark_local = proprietary/plantfactory/Bark/Pin Bark.jpg
+bark_local_normal = proprietary/plantfactory/Bark/Pin Bark_NOR.png
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 0
+leaf_veins = 5
+leaf_vein_color = 0.635 0.466 0.271
 
 [level0]
 length = 1

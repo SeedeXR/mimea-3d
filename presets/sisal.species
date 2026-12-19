@@ -13,3 +13,12 @@ leaf_thickness = 0.025
 leaf_segments = 5
 leaf_bend = 6
 leaf_color = 0.30 0.48 0.28
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.135 0.099 0.072
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 1
+leaf_veins = 6
+leaf_vein_color = 0.44 0.674 0.414

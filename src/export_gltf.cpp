@@ -1,5 +1,6 @@
 // glTF 2.0 binary (.glb) writer. One node per LOD named <name>_LOD<i> under a root node whose
 // extras carry the suggested LOD screen sizes (read by the Blender/Unity integrations).
+#include <cctype>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -10,6 +11,18 @@
 
 namespace mimea {
 namespace {
+
+// Image URIs are RFC 3986 references: percent-encode everything but unreserved characters and '/'
+// (a texture path such as "Bark/White Oak Bark.jpg" becomes "Bark/White%20Oak%20Bark.jpg").
+std::string uri(const std::string& s) {
+    static const char* hex = "0123456789ABCDEF";
+    std::string o;
+    for (unsigned char c : s) {
+        if (std::isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~' || c == '/') o += char(c);
+        else o += '%', o += hex[c >> 4], o += hex[c & 15];
+    }
+    return o;
+}
 
 std::string esc(const std::string& s) {
     std::string o;
@@ -90,19 +103,19 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
         std::string pbr = "\"baseColorFactor\":[" + num(mt.color[0]) + "," + num(mt.color[1]) + "," +
                           num(mt.color[2]) + ",1],\"metallicFactor\":0,\"roughnessFactor\":0.9";
         if (!mt.texture.empty()) {
-            images += std::string(tex_count ? "," : "") + "{\"uri\":\"" + esc(mt.texture) + "\"}";
+            images += std::string(tex_count ? "," : "") + "{\"uri\":\"" + esc(uri(mt.texture)) + "\"}";
             textures += std::string(tex_count ? "," : "") + "{\"source\":" + std::to_string(tex_count) + "}";
             pbr += ",\"baseColorTexture\":{\"index\":" + std::to_string(tex_count++) + "}";
         }
         if (!mt.roughness_texture.empty()) {  // glTF reads roughness from G, metallic from B (x metallicFactor 0)
-            images += std::string(tex_count ? "," : "") + "{\"uri\":\"" + esc(mt.roughness_texture) + "\"}";
+            images += std::string(tex_count ? "," : "") + "{\"uri\":\"" + esc(uri(mt.roughness_texture)) + "\"}";
             textures += std::string(tex_count ? "," : "") + "{\"source\":" + std::to_string(tex_count) + "}";
             pbr += ",\"metallicRoughnessTexture\":{\"index\":" + std::to_string(tex_count++) + "}";
             pbr.replace(pbr.find("\"roughnessFactor\":0.9"), 21, "\"roughnessFactor\":1.0");
         }
         std::string normal;
         if (!mt.normal_texture.empty()) {
-            images += std::string(tex_count ? "," : "") + "{\"uri\":\"" + esc(mt.normal_texture) + "\"}";
+            images += std::string(tex_count ? "," : "") + "{\"uri\":\"" + esc(uri(mt.normal_texture)) + "\"}";
             textures += std::string(tex_count ? "," : "") + "{\"source\":" + std::to_string(tex_count) + "}";
             normal = ",\"normalTexture\":{\"index\":" + std::to_string(tex_count++) + "}";
         }

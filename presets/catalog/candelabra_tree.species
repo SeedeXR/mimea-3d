@@ -12,6 +12,9 @@ ribs = 4
 rib_depth = 0.35
 leaves_per_stem = 0
 bark_color = 0.30 0.42 0.26
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.135 0.189 0.117
 
 [level0]
 length = 0.35

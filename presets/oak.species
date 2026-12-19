@@ -33,6 +33,10 @@ root_thickness = 0.55
 # Season: deciduous; peak colour approximate, yellow-brown (Quercus robur).
 deciduous = 1
 autumn_color = 0.58 0.40 0.13
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.131 0.108 0.0855
 
 [level0]
 length = 1

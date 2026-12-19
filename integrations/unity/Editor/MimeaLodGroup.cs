@@ -1,4 +1,5 @@
-// Unity integration (UNTESTED in Unity - see todo.md). Copy the Editor/ folder into Assets/.
+// Unity integration, tested in Unity 6000.4 + URP 17.4 + glTFast 6.14 in a batch test (2026-12-19). Copy the Editor/
+// folder into Assets/.
 // FBX: imported automatically - children named <name>_LOD<i> get a LODGroup.
 // glTF (.glb via glTFast) and others: select the instance, Tools > Mimea > Add LOD Group.
 // The last LOD (billboard impostor) has shadow casting disabled: crossed quads cast poor shadows.
@@ -34,7 +35,8 @@ public class MimeaLodGroup : AssetPostprocessor
             .Select(x => x.t).ToArray();
         if (lods.Length < 2) return;
         var owner = lods[0].parent.gameObject;
-        var group = owner.GetComponent<LODGroup>() ?? owner.AddComponent<LODGroup>();
+        // Not GetComponent() ?? AddComponent(): in the Editor a missing component is a fake-null object that ?? keeps.
+        if (!owner.TryGetComponent(out LODGroup group)) group = owner.AddComponent<LODGroup>();
         var levels = new LOD[lods.Length];
         for (int i = 0; i < lods.Length; i++)
         {

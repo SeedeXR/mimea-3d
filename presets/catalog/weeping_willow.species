@@ -26,6 +26,9 @@ leaf_normal_round = 0.5
 bark_roughness = textures/bark/bark_willow_rough_1k.jpg
 deciduous = 1
 autumn_color = 0.82 0.74 0.26
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.135 0.117 0.09
 
 [level0]
 length = 0.75

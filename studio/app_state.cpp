@@ -342,7 +342,7 @@ ExportResult export_species(const mimea::Species& in, const ExportSettings& es, 
     std::string root = fs::relative(fs::absolute(datasets_dir), fs::absolute(es.out_dir), ec).generic_string();
     if (ec || root.empty()) root = fs::absolute(datasets_dir).generic_string();
     root += "/";
-    for (std::string* t : {&sp.bark_texture, &sp.leaf_texture, &sp.flower_texture, &sp.bark_normal, &sp.bark_roughness})
+    for (std::string* t : mimea::texture_paths(sp))
         if (!t->empty()) *t = root + *t;
     const mimea::Model m = mimea::build_model(sp, std::clamp(es.lods, 1, 4), es.out_dir);
     const std::string base = (fs::path(es.out_dir) / sp.name).string();

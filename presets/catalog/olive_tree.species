@@ -27,6 +27,14 @@ leaf_atlas_rows = 3
 leaf_cross = 1
 leaf_normal_round = 0.5
 fruit_level = -1
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.203 0.189 0.171
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 0
+leaf_veins = 5
+leaf_vein_color = 0.635 0.726 0.596
 
 [level0]
 length = 0.55

@@ -1,6 +1,8 @@
-// Mimea foliage for URP 14+ (Unity 2022.2+). UNTESTED: Unity is not installed where this was written (see
-// memory/todo.md). Minimal lit, alpha-clipped shader with Mimea wind (MimeaWind.hlsl, reads uv1):
+// Mimea foliage for URP 14+ (Unity 2022.2+). Compiled in Unity 6000.4 / URP 17.4 for Metal, Vulkan, D3D and GLES3
+// (Unity batch test 2026-12-19); not yet looked at on screen. Minimal lit, alpha-clipped shader with
+// Mimea wind (MimeaWind.hlsl, reads uv1):
 // _BaseMap x _BaseColor x vertex colour (baked AO + per-leaf tint), _Cutoff, normal map, Cull Off for leaves.
+// Tick "Wind UV from glTF" on materials used by .glb imports: glTFast flips V of TEXCOORD_1 (measured), FBX does not.
 // ponytail: Forward renderer only, main-light shadows (no screen-space shadows, no Forward+); no DepthNormals,
 // GBuffer or Meta passes. Add them (copy URP's Lit.shader passes, call WindOS in each vertex stage) for SSAO,
 // deferred or baked GI.
@@ -17,6 +19,7 @@ Shader "Mimea/Foliage"
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (Off = double-sided)", Float) = 0
         _WindAmplitude ("Wind Amplitude (object units)", Float) = 0.1
         _WindFrequency ("Wind Frequency", Float) = 1
+        [ToggleUI] _WindGltfUV ("Wind UV from glTF (glTFast flips V)", Float) = 0
     }
 
     SubShader
@@ -38,11 +41,13 @@ Shader "Mimea/Foliage"
             half _Smoothness;
             float _WindAmplitude;
             float _WindFrequency;
+            float _WindGltfUV;
         CBUFFER_END
 
         float3 WindOS(float3 positionOS, float2 uv1)
         {
             float3 p;
+            uv1.y = lerp(uv1.y, 1.0 - uv1.y, _WindGltfUV);  // undo glTFast's V flip: phase as exported
             MimeaWind_float(positionOS, uv1, _Time.y, _WindAmplitude, _WindFrequency, p);
             return p;
         }

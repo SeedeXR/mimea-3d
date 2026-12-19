@@ -4,6 +4,43 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1n: 2026-12-19 02:50:00 to 04:05:00 (request: bark and leaf textures for all species, deep research on sea plants as catalogues, no corals; Maya, Blender, Unity, Unreal are installed)
+
+### Built
+- `src/barktex.cpp`: seamless generated bark, 6 patterns. Fallback order: `bark_local` (local PlantFactory photo) > `bark_texture` (CC0 photo) > generated.
+- `scripts/texture_rules.py`: genus rules for bark pattern, PlantFactory photo and generated leaves; applied to all 58 core presets and every catalog preset (via `make_catalog.py`).
+- Leaf outlines 8-11, parallel venation, margin teeth (`src/leaftex.cpp`).
+- `scripts/make_marine.py` -> `presets/marine/` (35) from `memory/research_sea_plants.md` (two research agents, sources listed there).
+- Unity integration fixes from the Unity agent (verified in Unity 6000.4.8f1 / URP 17.4 / glTFast 6.14 before it was stopped): FBX material layer, LOD Group menu, glTF wind V flip.
+
+### Decisions
+- PlantFactory: `app/` has no executable. Its installed content library (`/Users/Shared/e-onsoftware/PlantFactory`) has 11 bark photos as plain image files; the EULA forbids decoding `.tpf`/`.mat` (section 7) and redistribution (section 6) but allows interoperating tools (section 8). So the catalog links the bark photos locally (never copied or published); nothing proprietary is decoded.
+- Sea plants: seagrasses labelled as flowering plants, seaweeds as algae (not plants). No corals; Corallina is a red alga.
+
+### Incidents
+- The disk filled (130 MB free) during the Unity/Unreal agent runs. Both agents were stopped; with the user's approval, about 10 GB of scratch output, Unreal's DerivedDataCache (2.4 GB) and four agent worktrees were deleted (agents' uncommitted changes saved as patches first). The Unity batch test script lived only in the deleted project: recreate it.
+- Bugs found by checking renders: strip outline drawn as a circle (polar branch included 11); radial outlines stretched (x and y in different units).
+
+### Verified
+- ctest 11/11; `mimea verify` on every preset (core, catalog, weber_penn, marine): 0 failures. Blender renders: birch, oak (PlantFactory white oak photo), date palm (PlantFactory photo), all 35 marine presets.
+
+---
+
+## Session 1m: 2026-12-19 (request: test and fix the Unity integration for real)
+
+### Verified (Unity 6000.4.8f1, URP 17.4.0, glTFast 6.14.1, batch mode, macOS)
+- A batch test (MimeaImportTest.cs; the file was lost when the disk filled and the throwaway project was deleted, recreate it) imported oak and monstera as FBX and glb. It checks the LODGroup (4 LODs, 0.5/0.25/0.1/0.02, billboard without shadows), the renderers, materials, textures and vertex colours. It compares FBX with glb (bounds, positions, wind uv1) and compiles `Mimea/Foliage` + `MimeaWind.hlsl` for Metal, Vulkan, D3D and GLES3x. Result: ALL PASS.
+
+### Bugs (root cause → fix)
+1. Tools > Mimea > Add LOD Group threw MissingComponentException: `GetComponent<LODGroup>() ?? AddComponent` never adds, because the Editor returns a fake-null → `TryGetComponent`.
+2. FBX imported with one material per LOD: CreateElementUV("mimea_wind") made layer 1, so the material/colour elements created after it landed on layer 1, and Unity reads layer 0 → wind UV is created last; `tests.cpp` checks materials are ByPolygon on layer 0.
+3. glTFast flips V of TEXCOORD_1 (measured), so the glb wind phase was 1 - phase → `Mimea/Foliage` "Wind UV from glTF" toggle; the Shader Graph note says to use (x, 1 - y).
+
+### Open
+- Nobody has watched the sway or the shading on screen yet. The Shader Graph Custom Function path is not built as a graph. Other editors, pipelines and URP versions have not been run.
+
+---
+
 ## Session 1m: 2026-12-19 (request: Weber & Penn presets, Tallo allometry test, Quercus TLS check)
 
 ### Built

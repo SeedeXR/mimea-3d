@@ -33,6 +33,10 @@ leaf_gloss = 0.3
 leaf_color = 0.07 0.18 0.07
 leaf_vein_color = 0.10 0.22 0.09
 bark_color = 0.20 0.30 0.14
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.09 0.135 0.063
 
 [level0]
 length = 1

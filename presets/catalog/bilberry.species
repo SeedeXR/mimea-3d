@@ -30,6 +30,14 @@ fruit_elong = 1
 fruit_hang = 0
 fruit_color = 0.15 0.15 0.35
 fruit_level = -1
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.135 0.158 0.081
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 0
+leaf_veins = 5
+leaf_vein_color = 0.284 0.518 0.206
 
 [level0]
 length = 1

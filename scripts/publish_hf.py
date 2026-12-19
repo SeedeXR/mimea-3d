@@ -56,7 +56,7 @@ def main():
     shutil.rmtree(os.path.join(stage, "presets"), ignore_errors=True)
 
     counts = {}
-    for sub, files in (("core", presets("")), ("weber_penn", presets("weber_penn"))):  # catalog: local use only, never published
+    for sub, files in (("core", presets("")), ("weber_penn", presets("weber_penn")), ("marine", presets("marine"))):  # catalog: local only
         out = os.path.join(stage, "assets", sub)
         os.makedirs(out, exist_ok=True)
         for p in files:  # verify first (budgets, LODs, mesh validity, ground), then export into the dataset layout
@@ -69,16 +69,22 @@ def main():
                     ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "catalog"))
     card = open(os.path.join(ROOT, "scripts", "hf_dataset_card.md"), encoding="utf-8").read()
     card = card.replace("{{version}}", version).replace("{{core_count}}", str(counts["core"])).replace(
-        "{{weber_penn_count}}", str(counts["weber_penn"]))
+        "{{weber_penn_count}}", str(counts["weber_penn"])).replace("{{marine_count}}", str(counts["marine"]))
     open(os.path.join(stage, "README.md"), "w", encoding="utf-8").write(card)
 
+    # Licence guard: nothing staged may point into datasets/proprietary (Bentley catalogs, local PlantFactory library).
+    for d, _, fs in os.walk(stage):
+        for f in fs:
+            if f.endswith((".species", ".gltf", ".glb", ".usda", ".mtl")):
+                if b"proprietary/" in open(os.path.join(d, f), "rb").read():
+                    sys.exit(f"refusing to publish: {os.path.join(d, f)} references datasets/proprietary")
     n_files = sum(len(fs) for _, _, fs in os.walk(stage))
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(stage) for f in fs)
     print(f"staged {n_files} files ({size / 1e6:.1f} MB) in {stage}")
     if a.dry_run:
         print("dry run: nothing uploaded")
         return 0
-    msg = a.message or f"Mimea {version}: {counts['core']} core + {counts['weber_penn']} Weber & Penn plants"
+    msg = a.message or f"Mimea {version}: {counts['core']} core + {counts['weber_penn']} Weber & Penn + {counts['marine']} marine plants"
     # --delete removes files under assets/ and presets/ that no longer exist (renamed/removed plants); the
     # rest of the repo (textures, traits, scans, reference) is outside these patterns and stays untouched.
     run(["hf", "upload", REPO, stage, ".", "--repo-type", "dataset", "--include", "assets/**", "--include", "presets/**",

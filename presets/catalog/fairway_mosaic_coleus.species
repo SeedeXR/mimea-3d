@@ -24,6 +24,14 @@ leaf_color = 0.55 0.30 0.30
 bark_color = 0.30 0.35 0.18
 leaf_cross = 1
 leaf_normal_round = 0.5
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.135 0.158 0.081
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 0
+leaf_veins = 5
+leaf_vein_color = 0.765 0.44 0.44
 
 [level0]
 length = 1

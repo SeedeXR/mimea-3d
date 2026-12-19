@@ -27,6 +27,10 @@ bark_texture = textures/bark/Bark006_1K-JPG/Bark006_1K-JPG_Color.jpg
 bark_normal = textures/bark/Bark006_1K-JPG/Bark006_1K-JPG_NormalGL.jpg
 bark_roughness = textures/bark/Bark006_1K-JPG/Bark006_1K-JPG_Roughness.jpg
 bark_tile = 1.0
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.171 0.149 0.131
 
 [level0]
 length = 0.65

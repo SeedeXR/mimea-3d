@@ -30,6 +30,11 @@ root_reach = 0.12
 root_thickness = 0.55
 deciduous = 1
 autumn_color = 0.58 0.40 0.13
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.131 0.108 0.0855
+bark_local = proprietary/plantfactory/Bark/White Oak Bark.jpg
+bark_local_normal = proprietary/plantfactory/Bark/White Oak Bark_NOR.png
 
 [level0]
 length = 1

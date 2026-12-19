@@ -319,6 +319,14 @@ static void test_exporters(const fs::path& out) {
                 CHECK(mesh && size_t(mesh->GetPolygonCount()) == tris(m.lods[size_t(i)]));
                 CHECK(root->GetChild(i)->GetMaterialCount() == int(m.lods[size_t(i)].size()));
                 CHECK(mesh && mesh->GetElementUVCount() == 2);  // map1 + mimea_wind
+                // Per-polygon materials on layer 0: Unity reads only that layer (one submesh per LOD otherwise).
+                const FbxLayerElementMaterial* lm = mesh ? mesh->GetLayer(0)->GetMaterials() : nullptr;
+                CHECK(lm && lm->GetMappingMode() == FbxLayerElement::eByPolygon);
+                // ...one material element, one index per polygon, and the last part's polygons use the last slot
+                // (Unreal import showed every polygon on slot 0 before the layer fix).
+                CHECK(mesh && mesh->GetElementMaterialCount() == 1 && lm &&
+                      lm->GetIndexArray().GetCount() == mesh->GetPolygonCount() &&
+                      lm->GetIndexArray().GetAt(mesh->GetPolygonCount() - 1) == int(m.lods[size_t(i)].size()) - 1);
             }
         }
         mgr->Destroy();

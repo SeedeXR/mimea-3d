@@ -21,6 +21,14 @@ bark_color = 0.40 0.36 0.30
 trunk_bulge = 2
 trunk_bulge_pos = 0.02
 leaf_bend = 90
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.18 0.162 0.135
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 0
+leaf_veins = 5
+leaf_vein_color = 0.44 0.635 0.31
 
 [level0]
 length = 0.45

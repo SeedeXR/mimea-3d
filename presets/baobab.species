@@ -39,6 +39,10 @@ bark_tint = 0.85 0.82 0.80
 # Season: deciduous; peak colour approximate, yellowing before dry-season leaf fall (Adansonia).
 deciduous = 1
 autumn_color = 0.62 0.56 0.22
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.252 0.23 0.211
 
 [level0]
 length = 1

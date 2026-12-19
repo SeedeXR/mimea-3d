@@ -15,6 +15,10 @@ import copy
 import csv
 import os
 import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import texture_rules  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PRESETS = os.path.join(ROOT, "presets")
@@ -585,6 +589,14 @@ def main():
                 v_litter(p, needles="long" if "long" in variant else "short")
             elif variant in VARIANTS:
                 VARIANTS[variant](p)
+        # Textures: drop what the archetype got from texture_rules (unless this entry overrides it), then
+        # derive bark pattern, leaf texture and the local PlantFactory bark photo for this species.
+        arch_file = os.path.join(PRESETS, arch + ".species")
+        if key != "pine_cones" and os.path.exists(arch_file):
+            for k in texture_rules.auto_keys(arch_file):
+                if k not in g_over and k not in extra and p["g"].get(k) == archetypes[arch]["g"].get(k):
+                    p["g"].pop(k, None)
+        texture_rules.assign(p["g"], f"{common} {sci} {cat}".lower(), catalog=True)
         setv(p, "name", name)
         header = [f"{cat}: {common} ({sci or 'no scientific name'}). Equivalent of PlantCatalog {rel}.",
                   f"Clean-room Mimea preset: archetype '{arch}', variant '{variant}'. Size: {src}.",

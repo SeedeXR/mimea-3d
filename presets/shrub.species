@@ -19,6 +19,10 @@ leaf_atlas_cols = 3
 leaf_atlas_rows = 3
 leaf_cross = 1
 leaf_normal_round = 0.5
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.158 0.126 0.099
 
 [level0]
 length = 1

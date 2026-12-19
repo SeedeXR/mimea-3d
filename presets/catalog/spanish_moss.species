@@ -27,6 +27,14 @@ flower_size = 0.0438
 flower_cup = 18
 flower_color = 0.55 0.26 0.16
 elevation = 2.5
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.27 0.293 0.261
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 1
+leaf_veins = 6
+leaf_vein_color = 0.856 0.908 0.804
 
 [level0]
 length = 1

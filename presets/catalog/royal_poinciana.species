@@ -35,6 +35,11 @@ bark_tile = 1.0
 crown_flatten = 0.7
 crown_base = 0.62
 flowers_per_stem = 6
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.135 0.113 0.099
+bark_local = proprietary/plantfactory/Bark/Palm Trunk.png
+bark_local_normal = proprietary/plantfactory/Bark/Palm Trunk_NOR.png
 
 [level0]
 length = 0.45

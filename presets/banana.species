@@ -20,6 +20,15 @@ leaf_waves = 7
 leaf_down_angle = 4
 leaf_color = 0.30 0.52 0.18
 bark_color = 0.42 0.48 0.28
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.189 0.216 0.126
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 1
+leaf_veins = 6
+leaf_vein_color = 0.44 0.726 0.284
 
 [level0]
 length = 1

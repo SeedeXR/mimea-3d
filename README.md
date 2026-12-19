@@ -64,9 +64,29 @@ To get the original catalogue on your machine (about 20 GB, 13 zip archives, Pla
 3. **Use them** with PlantFactory itself (the archives are PlantFactory content, e.g. to compare a species with
    Mimea's equivalent). Mimea's own catalog presets work without them.
 
+**PlantFactory's bark photos (optional, local).** If PlantFactory itself is installed, its content library has
+bark photos (acacia, conifer, ficus, three palm trunks, pine, plane, white oak; macOS:
+`/Users/Shared/e-onsoftware/PlantFactory/Bitmaps/Bark`). Link them for the catalog presets with
+```sh
+python3 -I scripts/fetch_datasets.py --only plantfactory   # elsewhere: --plantfactory-library <folder with Bitmaps/>
+```
+This makes `datasets/proprietary/plantfactory` point at your install (a link, not a copy; Windows without
+symlink rights copies the bark folder). Catalog presets name these photos in `bark_local`; Mimea uses them when
+present and otherwise falls back to the open bark photo, then to generated bark. The EULA allows tools that work
+alongside PlantFactory (section 8) but no redistribution (section 6): `scripts/publish_hf.py` refuses to upload
+anything that references `datasets/proprietary/`.
+
 Installers and uploads never carry the original archives (`datasets/proprietary/` is always excluded), and they
 leave out the catalog equivalents too: `scripts/publish_hf.py` never uploads them, and `scripts/package.py` adds
 them only with `--with-catalog`, for a package you build for your own machine.
+
+## Marine catalogue
+`presets/marine/` (35 plants; Library > **Marine**): 14 seagrasses (flowering plants) and 21 seaweeds (brown,
+green and red algae, which are not plants), Western Indian Ocean and Zanzibar species first: turtle grass, tape
+seagrass, sickle seagrass, giant and bull kelp, bladderwrack, sea lettuce, sea grapes, Halimeda, the farmed
+cottonii and spinosum, and the "sea moss" species (Irish moss, Gracilaria). No corals. Sizes come from field
+guides and papers (`memory/research_sea_plants.md`), cited in every preset header; `y = 0` is the seabed. Edit
+`scripts/make_marine.py` and re-run it rather than the generated files.
 
 ## Mimea Studio
 ```sh
@@ -101,12 +121,12 @@ python3 scripts/usda_to_usdc.py out/*.usda --check      # binary USD via pip ins
 | Tool | How |
 |---|---|
 | Blender | Install `integrations/blender/mimea_blender.py`, then File > Import > Mimea Plant ("Add wind" on by default). Wind on any imported Mimea mesh: Object > Add Mimea Wind, or `mimea_blender.add_wind(obj)` (Geometry Nodes, frame-driven) |
-| Unity | Copy `integrations/unity/Editor` and `Shaders` into `Assets/`. FBX gets a LODGroup on import; for glb use Tools > Mimea > Add LOD Group. Wind: material shader `Mimea/Foliage` (URP 14+), or `MimeaWind.hlsl` in a Shader Graph Custom Function node |
+| Unity | Copy `integrations/unity/Editor` and `Shaders` into `Assets/`. FBX gets a LODGroup on import; for glb (glTFast) use Tools > Mimea > Add LOD Group. Wind: material shader `Mimea/Foliage` (URP 14+; tick "Wind UV from glTF" for glb), or `MimeaWind.hlsl` in a Shader Graph Custom Function node. See `integrations/unity/README.md` |
 | Unreal | Run `integrations/unreal/mimea_unreal.py`: `import_fbx(path)`, with Import Mesh LODs enabled. Wind: paste `MimeaWind.ush` into a Material Custom node, see `integrations/unreal/README.md` |
 | Maya | Run `integrations/maya/mimea_maya.py`: `generate("oak")`. The FBX LOD group becomes a `lodGroup` |
 | AI agents | `claude mcp add mimea -- python3 <abs>/mcp/mimea_mcp.py` |
 
-All wind shaders read UV2 (weight, phase) and reproduce Mimea Studio's sway. Blender wind is tested headlessly (`tests/test_blender_wind.py`, ctest `blender_wind` when Blender is found). The Unity, Unreal and Maya integrations, wind shaders included, are **not yet tested in those applications** (see `todo.md`).
+All wind shaders read UV2 (weight, phase) and reproduce Mimea Studio's sway. Blender wind is tested headlessly (`tests/test_blender_wind.py`, ctest `blender_wind` when Blender is found). The Unity integration is tested in batch mode in Unity 6000.4 (`integrations/unity/Tests`): import, LODs and shader compilation pass, but the wind has not been watched on screen. The Unreal and Maya integrations are **not yet tested in those applications** (see `todo.md`).
 
 ## Docs
 Start with `session_start.md`. Then read `project_context.md`, `architecture.md`, `instruction.md`, `test.md`, `design.md`, `presets/README.md`, `todo.md` and `handover_session.md`.

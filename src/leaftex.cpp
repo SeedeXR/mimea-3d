@@ -49,6 +49,9 @@ Span blade(int outline, float y) {
     Span s;
     if (y <= 0.0f || y >= 1.0f) return s;
     switch (outline) {
+        case 11:  // strip: the whole cell is leaf; the mesh (leaf_shape 1/2: blades, leaflets, succulent leaves) gives the outline
+            s.outer = 1.0f;
+            return s;
         case 1: {  // cordate: two rounded basal lobes either side of a sinus, acuminate tip
             const float ya = 0.2f;
             if (y >= ya) {
@@ -185,7 +188,7 @@ void draw_needles(const Species& sp, int cell, uint32_t seed, int ox, int oy, in
 void draw_cell(const Species& sp, int cell, uint32_t seed, int ox, int oy, int atlas_w, std::vector<float>& height,
                std::vector<uint8_t>& rgba) {
     if (sp.leaf_outline == 7) return draw_needles(sp, cell, seed, ox, oy, atlas_w, height, rgba);
-    const int outline = std::clamp(sp.leaf_outline, 0, 7);
+    const int outline = std::clamp(sp.leaf_outline, 0, 11);
     const float aspect = std::max(0.05f, sp.leaf_aspect);  // card width / length: keeps spots round in 3D
     const int veins = std::max(0, sp.leaf_veins);
     const float spacing = veins > 0 ? 0.85f / float(veins) : 1.0f;  // along y between secondary veins
@@ -203,21 +206,65 @@ void draw_cell(const Species& sp, int cell, uint32_t seed, int ox, int oy, int a
             const float x = (float(i) + 0.5f) / float(cell) * 2.0f - 1.0f, ax = std::abs(x);
             const Span& s = (outline == 6 && x > 0) ? narrow : s0;
             const size_t o = (size_t(oy + j) * size_t(atlas_w) + size_t(ox + i));
+            // Toothed margins (aloe, agave, hibiscus, holly): forward-pointing serrations cut into the outline.
+            float outer = s.outer;
+            if (sp.leaf_teeth > 0 && outline < 8) {  // (not strips: the mesh owns their edge)
+                const float tp = y * float(sp.leaf_teeth) - std::floor(y * float(sp.leaf_teeth));
+                outer *= 1.0f - std::clamp(sp.leaf_tooth_size, 0.0f, 0.4f) * (1.0f - tp);
+            }
             // Coverage with a one-pixel soft edge (alpha-to-coverage and mipmaps stay clean).
-            float a = std::clamp((s.outer - ax) / px + 0.5f, 0.0f, 1.0f);
+            float a = std::clamp((outer - ax) / px + 0.5f, 0.0f, 1.0f);
             if (s.inner > 0) a = std::min(a, std::clamp((ax - s.inner) / px + 0.5f, 0.0f, 1.0f));
             // Vein space: r = 0 at the midrib .. 1 at the margin; y0 = where this point's vein leaves the midrib.
             const float hw = std::max(s.outer, 0.05f);
-            const float r = std::clamp(ax / hw, 0.0f, 1.0f);
+            float r = std::clamp(ax / hw, 0.0f, 1.0f);
             const float y0 = y - rise * std::pow(r, 1.3f);
-            const float vpos = (y0 - 0.12f) / spacing + (x < 0 ? 0.5f * jit : jit);  // sides slightly offset (alternate)
-            const float vfrac = vpos - std::floor(vpos);                              // 0 / 1 on a vein, 0.5 between
-            const float vdist = std::min(vfrac, 1.0f - vfrac) * spacing / px;        // pixels to the nearest vein (approx.)
-            const bool in_vein_zone = veins > 0 && y0 > 0.08f && vpos < float(veins) + 0.3f;
+            float vpos = (y0 - 0.12f) / spacing + (x < 0 ? 0.5f * jit : jit);  // sides slightly offset (alternate)
+            float vfrac = vpos - std::floor(vpos);                              // 0 / 1 on a vein, 0.5 between
+            float vdist = std::min(vfrac, 1.0f - vfrac) * spacing / px;        // pixels to the nearest vein (approx.)
+            bool in_vein_zone = veins > 0 && y0 > 0.08f && vpos < float(veins) + 0.3f;
+            bool radial = false;
+            if (outline >= 8 && outline <= 10) {  // polar outlines: palmate-lobed (8, fig/maple), notched round (9, water lily), peltate (10, lotus)
+                radial = true;
+                const float cy = outline == 8 ? 0.36f : 0.5f;  // where the petiole meets the blade
+                // x spans 2 units across the cell, y spans 1: halve x so distances are isotropic (height units).
+                const float hpx = 0.5f * px, dx = 0.5f * x, dy = y - cy, dist = std::hypot(dx, dy), phi = std::atan2(dx, dy);  // phi 0 = toward the tip
+                float R;
+                if (outline == 8) {
+                    const int L = std::max(3, sp.leaf_lobes);
+                    // Lobes fan over +-100 degrees; side lobes shorter; rounded sinuses (cos profile) and a cordate base.
+                    const float spread = 0.56f * kPiF, lw = 2.0f * spread / float(L - 1);
+                    float d = 1e9f;
+                    for (int l = 0; l < L; ++l) d = std::min(d, std::fabs(phi - (-spread + lw * float(l))));
+                    const float tt = std::clamp(d / (0.5f * lw), 0.0f, 1.0f);
+                    const float lobe = 0.5f + 0.5f * std::cos(tt * kPiF);  // 1 on a lobe axis, 0 in a sinus
+                    const float side = 1.0f - 0.45f * std::pow(std::fabs(phi) / kPiF, 1.3f);
+                    R = 0.58f * side * (0.45f + 0.55f * lobe);
+                    if (std::fabs(phi) > spread + 0.5f * lw) R *= std::max(0.0f, 1.0f - (std::fabs(phi) - spread - 0.5f * lw) / (0.25f * kPiF));  // basal sinus
+                } else {
+                    R = 0.47f;
+                    if (outline == 9 && kPiF - std::fabs(phi) < 0.09f) R = 0.0f;  // the V notch to the petiole
+                }
+                if (sp.leaf_teeth > 0) R *= 1.0f - std::clamp(sp.leaf_tooth_size, 0.0f, 0.4f) * 0.5f *
+                                                (1.0f - std::fabs(std::fmod(phi / kPiF * float(sp.leaf_teeth) + 8.0f, 1.0f) * 2.0f - 1.0f));
+                a = std::clamp((R - dist) / hpx + 0.5f, 0.0f, 1.0f);
+                r = std::clamp(dist / std::max(R, 0.05f), 0.0f, 1.0f);
+                const int nv = std::max(5, veins * 2);  // radial veins from the petiole
+                vpos = (phi / kPiF * 0.5f + 0.5f) * float(nv);
+                vfrac = vpos - std::floor(vpos);
+                vdist = std::min(vfrac, 1.0f - vfrac) * (2.0f * kPiF / float(nv)) * dist / hpx;
+                in_vein_zone = veins > 0 && dist > 0.03f;
+            } else if (sp.leaf_venation == 1) {  // parallel (monocots: grasses, palms, agave): veins run the length, meet at the tip
+                const float n_par = float(2 * std::max(1, veins) + 1);
+                vpos = (x / hw * 0.5f + 0.5f) * n_par;
+                vfrac = vpos - std::floor(vpos);
+                vdist = std::min(vfrac, 1.0f - vfrac) * (2.0f * hw / n_par) / px;
+                in_vein_zone = veins > 0;
+            }
             const float sec_w = vw * (1.6f - 1.0f * r) * (cell / 512.0f);
             float vein = in_vein_zone ? 1.0f - sstep(0.0f, std::max(0.6f, sec_w), vdist) : 0.0f;
             const float mid_w = vw * (3.2f - 2.0f * y) * (cell / 512.0f);
-            vein = std::max(vein, 1.0f - sstep(0.0f, std::max(0.8f, mid_w), ax / px));
+            if (!radial) vein = std::max(vein, 1.0f - sstep(0.0f, std::max(0.8f, mid_w), ax / px));
             vein *= sstep(0.98f, 0.85f, r);  // veins fade before the margin
             if (outline == 2 && in_vein_zone && r > 0.85f) a *= std::clamp((1.0f - r) / 0.02f + 3.5f * std::abs(vfrac - 0.5f) - 0.4f, 0.0f, 1.0f);
             // Monstera: margin splits between veins and fenestrations (holes) near the midrib, grown with leaf_holes.
@@ -291,7 +338,8 @@ LeafTextures make_leaf_textures(const Species& sp, int cell) {
                   cell, sp.leaf_vein_width, sp.leaf_holes, sp.leaf_variegation, sp.leaf_color[0], sp.leaf_color[1], sp.leaf_color[2],
                   sp.leaf_var_type, sp.leaf_var_color[0], sp.leaf_var_color[1], sp.leaf_var_color[2], sp.leaf_vein_color[0],
                   sp.leaf_vein_color[1], sp.leaf_vein_color[2], sp.leaf_gloss, sp.leaf_aspect, cols, rows, (unsigned long long)sp.seed,
-                  sp.needle_length, sp.needle_angle, sp.bark_color[0], sp.bark_color[1] + sp.bark_color[2] + (sp.deciduous ? sp.season * 1000.0f + sp.autumn_color[0] * 10.0f + sp.autumn_color[1] : 0.0f));
+                  sp.needle_length, sp.needle_angle, sp.bark_color[0], sp.bark_color[1] + sp.bark_color[2] + (sp.deciduous ? sp.season * 1000.0f + sp.autumn_color[0] * 10.0f + sp.autumn_color[1] : 0.0f) +
+                      float(sp.leaf_venation) * 3e4f + float(sp.leaf_lobes) * 3e5f + float(sp.leaf_teeth) * 3e6f + sp.leaf_tooth_size * 7e7f);
     static std::mutex mu;
     static std::map<Key, LeafTextures> cache;
     {

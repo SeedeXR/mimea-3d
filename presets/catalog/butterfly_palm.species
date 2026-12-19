@@ -30,6 +30,16 @@ fruit_hang = 0.25
 fruit_color = 0.40 0.48 0.16
 trunks = 9
 trunk_spread = 14
+bark_gen = 1
+bark_pattern = 3
+bark_color2 = 0.225 0.198 0.162
+bark_local = proprietary/plantfactory/Bark/Palm Trunk.png
+bark_local_normal = proprietary/plantfactory/Bark/Palm Trunk_NOR.png
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 1
+leaf_veins = 6
+leaf_vein_color = 0.57 0.765 0.336
 
 [level0]
 length = 1

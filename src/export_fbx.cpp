@@ -65,14 +65,6 @@ bool write_fbx(const Model& m, const std::string& path, bool binary, std::string
         FbxGeometryElementUV* euv = mesh->CreateElementUV("map1");
         euv->SetMappingMode(FbxGeometryElement::eByControlPoint);
         euv->SetReferenceMode(FbxGeometryElement::eDirect);
-        bool has_wind = true;
-        for (const Part& p : m.lods[li]) has_wind &= p.uv2.size() == 2 * p.vertex_count();
-        FbxGeometryElementUV* ewind = has_wind ? mesh->CreateElementUV("mimea_wind") : nullptr;  // UV2: wind weight, phase
-        if (ewind) {
-            ewind->SetMappingMode(FbxGeometryElement::eByControlPoint);
-            ewind->SetReferenceMode(FbxGeometryElement::eDirect);
-            ewind->GetDirectArray().Resize(int(verts));
-        }
         bool has_col = false;  // vertex colours: per-leaf variation + baked AO (parts without colours get white)
         for (const Part& p : m.lods[li]) has_col |= p.col.size() == 3 * p.vertex_count() && !p.col.empty();
         FbxGeometryElementVertexColor* ecol = has_col ? mesh->CreateElementVertexColor() : nullptr;
@@ -84,6 +76,16 @@ bool write_fbx(const Model& m, const std::string& path, bool binary, std::string
         FbxGeometryElementMaterial* em = mesh->CreateElementMaterial();
         em->SetMappingMode(FbxGeometryElement::eByPolygon);
         em->SetReferenceMode(FbxGeometryElement::eIndexToDirect);
+        // The wind UV set goes last: CreateElement* adds to the last layer, so creating it before the colours and
+        // materials put those on layer 1, and Unity 6 (layer 0 only) imported one material per LOD.
+        bool has_wind = true;
+        for (const Part& p : m.lods[li]) has_wind &= p.uv2.size() == 2 * p.vertex_count();
+        FbxGeometryElementUV* ewind = has_wind ? mesh->CreateElementUV("mimea_wind") : nullptr;  // UV2: wind weight, phase
+        if (ewind) {
+            ewind->SetMappingMode(FbxGeometryElement::eByControlPoint);
+            ewind->SetReferenceMode(FbxGeometryElement::eDirect);
+            ewind->GetDirectArray().Resize(int(verts));
+        }
 
         FbxVector4* cp = mesh->GetControlPoints();
         en->GetDirectArray().Resize(int(verts));

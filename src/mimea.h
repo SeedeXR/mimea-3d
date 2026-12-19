@@ -67,8 +67,13 @@ struct Species {
     float leaf_cup = 0;        // blade halves fold about the midrib, degrees: + V (grasses), - drooping A (banana)
     // Generated leaf texture (houseplants, hero foliage): replaces leaf_texture when leaf_gen = 1.
     int leaf_gen = 0;
-    int leaf_outline = 0;      // 0 elliptic, 1 cordate (heart), 2 sagittate (arrow), 3 lanceolate, 4 obovate (fiddle), 5 split (Monstera), 6 oblique (Begonia), 7 needle spray
+    int leaf_outline = 0;      // 0 elliptic, 1 cordate (heart), 2 sagittate (arrow), 3 lanceolate, 4 obovate (fiddle), 5 split (Monstera), 6 oblique (Begonia), 7 needle spray, 8 palmate-lobed, 9 notched round (water lily), 10 peltate round (lotus),
+                               // 11 strip (whole cell; for leaf_shape 1/2 meshes, which give the outline)
     float needle_length = 0.25f;   // outline 7: needle length, fraction of the card length (spruce ~0.05-0.1, pine ~0.2-0.35)
+    int leaf_venation = 0;     // 0 pinnate (net-veined dicots), 1 parallel (monocots: grasses, palms, agave); polar outlines are radial
+    int leaf_lobes = 5;        // outline 8: palmate lobes (fig 3-5, maple 5)
+    int leaf_teeth = 0;        // margin teeth per side along the blade (0 = entire margin)
+    float leaf_tooth_size = 0.1f;  // tooth depth, fraction of the half-width
     float needle_angle = 55.0f;    // outline 7: angle between needle and twig, degrees
     int leaf_veins = 7;        // secondary vein pairs
     float leaf_vein_width = 1.0f;  // relative vein width (Alocasia: bold)
@@ -125,6 +130,9 @@ struct Species {
     float force_strength = 0;  // degrees per stem for a stem as thick as the trunk; thinner stems bend more
     float bark_tile = 1.0f;    // metres per bark texture repeat (0 = one wrap per stem, legacy)
     std::string bark_roughness; // optional roughness map for bark (relative path)
+    // Local-only bark photo (e.g. a licensed PlantFactory library linked under datasets/proprietary, never redistributed):
+    // used when the file exists on this machine, otherwise bark_texture, otherwise generated bark (bark_gen).
+    std::string bark_local, bark_local_normal;
     int fruit_axis = 0;        // 0 hangs / points down, 1 sits on the stem axis (cattail head, cob)
     int prop_roots = 0;        // stilt roots from the lower trunk to the ground (mangrove, pandanus)
     float prop_root_height = 0.3f; // highest root origin as a fraction of trunk length
@@ -135,6 +143,11 @@ struct Species {
     float flower_color[3] = {0.92f, 0.85f, 0.35f};
     float leaf_tint[3] = {1, 1, 1};  // multiplies the leaf texture (grey-green gums from a green atlas)
     float bark_tint[3] = {1, 1, 1};  // multiplies the bark texture
+    // Generated bark (replaces bark_texture/normal/roughness): seamless, repeats every bark_tile metres.
+    int bark_gen = 0;
+    int bark_pattern = 0;      // 0 furrowed, 1 smooth, 2 birch, 3 ringed (palm), 4 plated (pine), 5 peeling camo
+    float bark_color2[3] = {0.12f, 0.09f, 0.07f};  // crevices / lenticels / scars / second patch colour
+    float bark_scale = 2.0f;   // feature density per tile
     float fruit_color[3] = {0.45f, 0.35f, 0.15f};
     std::string bark_texture;  // optional, relative path written into exported materials
     std::string leaf_texture;
@@ -143,6 +156,10 @@ struct Species {
 
 // Plant names become file and node names: [A-Za-z0-9_-], 1..64 chars.
 bool valid_name(std::string_view name);
+// Every texture path field of a species (relative to datasets/); rebase them all in one place.
+inline std::vector<std::string*> texture_paths(Species& s) {
+    return {&s.bark_texture, &s.leaf_texture, &s.flower_texture, &s.bark_normal, &s.bark_roughness, &s.bark_local, &s.bark_local_normal};
+}
 
 // Parses the `key = value` preset format. Unknown keys are errors (typos must not pass silently).
 bool parse_species(std::string_view text, Species& out, std::string& err);
@@ -231,6 +248,11 @@ struct LeafTextures {
     Image color, normal, roughness;
 };
 LeafTextures make_leaf_textures(const Species& sp, int cell);
+struct BarkTextures {
+    Image color, normal, roughness;
+};
+// Seamless procedural bark (bark_gen parameters). Cached.
+BarkTextures make_bark_textures(const Species& sp, int size);
 
 Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod);
 // texture_base: folder the species' texture paths are relative to, for features that read textures (autumn

@@ -27,6 +27,10 @@ deciduous = 1
 autumn_color = 0.75 0.45 0.13
 
 # Crown width calibrated to Tallo (Jucker et al. 2022): crown radius / height 0.21 -> ~0.30 (genus median-p90).
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.162 0.144 0.126
 
 [level0]
 length = 1

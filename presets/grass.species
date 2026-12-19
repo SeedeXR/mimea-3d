@@ -13,3 +13,7 @@ leaf_texture = textures/leaves/Foliage001_1K-JPG/Foliage001.png
 leaf_atlas_cols = 9
 leaf_atlas_rows = 1
 base_radius = 0.04
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.135 0.099 0.072

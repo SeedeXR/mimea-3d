@@ -18,6 +18,14 @@ leaf_segments = 2
 leaf_down_angle = 75
 leaf_color = 0.38 0.48 0.30
 bark_color = 0.42 0.38 0.30
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.189 0.171 0.135
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 1
+leaf_veins = 6
+leaf_vein_color = 0.544 0.674 0.44
 
 [level0]
 length = 0.45

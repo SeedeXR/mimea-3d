@@ -28,6 +28,16 @@ fruit_size = 0.012
 fruit_elong = 1.1
 fruit_hang = 0.5
 fruit_color = 0.95 0.65 0.15
+bark_gen = 1
+bark_pattern = 3
+bark_color2 = 0.225 0.198 0.162
+bark_local = proprietary/plantfactory/Bark/Palm Short Trunk.jpg
+bark_local_normal = proprietary/plantfactory/Bark/Palm Short Trunk_NOR.png
+leaf_gen = 1
+leaf_outline = 11
+leaf_venation = 1
+leaf_veins = 6
+leaf_vein_color = 0.596 0.726 0.635
 
 [level0]
 length = 1

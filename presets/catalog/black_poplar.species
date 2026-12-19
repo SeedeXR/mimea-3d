@@ -26,6 +26,9 @@ deciduous = 1
 autumn_color = 0.85 0.32 0.06
 leaf_shape = 0
 leaf_segments = 1
+bark_gen = 1
+bark_pattern = 0
+bark_color2 = 0.158 0.144 0.126
 
 [level0]
 length = 1
