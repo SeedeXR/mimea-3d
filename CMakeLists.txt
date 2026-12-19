@@ -131,6 +131,7 @@ if(BUILD_TESTING)
   if(Python3_FOUND)
     add_test(NAME mcp_e2e COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_mcp.py $<TARGET_FILE:mimea>)
     add_test(NAME cli_portable COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_cli_portable.py $<TARGET_FILE:mimea>)
+    add_test(NAME flow_copies COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_flow_copies.py)
     # Optional: the Blender wind integration, only where Blender is installed
     find_program(BLENDER_EXECUTABLE NAMES blender Blender PATHS /Applications/Blender.app/Contents/MacOS)
     if(BLENDER_EXECUTABLE)
@@ -148,6 +149,8 @@ if(BUILD_TESTING)
     if(MAYAPY_EXECUTABLE)
       add_test(NAME maya_import COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_maya_import.py
                $<TARGET_FILE:mimea> ${MAYAPY_EXECUTABLE} ${CMAKE_SOURCE_DIR}/datasets)
+      add_test(NAME maya_wind COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_maya_wind.py
+               $<TARGET_FILE:mimea> ${MAYAPY_EXECUTABLE})
     endif()
     # Crown radius / height vs Tallo genus p5-p95; skips (passes) without datasets/traits/Tallo.csv.
     add_test(NAME allometry_tallo COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_allometry.py

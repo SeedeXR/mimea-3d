@@ -4,6 +4,14 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1t: 2026-12-20 (request: "build maya support"; JD contract addition world_extent_m)
+
+- `integrations/shaders/mimea_flow.py`: the Python flow model as one module (PyMath, numpy_math); the Blender add-on embeds an exact copy between COPY markers; `tests/test_flow_copies.py` checks the copy and float-vs-numpy equality.
+- Maya: `mimea_flow_deformer.py` (API 1 MPxDeformerNode: API 2.0 has none in Maya 2027; plug-in files run without __file__, so the shared module path comes from MFnPlugin.loadPath), `mimea_maya.add_wind/set_weather/load_weather/set_time/read_instances/import_meadow` (instancer via API 1 MFnArrayAttrsData; attribute `rotationAngleUnits`). Maya's FBX importer keeps V (measured: 489/489).
+- Verified: ctest 16/16; Maya oak matches flow_math to 1.8e-8 m; JD Small coast in Maya: 7.4 s import, ~1.8 s/frame, 3.2 GB peak.
+
+---
+
 ## Session 1s: 2026-12-20 (request: Mimea plugin for Jenga Dunia, terrain-aware wind on real weather, JD plugins for Blender/Maya/Unreal/Unity, detailed docs with pictures for both)
 
 - Coordinated with the jenga-dunia session (both sessions autonomous): contract `integrations/JENGA_DUNIA.md` (JSON over CLI; glTF frame; toward_deg conventions; mimea-instances v1 with columns by name incl. water_dir; mimea-weather v1; cull_m, cast_shadows). JD builds the `terrain.mimea` op (MicroMet terrain exposure, Airy water, writers) and its engine plugins; Maya for JD waits for the owner's direct confirmation to that session.

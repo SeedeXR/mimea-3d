@@ -2,8 +2,8 @@
 
 One motion model for every engine: `integrations/shaders/MimeaFlow.hlsl` (Unreal Custom node, Unity include),
 ported line for line to GLSL in `studio/viewport.cpp` (the studio preview) and to Python in
-`integrations/blender/mimea_blender.py` (`flow_math`, which builds the Geometry Nodes graph and doubles as the test
-reference). Research and sources: `memory/research_wind.md`. Change the model in all four places together; a unit
+`integrations/shaders/mimea_flow.py` (`flow_math`: builds Blender's Geometry Nodes graph, runs Maya's mimeaFlow
+deformer with numpy, and is the test reference; the Blender add-on embeds an exact copy, `tests/test_flow_copies.py`). Research and sources: `memory/research_wind.md`. Change the model in all four places together; a unit
 test keeps the Unity copy (`integrations/unity/Shaders/MimeaFlow.hlsl`) identical to the shared one, and
 `tests/test_blender_wind.py` checks Blender's evaluated vertices against `flow_math` (air and water).
 
@@ -77,6 +77,8 @@ Frames: the core works in Mimea's frame (Y up, metres, base at the origin). Unre
   (speed, gustiness), `Water` (current, u_b, period, wavelength).
 - **Unity**: `Mimea/Foliage` + a `MimeaWeather` component; Tools > Mimea > Apply Wind copies the sidecar values
   onto the materials (see `unity/README.md`).
+- **Maya**: `mimea_maya.add_wind(mesh, fbx)` (the mimeaFlow deformer, numpy), `set_weather`, `load_weather`,
+  `set_time`, `import_meadow` (exact copies up to 200 plants, an instancer with banded drivers above).
 - **Blender**: `mimea_blender.import_plant(path, wind=True)` (or Object > Add Mimea Wind) adds the "Mimea Wind"
   Geometry Nodes modifier with the plant's response (sidecar, glTF extras or FBX properties); `set_weather(beaufort,
   direction_deg, gustiness, sea)` sets every plant. Works for glb, FBX and USD imports. `scripts/render_preview.py

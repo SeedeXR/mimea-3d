@@ -65,7 +65,6 @@ import math
 
 WIND_GROUP = "Mimea Wind"
 GROUP_VERSION = 6  # bump when the graph changes: old groups are rebuilt
-TAU = 6.2831853
 BEAUFORT_MID = (0.1, 0.9, 2.5, 4.4, 6.7, 9.4, 12.3, 15.5, 19.0, 22.6, 26.5, 30.6, 35.0)  # m/s (src/flow.cpp)
 SEA_STATES = {  # wave height m, period s, depth m, current m/s (East African coast, WIND.md)
     "Calm lagoon": (0.1, 3.0, 2.0, 0.05),
@@ -140,6 +139,10 @@ def _mix(a, b, t): return a + (b - a) * t
 def _smoothstep(e0, e1, x):
     t = _sat((x - e0) / (e1 - e0))
     return t * t * (3.0 - 2.0 * t)
+
+
+# ---- COPY of integrations/shaders/mimea_flow.py (tests/test_flow_copies.py keeps it equal) ----
+TAU = 6.2831853
 
 
 def flow_math(P, p, n, uv1, uv2, pivot, t, M):
@@ -243,6 +246,7 @@ def flow_push(q, p0, pivot3, H, it, M):
     qx, qy, qz = q[0] + dx * inv * a, q[1], q[2] + dz * inv * a
     low = M.sqrt(M.max(qy * qy - a * a, 0.0225 * qy * qy))
     return qx, M.mix(qy, low, M.gt(qy, 0.0)), qz
+# ---- END COPY ----
 
 
 class _NodeMath:  # flow_math on node sockets

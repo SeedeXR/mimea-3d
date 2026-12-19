@@ -30,7 +30,8 @@ flowchart LR
 | Current direction | `current_toward_deg`: flows toward, from +x toward +z | degrees clockwise from north, toward | `toward = (current - 90) mod 360` |
 | Wind speed | m/s at 10 m | `speed_mps` at 10 m | none |
 
-Engine mappings (Mimea's importers do these): Blender (x, -z, y) and `Rotation(-yaw, Z)`; Unreal (X, Y, Z) cm =
+Engine mappings (Mimea's importers do these): Blender (x, -z, y) and `Rotation(-yaw, Z)`; Maya (x, y, z) × 100 cm and
+`rotateY = -deg(yaw)`; Unreal (X, Y, Z) cm =
 (x, z, y) × 100 and `Rotator(yaw=+deg)`; Unity (-x, y, z) and `Euler(0, +deg, 0)`. All three turn the same way.
 
 ## 1. Species query: `mimea info`
@@ -72,6 +73,8 @@ Each variant `v` is `<assets_dir>/<v>.glb|.fbx|.usda` plus `<v>.mimea.json` (win
   JD's local value is exposure × Airy orbital speed at the local depth (full dispersion) + current; 0 on land.
 - `water_dir`: radians the local current turns from the world current (alongshore near coasts).
 - `cull_m` and `cast_shadows` are honoured by the importers.
+- `world_extent_m` ([ex, ez], metres): the world's size. Informational for Mimea's readers, which ignore it; JD's
+  engine plugins use it to place the vegetation relative to the terrain corner (Unreal Landscape, Unity Terrain).
 - `mimea scatter` writes the same format (y = 0, local factors 1, 0, 1). Legacy meadow files with
   `[variant, x, z, yaw, scale]` rows and no `columns` stay readable.
 
@@ -94,6 +97,7 @@ speed by `wind`, and scales the near-bed water speed and current by `water`.
 |---|---|---|---|
 | Blender | `mimea_blender.import_meadow(path)`, `load_weather(path)` | modifier inputs `Local Wind`, `Local Wind Dir`, `Local Water`, `Local Water Dir` | up to 1,500 plants: one linked duplicate each (exact). Above: Geometry Nodes instancing, with 16 bands of 2 m along the flow, each with one wind driver (14,230 plants: 1.0 s import, 0.29 GB) |
 | Unreal | `mimea_unreal.import_meadow(path)`, `load_weather(path)` | HISM custom data 0-3 (wind, wind_dir, water, water_dir), read by the flow material | one HISM per variant |
+| Maya | `mimea_maya.import_meadow(path)`, `load_weather(path)` | mimeaFlow deformer attributes `localWind`, `localWindDir`, `localWater`, `localWaterDir` | up to 200 plants: one deformed copy each. Above: an instancer with banded wind drivers (1,199-plant JD coast: 7.4 s import, ~1.8 s per frame, Python deformer) |
 | Unity | Tools ▸ Mimea ▸ Import Meadow (`MimeaMeadow.Import`) | `_MimeaLocal` (instancing buffer or MaterialPropertyBlock) | up to 500 plants: GameObjects. Above: `MimeaMeadowRenderer` (`Graphics.RenderMeshInstanced`, per-plant LOD and culling) |
 
 ## Status
