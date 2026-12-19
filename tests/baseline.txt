@@ -1006,6 +1006,10 @@ mpingo_LOD0 91824
 mpingo_LOD1 14380
 mpingo_LOD2 4517
 mpingo_LOD3 6
+mpingo_snag_LOD0 44950
+mpingo_snag_LOD1 1585
+mpingo_snag_LOD2 357
+mpingo_snag_LOD3 6
 oak_LOD0 36977
 oak_LOD1 13501
 oak_LOD2 2867

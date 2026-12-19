@@ -1,0 +1,76 @@
+# Broadleaf Trees (miombo, south-east Tanzania): dead African blackwood snag (Dalbergia melanoxylon), leafless, weathered.
+# Height 19.7 m, DBH 56.7 cm, crown radius 4.1 m: Tallo v1.0 (CC-BY-4.0) species p90. Multi-stemmed, spiny habit hand-tuned.
+name = mpingo_snag
+leaves_per_stem = 0
+seed = 2
+height = 12
+height_var = 2
+base_radius = 0.2
+flare = 0.2
+trunks = 3
+trunk_spread = 10
+levels = 4
+crown_shape = 1
+leaf_arrangement = 0
+leaf_start = 0.15
+leaf_size = 0.45
+leaf_aspect = 1
+leaf_shape = 0
+leaf_segments = 1
+leaf_color = 0.30 0.44 0.18
+bark_color = 0.50 0.52 0.55
+leaf_down_angle = 55
+leaf_texture = textures/leaves/eztree/ash.png
+leaf_atlas_cols = 1
+leaf_atlas_rows = 1
+leaf_cross = 1
+leaf_normal_round = 0.5
+# Bark: Tendaguru Hills dead stump (28 Sep 2026; the species of the stump itself is not identifiable, it stood in
+# a mpingo clump). Tendaguru bark set (CC BY 4.0), dead-wood material; one repeat ~0.7 m (~25 cm stump).
+bark_texture = textures/bark/tendaguru/tendaguru_deadwood_bombed_Color.jpg
+bark_normal = textures/bark/tendaguru/tendaguru_deadwood_bombed_NormalGL.jpg
+bark_roughness = textures/bark/tendaguru/tendaguru_deadwood_bombed_Roughness.jpg
+bark_tile = 0.7
+
+# Crown width calibrated to Tallo (Jucker et al. 2022): crown radius / height 0.56 -> ~0.31 (genus median-p90).
+# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.
+bark_gen = 1
+bark_pattern = 1
+bark_color2 = 0.189 0.18 0.162
+
+[level0]
+length = 1
+taper = 0.85
+curve = 15
+curve_var = 15
+wobble = 8
+segments = 10
+branches = 10
+start = 0.35
+
+[level1]
+break_chance = 0.2
+length = 0.179
+radius_ratio = 0.5
+down_angle = 50
+down_angle_var = 15
+gravity = 20
+wobble = 15
+segments = 6
+branches = 6
+start = 0.2
+
+[level2]
+break_chance = 0.4
+length = 0.25
+radius_ratio = 0.5
+down_angle = 50
+wobble = 18
+segments = 3
+branches = 5
+start = 0.2
+length = 0.45
+radius_ratio = 0.5
+down_angle = 45
+wobble = 15
+segments = 2

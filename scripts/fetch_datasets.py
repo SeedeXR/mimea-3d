@@ -32,6 +32,7 @@ ACG = "https://ambientcg.com/get?file={0}_1K-JPG.zip"
 ZEN = "https://zenodo.org/api/records/{0}/files/{1}/content"
 EZ = "https://media.githubusercontent.com/media/dgreenheck/ez-tree/HEAD/"  # Git LFS media endpoint
 
+HF_DS = "https://huggingface.co/datasets/alexmkwizu/mimea-3d-assets/resolve/main/"  # the public Mimea dataset
 GROUPS = {
     "textures": [(PH.format(a, m), f"textures/bark/{a}_{m}_1k.jpg", "CC0 Poly Haven")
                  for a in ("bark_willow", "pine_bark", "bark_platanus", "japanese_zelkova_bark")
@@ -41,6 +42,10 @@ GROUPS = {
                + [(ACG.format(a), f"textures/bark/{a}_1K-JPG.zip", "CC0 ambientCG (same sets as ez-tree)")
                   for a in ("Bark001", "Bark002", "Bark003", "Bark004", "Bark006", "Bark007", "Bark008",
                             "Bark012", "Bark013", "Bark014", "Bark015")]
+               + [(HF_DS + f"textures/bark/tendaguru/{f}", f"textures/bark/tendaguru/{f}", "CC BY 4.0 Mimea (Tendaguru bark set)")
+                  for n in ("tendaguru_bark_a", "tendaguru_bark_b", "tendaguru_deadwood")
+                  for f in (f"{n}_bombed_Color.jpg", f"{n}_bombed_NormalGL.jpg", f"{n}_bombed_Roughness.jpg")]
+               + [(HF_DS + "textures/bark/tendaguru/LICENSE.md", "textures/bark/tendaguru/LICENSE.md", "CC BY 4.0 Mimea")]
                + [(EZ + f"src/app/public/textures/leaves/{a}.png", f"textures/leaves/eztree/{a}.png",
                    "MIT (c) 2024 Daniel Greenheck, ez-tree; keep textures/leaves/eztree/LICENSE")
                   for a in ("oak", "ash", "aspen", "pine")]

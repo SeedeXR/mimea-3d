@@ -21,6 +21,12 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 - The disk filled (130 MB free) during the Unity/Unreal agent runs. Both agents were stopped; with the user's approval, about 10 GB of scratch output, Unreal's DerivedDataCache (2.4 GB) and four agent worktrees were deleted (agents' uncommitted changes saved as patches first). The Unity batch test script lived only in the deleted project: recreate it.
 - Bugs found by checking renders: strip outline drawn as a circle (polar branch included 11); radial outlines stretched (x and y in different units).
 
+### Later in the session (04:05 to 05:40)
+- User supplied three Tendaguru bark cut-outs, then asked for a real material, the way an artist builds one in Blender (not a tiled photo). Built `bark_from_photo.py`, `bark_stats.py`, `blender_bark_material.py` (texture bombing, macro variation, crevice darkening, lichen; baked seamless 2048 maps). Purely procedural patterns calibrated on statistics were tried and dropped (they looked like cartoons).
+- User chose CC BY 4.0 for the photos and textures. The originals stay private (a person is visible in one frame); only cut-outs are published.
+- Species: researched by an agent from the bark and 19 more photos of the site (whole-tree habit, leaf litter, habitat): Dalbergia melanoxylon, medium confidence; mpingo now uses the set, plus a new `mpingo_snag`.
+- Hugging Face upload blocked: the hf CLI is no longer logged in (401). Dry run passes (54 core + 4 Weber & Penn + 35 marine verified, Tendaguru set staged, licence guard clean). After `hf auth login`, run `python3 -I scripts/publish_hf.py`.
+
 ### Verified
 - ctest 11/11; `mimea verify` on every preset (core, catalog, weber_penn, marine): 0 failures. Blender renders: birch, oak (PlantFactory white oak photo), date palm (PlantFactory photo), all 35 marine presets.
 

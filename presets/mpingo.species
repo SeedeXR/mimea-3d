@@ -25,10 +25,14 @@ leaf_atlas_cols = 1
 leaf_atlas_rows = 1
 leaf_cross = 1
 leaf_normal_round = 0.5
-bark_texture = textures/bark/Bark007_1K-JPG/Bark007_1K-JPG_Color.jpg
-bark_normal = textures/bark/Bark007_1K-JPG/Bark007_1K-JPG_NormalGL.jpg
-bark_roughness = textures/bark/Bark007_1K-JPG/Bark007_1K-JPG_Roughness.jpg
-bark_tile = 1.0
+# Bark: field photo of a Tendaguru Hills tree (28 Sep 2026), identified as D. melanoxylon at medium confidence
+# from its spine-tipped short shoots, crooked stem, bark flaking in long narrow strips and rocky hill-thicket site
+# (bark alone is not diagnostic). Tendaguru bark set (CC BY 4.0), baked by scripts/blender_bark_material.py;
+# one texture repeat ~0.75 m (scale from the ~28 cm trunk in the photo).
+bark_texture = textures/bark/tendaguru/tendaguru_bark_b_bombed_Color.jpg
+bark_normal = textures/bark/tendaguru/tendaguru_bark_b_bombed_NormalGL.jpg
+bark_roughness = textures/bark/tendaguru/tendaguru_bark_b_bombed_Roughness.jpg
+bark_tile = 0.75
 
 # Crown width calibrated to Tallo (Jucker et al. 2022): crown radius / height 0.56 -> ~0.31 (genus median-p90).
 # Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present.

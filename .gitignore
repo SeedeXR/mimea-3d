@@ -9,3 +9,5 @@ build/
 datasets/
 dist/
 out/
+.env
+.env.*

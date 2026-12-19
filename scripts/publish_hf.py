@@ -28,6 +28,9 @@ REPO = os.environ.get("MIMEA_HF_REPO", "alexmkwizu/mimea-3d-assets")
 EXE = os.path.join(ROOT, "build", "mimea" + (".exe" if os.name == "nt" else ""))
 
 
+OWN_TEXTURES = ["textures/bark/tendaguru"]  # CC BY 4.0 field photos and textures made for Mimea
+
+
 def presets(sub):
     d = os.path.join(ROOT, "presets", sub)
     return sorted(os.path.join(d, f) for f in os.listdir(d) if f.endswith(".species"))
@@ -67,6 +70,12 @@ def main():
     shutil.rmtree(os.path.join(stage, "_verify"), ignore_errors=True)
     shutil.copytree(os.path.join(ROOT, "presets"), os.path.join(stage, "presets"),
                     ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "catalog"))
+    # Open texture sets made for Mimea (explicit list; datasets/proprietary is never read).
+    for rel in OWN_TEXTURES:
+        src = os.path.join(ROOT, "datasets", rel)
+        if not os.path.isdir(src):
+            sys.exit(f"missing {src}: run the texture scripts first (see its LICENSE.md)")
+        shutil.copytree(src, os.path.join(stage, rel), ignore=shutil.ignore_patterns(".DS_Store", "*.blend1"))
     card = open(os.path.join(ROOT, "scripts", "hf_dataset_card.md"), encoding="utf-8").read()
     card = card.replace("{{version}}", version).replace("{{core_count}}", str(counts["core"])).replace(
         "{{weber_penn_count}}", str(counts["weber_penn"])).replace("{{marine_count}}", str(counts["marine"]))
@@ -88,7 +97,8 @@ def main():
     # --delete removes files under assets/ and presets/ that no longer exist (renamed/removed plants); the
     # rest of the repo (textures, traits, scans, reference) is outside these patterns and stays untouched.
     run(["hf", "upload", REPO, stage, ".", "--repo-type", "dataset", "--include", "assets/**", "--include", "presets/**",
-         "--include", "README.md", "--delete", "assets/**", "--delete", "presets/**", "--commit-message", msg])
+         "--include", "README.md", *[x for r in OWN_TEXTURES for x in ("--include", r + "/**")],
+         "--delete", "assets/**", "--delete", "presets/**", "--commit-message", msg])
     # Belt and braces: the catalog equivalents must not remain on the dataset (deleted by the patterns above).
     print(f"uploaded to https://huggingface.co/datasets/{REPO}")
     return 0

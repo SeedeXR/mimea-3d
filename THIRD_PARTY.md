@@ -12,6 +12,7 @@ Mimea's code is Apache-2.0 (LICENSE). Nothing below is vendored in this reposito
 | Lucide icons 1.94.0 (lucide-static) | Studio icon font | ISC |
 | Inter 4.1 (Rasmus Andersson) | Studio UI font | SIL OFL 1.1 |
 | nativefiledialog-extended 1.4.1 (Bernard Teo) | Studio native Open/Save/folder dialogs | zlib |
+| Tendaguru bark set (photos taken for Mimea near Tendaguru, Tanzania, and textures made from them) | bark of Tendaguru/miombo presets | CC BY 4.0, "Tendaguru bark set, Mimea project (SeedeXR)"; notice at `datasets/textures/bark/tendaguru/LICENSE.md` |
 | ez-tree leaf textures (oak, ash, aspen, pine), (c) 2024 Daniel Greenheck | leaf spray cards | MIT; notice kept at `datasets/textures/leaves/eztree/LICENSE` |
 | ez-tree (github.com/dgreenheck/ez-tree) | design ideas only: crossed leaf cards, rounded canopy normals, growth force, wind weights | MIT; no code copied |
 | Plantarium (github.com/jim-fx/plantarium), jim-fx | design idea only: snapped stems ("break" node) | MIT; no code copied |
