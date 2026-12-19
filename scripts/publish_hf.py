@@ -28,6 +28,17 @@ REPO = os.environ.get("MIMEA_HF_REPO", "alexmkwizu/mimea-3d-assets")
 EXE = os.path.join(ROOT, "build", "mimea" + (".exe" if os.name == "nt" else ""))
 
 
+def load_env_local():
+    """HF_TOKEN from codebase/.env.local (git-ignored, mode 600) when not already set; hf reads HF_TOKEN."""
+    path = os.path.join(ROOT, ".env.local")
+    if "HF_TOKEN" in os.environ or not os.path.isfile(path):
+        return
+    for line in open(path, encoding="utf-8"):
+        k, _, v = line.strip().partition("=")
+        if k == "HF_TOKEN" and v:
+            os.environ["HF_TOKEN"] = v.strip().strip('"')
+
+
 OWN_TEXTURES = ["textures/bark/tendaguru"]  # CC BY 4.0 field photos and textures made for Mimea
 
 
@@ -51,6 +62,7 @@ def main():
     ap.add_argument("--stage", help="staging folder (default: a temporary folder)")
     ap.add_argument("--message", default="", help="commit message (default: generated)")
     a = ap.parse_args()
+    load_env_local()
     if not os.path.isfile(EXE):
         sys.exit(f"error: {EXE} not found: build first (cmake --build build)")
     version = open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip()
