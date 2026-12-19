@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PRESETS = os.path.join(ROOT, "presets")
@@ -232,7 +233,8 @@ def inspect_glb(path):
         attrs = sorted({k for p in m["primitives"] for k in p["attributes"]})
         meshes.append({"name": m.get("name"), "triangles": tris, "vertices": verts, "primitives": len(m["primitives"]), "attributes": attrs})
     base = os.path.dirname(path)
-    images = [{"uri": im.get("uri"), "exists": bool(im.get("uri")) and os.path.isfile(os.path.join(base, im["uri"]))}
+    # URIs are percent-encoded (spaces, and ':' of Windows absolute paths): decode before looking on disk.
+    images = [{"uri": im.get("uri"), "exists": bool(im.get("uri")) and os.path.isfile(os.path.join(base, urllib.parse.unquote(im["uri"])))}
               for im in g.get("images", [])]
     root = next((n for n in g.get("nodes", []) if "children" in n), {})
     return {"path": path, "bytes": len(data), "generator": g.get("asset", {}).get("generator"),

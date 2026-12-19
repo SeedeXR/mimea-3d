@@ -77,8 +77,12 @@ def main():
     assert [m["triangles"] for m in info["meshes"]] == [l["triangles"] for l in report["lods"]], (info["meshes"], report["lods"])
     if os.path.isdir(os.path.join(HERE, "..", "datasets", "textures")):  # datasets fetched (local runs)
         assert info["all_textures_resolve"], info["images"]
-    else:  # CI has no datasets: every missing texture must be reported, not silently skipped
-        assert info["images"] and not info["all_textures_resolve"] and not any(i["exists"] for i in info["images"]), info["images"]
+    else:  # CI has no datasets: textures generated next to the model exist (bark falls back to generated bark),
+        # and every texture that points into datasets/ must be reported missing, not silently skipped.
+        own = [i for i in info["images"] if "/" not in i["uri"]]
+        refs = [i for i in info["images"] if "/" in i["uri"]]
+        assert own and all(i["exists"] for i in own), info["images"]
+        assert refs and not info["all_textures_resolve"] and not any(i["exists"] for i in refs), info["images"]
     # CLI JSON stays valid when paths contain quotes / backslashes (Windows paths always have backslashes).
     assert not replies[13]["result"]["isError"], replies[13]
     print("mcp ok:", report["lods"][0]["triangles"], "tris LOD0")
