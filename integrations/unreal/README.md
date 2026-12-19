@@ -1,9 +1,13 @@
 # Mimea in Unreal
 
-**Untested:** none of this has been run in Unreal Engine yet (see `memory/todo.md`).
+**Tested** in UE 5.9 headlessly (Interchange and legacy FBX import): import, LODs, materials, textures, UVs, axes and
+the wind material graph pass. The wind material compile and the sway on screen are not verified yet. Details:
+`TEST_RESULTS.md`. Re-run: `python3 integrations/unreal/run_unreal_test.py --datasets <datasets/>`.
 
 ## Import
-`mimea_unreal.py`: `import_fbx(path)` makes one Static Mesh with all LODs. The FBX UV sets arrive as:
+`mimea_unreal.py`: `import_fbx(path)` makes one Static Mesh with all LODs (Interchange, the UE 5.5+ default, or the
+legacy importer), with Mimea's LOD screen sizes (1.0 / 0.5 / 0.25 / 0.1), centimetres and vertex colours.
+Unreal position = Mimea (x, z, y) x 100. The FBX UV sets arrive as:
 
 | FBX UV set | Unreal UV channel | Material node |
 |---|---|---|
@@ -25,4 +29,4 @@ Material functions are binary `.uasset`s, so build it once by hand (about two mi
 3. Custom output -> **Transform Vector** (Source: Local Space, Destination: World Space) -> material **World Position Offset**. With Absolute World Position as input, skip the transform.
 4. Leaves: Blend Mode Masked, Two Sided on, Opacity Mask from the texture alpha. Multiply Base Color by **Vertex Color** RGB: it carries baked AO and per-leaf tint.
 
-Mimea Studio's motion is reproduced under two assumptions to check on first use: the FBX importer maps Mimea's axes x, y, z to Unreal X, Z, Y and bakes metres to centimetres into the vertices. If sway looks tiny or huge, the units differ; if it pivots around the wrong axis, swap `Position.z` in the code for the up axis your import uses.
+Mimea Studio's motion is reproduced under assumptions measured in UE 5.9 with both importers: Mimea x, y, z become Unreal X, Z, Y in centimetres, and the `mimea_wind` V arrives flipped (1 - v). If you import some other way and sway looks tiny or huge, the units differ; if it pivots around the wrong axis, swap `Position.z` in the code for your up axis.

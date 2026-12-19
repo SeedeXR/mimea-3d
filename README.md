@@ -140,7 +140,7 @@ python3 scripts/usda_to_usdc.py out/*.usda --check      # binary USD via pip ins
 | Maya | Run `integrations/maya/mimea_maya.py`: `generate("oak")`. The FBX LOD group becomes a `lodGroup` |
 | AI agents | `claude mcp add mimea -- python3 <abs>/mcp/mimea_mcp.py` |
 
-All wind shaders read UV2 (weight, phase) and reproduce Mimea Studio's sway. Blender wind is tested headlessly (`tests/test_blender_wind.py`, ctest `blender_wind` when Blender is found). The Unity integration is tested in batch mode in Unity 6000.4 (`integrations/unity/Tests`): import, LODs and shader compilation pass, but the wind has not been watched on screen. The Unreal and Maya integrations are **not yet tested in those applications** (see `todo.md`).
+All wind shaders read UV2 (weight, phase) and reproduce Mimea Studio's sway. Blender wind is tested headlessly (`tests/test_blender_wind.py`, ctest `blender_wind` when Blender is found). The Unity integration is tested in batch mode in Unity 6000.4 (`integrations/unity/Tests`): import, LODs and shader compilation pass, but the wind has not been watched on screen. The Unreal integration is tested headlessly in UE 5.9 (`integrations/unreal/run_unreal_test.py`): import with Interchange and the legacy importer, LODs, materials, textures, UVs and axes pass; the wind material is built but its compile has not been run. The Maya integration is **not yet tested in Maya** (see `todo.md`).
 
 ## Docs
 Start with `session_start.md`. Then read `project_context.md`, `architecture.md`, `instruction.md`, `test.md`, `design.md`, `presets/README.md`, `todo.md` and `handover_session.md`.
