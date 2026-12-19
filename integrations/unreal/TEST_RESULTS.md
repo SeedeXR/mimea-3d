@@ -8,7 +8,23 @@ The project (DerivedDataCache, exports) lives in one temp dir and is deleted aft
 (DDC 90-130 MB, Intermediate 128 MB). Nothing is written to the engine's DerivedDataCache or the shared Zen cache.
 A run takes about 30 s of editor time.
 
-## Result: PASS, with the wind material compile skipped
+## Result (2026-12-19, wind and water flow): PASS, materials compiled with Metal
+Presets oak, monstera, mpingo and marine/zostera_marina; Interchange and legacy import; Metal renderer (the Xcode
+Metal Toolchain is installed), not `-nullrhi`. About 330 s of editor time, 0.9 GB project (deleted afterwards).
+
+- `M_MimeaPlant` and `M_MimeaPlantMasked` (flow Custom node with `integrations/shaders/MimeaFlow.hlsl` on World
+  Position Offset) **compile with 0 errors**; a copy with a deliberate syntax error reports 14, so the check can fail.
+- The first real compile found a bug the graph-only test could not: a Vector Parameter's default output is RGB
+  (float3), the Custom node wanted float4. `_flow_graph` now appends the alpha channel.
+- UV channels: 1 = `mimea_wind` (V flipped, 38-43 of 38-43 sample vertices per plant), 2 = `mimea_flutter`
+  (0..1, leaf tips reach 1.0; seagrass 0.96); lightmap UVs go to channel 3.
+- `import_plant`: every slot of every plant gets an `MI_<material>` instance of the right master, and its
+  `MimeaPlant` values equal the sidecar's (medium, height, sway Hz, lean speed).
+- `set_sea("Reef flat")`: near-bed orbital velocity 0.372 m/s, wavelength 30.2 m (research table: 0.37 m/s).
+- Not verified: the motion on screen (PIE), other UE versions, Windows/Linux editors, Nanite.
+
+## Earlier result (single-layer wind, before the flow model)
+ PASS, with the wind material compile skipped
 ```
 SKIP wind material compile: no renderer (-nullrhi; on macOS install the Metal Toolchain)
 PASS

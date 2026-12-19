@@ -150,7 +150,14 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
             for (size_t i = 1; i < uvf.size(); i += 2) uvf[i] = 1.0f - uvf[i];
             int uv = b.add(uvf.data(), n * 8, 34962, 5126, n, "VEC2");
             std::string uv2;
-            if (p.uv2.size() == 2 * n) uv2 = ",\"TEXCOORD_1\":" + std::to_string(b.add(p.uv2.data(), n * 8, 34962, 5126, n, "VEC2"));
+            // Wind sets hold 0..1 values: normalized uint16 (core glTF 2.0 for TEXCOORD) at half the size of floats.
+            auto q16 = [&](const std::vector<float>& v) {
+                std::vector<uint16_t> q(v.size());
+                for (size_t i = 0; i < v.size(); ++i) q[i] = uint16_t(std::lround(std::clamp(v[i], 0.0f, 1.0f) * 65535.0f));
+                return std::to_string(b.add(q.data(), q.size() * 2, 34962, 5123, n, "VEC2", ",\"normalized\":true"));
+            };
+            if (p.uv2.size() == 2 * n) uv2 = ",\"TEXCOORD_1\":" + q16(p.uv2);
+            if (p.uv2.size() == 2 * n && p.uv3.size() == 2 * n) uv2 += ",\"TEXCOORD_2\":" + q16(p.uv3);  // sets stay contiguous
             std::string color;
             if (p.col.size() == 3 * n) {  // COLOR_0 as normalized RGBA8 (glTF multiplies it with baseColor)
                 std::vector<uint8_t> c8(n * 4, 255);
@@ -181,7 +188,7 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
         lod_nodes += ",{\"name\":\"" + esc(m.name) + "_LOD" + std::to_string(li) + "\",\"mesh\":" + std::to_string(li) + "}";
         screen += std::string(li ? "," : "") + num(m.lod_settings[li].screen_size);
     }
-    nodes += "],\"extras\":{\"mimea_lod_screen_sizes\":[" + screen + "]}}" + lod_nodes;
+    nodes += "],\"extras\":{\"mimea_lod_screen_sizes\":[" + screen + "],\"mimea_wind\":" + wind_json(m.wind) + "}}" + lod_nodes;
     while (b.bin.size() % 4) b.bin.push_back(0);
 
     std::string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"mimea\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],"

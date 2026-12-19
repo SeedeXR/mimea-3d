@@ -53,7 +53,8 @@ struct Species {
     LevelParams level[kMaxLevels];
     int leaves_per_stem = 12;  // leaves on each stem of the last level
     float leaf_start = 0.3f;
-    int leaf_arrangement = 0;  // 0 random spiral, 1 pinnate (two opposite rows: ferns, fronds)
+    int leaf_arrangement = 0;  // 0 random spiral, 1 pinnate (two opposite rows: ferns, fronds), 2 chain (segments
+                               // end to end along every stem, each in its own plane: Halimeda, cactus pads)
     float leaf_size = 0.12f;   // leaf length, metres
     float leaf_size_var = 0.03f;
     float leaf_aspect = 0.6f;  // width / length
@@ -138,6 +139,7 @@ struct Species {
     int prop_roots = 0;        // stilt roots from the lower trunk to the ground (mangrove, pandanus)
     float prop_root_height = 0.3f; // highest root origin as a fraction of trunk length
     float elevation = 0.0f;    // lift the whole plant, metres (epiphytes, hanging Spanish moss)
+    int medium = 0;            // what moves it: 0 air (wind), 1 water (waves and currents: seagrass, seaweed)
     float basal_spread = 0.0f; // scatter radius of basal leaves, metres (leaf litter)
     float bark_color[3] = {0.30f, 0.22f, 0.16f};
     float leaf_color[3] = {0.22f, 0.40f, 0.12f};
@@ -170,16 +172,22 @@ struct Stem {
     int level = 0;
     std::vector<Vec3> points;
     std::vector<float> radius;
+    int parent = -1;      // stem this one grows from (-1: trunk, root, from the ground); parents come first
+    float parent_t = 0;   // attach point along the parent's points, 0..1
 };
 struct Leaf {
     Vec3 pos, dir, normal;  // attach point, unit long axis, unit face normal
     float length = 0;
     int kind = 0;  // 0 leaf, 1 flower petal
+    int stem = -1;      // stem it sits on (-1: basal rosette, from the ground)
+    float stem_t = 0;   // along that stem's points, 0..1
 };
 struct Fruit {
     Vec3 pos, axis;  // centre, unit long axis
     float radius = 0, elong = 1;
     int kind = 0;    // 0 fruit, 1 flower centre disc (daisy, sunflower)
+    int stem = -1;
+    float stem_t = 0;
 };
 struct Skeleton {
     std::vector<Stem> stems;
@@ -194,7 +202,10 @@ struct Part {  // one material's triangles
     int material = 0;
     std::vector<Vec3> pos, nrm;
     std::vector<float> uv;  // 2 per vertex
-    std::vector<float> uv2; // TEXCOORD_1 / UV2: x = wind weight 0 (anchored) .. 1 (tips, leaves), y = sway phase 0..1
+    // Wind (docs: integrations/WIND.md). The trunk's bend comes from height in the shader; these add the rest.
+    std::vector<float> uv2; // TEXCOORD_1: x = branch bend weight 0 (trunk) .. 1 (farthest tip, distance along the
+                            // branches), y = phase 0..1 shared by a whole limb (leaves and twigs move with it)
+    std::vector<float> uv3; // TEXCOORD_2: x = flutter weight 0 (wood, leaf stalk) .. 1 (leaf tip), y = leaf phase 0..1
     std::vector<float> col; // optional linear RGB multiplier per vertex (3 per vertex): per-leaf colour variation and
                             // baked ambient occlusion; exported as COLOR_0 / displayColor / FBX vertex colours
     std::vector<uint32_t> idx;
@@ -240,6 +251,19 @@ struct Model {
     Image impostor;  // baked view for the billboard LOD; written as <name>_impostor.png
     // Other generated images, written next to the model under these file names (materials reference them).
     std::vector<std::pair<std::string, Image>> images;
+    // Per-plant wind response, written into every export (glTF extras, USD customData, FBX properties and
+    // <name>.mimea.json) for the engine wind shaders. Formulas and sources: integrations/WIND.md.
+    struct Wind {
+        int medium = 0;          // 0 air, 1 water
+        float height = 1;        // m, ground to top
+        float sway_hz = 0.5f;    // natural sway frequency of the whole plant (trunk / stem)
+        float lean_speed = 20;   // flow speed (m/s) at which the plant leans half of its maximum
+        float max_lean = 0.35f;  // radians: largest mean lean of the top before breaking/flattening
+        float leaf_size = 0.1f;  // m, sets the flutter amplitude
+        float flutter_hz = 4;    // leaf flutter frequency at moderate wind
+        float stem_bend = 1;     // 1: the plant bends on its stems; 0: no real stem (grass tuft, seagrass shoot),
+                                 // only the blades bend, each from its own base
+    } wind;
 };
 
 // Procedural leaf atlas (leaf_atlas_cols x leaf_atlas_rows variants, `cell` px each) from the leaf_gen
@@ -277,6 +301,18 @@ bool write_png(const Image& img, const std::string& path, std::string& err);
 
 // Exporters. `path` is the output file; OBJ writes one file per LOD next to it.
 bool write_obj(const Model& m, const std::string& path, std::string& err);
+// <name>.mimea.json next to the model: height, LOD screen sizes and the wind response (Model::Wind) for engine
+// import scripts that cannot read glTF extras or FBX properties (Unreal Python).
+bool write_metadata(const Model& m, const std::string& path, std::string& err);
+std::string wind_json(const Model::Wind& w);
+
+// World flow for the wind/water shaders (src/flow.cpp, integrations/WIND.md).
+float beaufort_speed(float beaufort);           // 0..12 (fractional ok) -> mean wind m/s at 10 m
+const char* beaufort_text(int beaufort);        // what plants do at that force (NWS land criteria)
+struct SeaState { const char* name; float wave_height, period, depth, current; };  // m, s, m, m/s
+const SeaState* sea_states(int& count);         // East African coast scenarios
+// Linear (Airy) waves: near-bed orbital velocity amplitude (m/s) and wavelength (m) for a wave height, period, depth.
+void wave_at_bed(float wave_height, float period, float depth, float& orbital, float& wavelength);  // {"medium":"air",...}: shared by glTF extras and the sidecar
 bool write_glb(const Model& m, const std::string& path, std::string& err);
 bool write_usda(const Model& m, const std::string& path, std::string& err);
 // FBX via the Autodesk FBX SDK (build option MIMEA_WITH_FBXSDK). LODs become an FbxLODGroup,

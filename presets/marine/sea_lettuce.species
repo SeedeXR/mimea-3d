@@ -23,6 +23,7 @@ leaf_waves = 5
 leaf_color = 0.30 0.62 0.20
 bark_color = 0.30 0.55 0.20
 seed = 125
+medium = 1
 bark_gen = 1
 bark_pattern = 1
 bark_color2 = 0.135 0.248 0.09

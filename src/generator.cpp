@@ -36,10 +36,12 @@ struct Grower {
         r = s.radius[i] + (s.radius[i + 1] - s.radius[i]) * u;
     }
 
-    void grow(int level, Vec3 origin, Vec3 dir, float len, float r0, float attach_t = 0.5f) {
+    void grow(int level, Vec3 origin, Vec3 dir, float len, float r0, float attach_t = 0.5f, int parent = -1, float parent_t = 0) {
         const LevelParams& L = sp.level[level];
         Stem stem;
         stem.level = level;
+        stem.parent = parent;
+        stem.parent_t = parent_t;
         const int n = std::max(1, L.segments);
         const float step = len / float(n);
         if (sp.planar) dir = normalize(Vec3{dir.x, dir.y, 0}, Vec3{0, 1, 0});
@@ -115,11 +117,11 @@ struct Grower {
                 float clen = len * std::max(0.05f, rng.vary(C.length, C.length_var));
                 if (level == 0) clen *= crown_shape(sp.crown_shape, (t - L.start) / std::max(1e-3f, 1.0f - L.start));
                 float cr = std::min(ar * 0.95f, r0 * C.radius_ratio * std::sqrt(std::max(0.05f, clen / len)));
-                if (clen > 1e-3f) grow(level + 1, ap, cd, clen, cr, t);
+                if (clen > 1e-3f) grow(level + 1, ap, cd, clen, cr, t, int(self), t / keep);
             }
         }
 
-        if (level == sp.levels - 1 && sp.leaves_per_stem > 0 && sp.leaf_size > 0) {
+        if (level == sp.levels - 1 && sp.leaves_per_stem > 0 && sp.leaf_size > 0 && sp.leaf_arrangement != 2) {
             const bool pinnate = sp.leaf_arrangement == 1;
             const int pairs = (sp.leaves_per_stem + 1) / 2;
             for (int k = 0; k < sp.leaves_per_stem; ++k) {
@@ -147,8 +149,31 @@ struct Grower {
                     lf.normal = Vec3{0, 0, 1};
                 }
                 lf.pos = ap;
+                lf.stem = int(self), lf.stem_t = t / keep;
                 lf.length = std::max(0.002f, rng.vary(sp.leaf_size, sp.leaf_size_var));  // floor: degenerate cards only
                 if (pinnate) lf.length *= 1.0f - 0.6f * rel;  // leaflets shrink toward the frond tip
+                out.leaves.push_back(lf);
+            }
+        }
+
+        if (sp.leaf_arrangement == 2 && sp.leaf_size > 0) {  // chain: segments end to end, each in its own plane
+            const Stem& s = out.stems[self];
+            float slen = 0;
+            for (size_t i = 1; i < s.points.size(); ++i) slen += length(s.points[i] - s.points[i - 1]);
+            const int n_seg = std::max(1, int(std::lround(slen / sp.leaf_size)));
+            float twist = rng.uniform() * 2.0f * kPi;
+            for (int k = 0; k < n_seg; ++k) {
+                const float u = float(k) / float(n_seg);
+                Vec3 ap, ad;
+                float ar;
+                sample(out.stems[self], u, ap, ad, ar);
+                twist += radians(rng.vary(60.0f, 40.0f));  // multi-plane chains (Halimeda opuntia)
+                Leaf lf;
+                lf.dir = ad;
+                lf.normal = rotate(perpendicular(ad), ad, twist);
+                lf.pos = ap;
+                lf.stem = int(self), lf.stem_t = u;
+                lf.length = std::max(0.002f, std::min(slen / float(n_seg), rng.vary(sp.leaf_size, sp.leaf_size_var)));
                 out.leaves.push_back(lf);
             }
         }
@@ -163,6 +188,7 @@ struct Grower {
                 sample(out.stems[self], t / keep, ap, ad, ar);
                 const Vec3 side = rotate(perpendicular(ad), ad, rng.uniform() * 2.0f * kPi);
                 Fruit fr;
+                fr.stem = int(self), fr.stem_t = t / keep;
                 fr.radius = std::max(0.0003f, rng.vary(sp.fruit_size, 0.1f * sp.fruit_size));  // seaweed bladders/ramuli are mm-sized
                 fr.elong = sp.fruit_elong;
                 const Vec3 attach = ap + side * ar;
@@ -174,7 +200,7 @@ struct Grower {
                     const float room = attach.y + sp.elevation - 2.0f * fr.radius * fr.elong;
                     const float hang = std::max(0.0f, std::min(rng.vary(sp.fruit_hang, 0.3f * sp.fruit_hang), room));
                     const Vec3 end = attach + Vec3{0, -hang, 0};
-                    out.stems.push_back(Stem{level, {attach, end}, {fr.radius * 0.12f, fr.radius * 0.1f}});
+                    out.stems.push_back(Stem{level, {attach, end}, {fr.radius * 0.12f, fr.radius * 0.1f}, int(self), t / keep});
                     fr.axis = Vec3{0, -1, 0};
                     fr.pos = end + fr.axis * (fr.radius * fr.elong);
                 } else {
@@ -190,18 +216,19 @@ struct Grower {
             for (int k = 0; k < sp.flowers_per_stem; ++k) {  // flower clusters along the twig, facing out and up
                 Vec3 ap, ad;
                 float ar;
-                sample(out.stems[self], sp.leaf_start + (1.0f - sp.leaf_start) * rng.uniform(), ap, ad, ar);
+                const float ft = sp.leaf_start + (1.0f - sp.leaf_start) * rng.uniform();
+                sample(out.stems[self], ft, ap, ad, ar);
                 const Vec3 side = rotate(perpendicular(ad), ad, rng.uniform() * 2.0f * kPi);
-                flower(ap + side * ar, normalize(side + Vec3{0, 1.2f, 0}));
+                flower(ap + side * ar, normalize(side + Vec3{0, 1.2f, 0}), int(self), ft);
             }
         }
         if (level == sp.levels - 1 && sp.flower_petals > 0 && !broken && rng.uniform() < sp.flower_chance) {
             const Stem& s = out.stems[self];
-            flower(s.points.back(), normalize(s.points.back() - s.points[s.points.size() - 2]));
+            flower(s.points.back(), normalize(s.points.back() - s.points[s.points.size() - 2]), int(self), 1.0f);
         }
     }
 
-    void flower(Vec3 tip, Vec3 d) {
+    void flower(Vec3 tip, Vec3 d, int stem, float stem_t) {
         const float phase = rng.uniform() * 2.0f * kPi;
         const Vec3 p0 = perpendicular(d);
         for (int k = 0; k < sp.flower_petals; ++k) {
@@ -212,6 +239,7 @@ struct Grower {
             petal.dir = normalize(rotate(d, axis, radians(sp.flower_cup)));
             petal.normal = normalize(d - petal.dir * dot(d, petal.dir), perpendicular(petal.dir));  // faces the flower's opening
             petal.length = std::max(0.003f, rng.vary(sp.flower_size, 0.15f * sp.flower_size));
+            petal.stem = stem, petal.stem_t = stem_t;
             out.leaves.push_back(petal);
         }
         if (sp.flower_disc > 0) {  // centre disc: a low dome facing the flower's opening (no extra random draws)
@@ -221,6 +249,7 @@ struct Grower {
             disc.radius = 0.5f * sp.flower_disc * sp.flower_size;
             disc.elong = 0.3f;
             disc.pos = tip + d * (disc.radius * disc.elong * 0.6f);
+            disc.stem = stem, disc.stem_t = stem_t;
             out.fruits.push_back(disc);
         }
     }
@@ -346,6 +375,47 @@ void fill_wind(Part& part, float w, float phase) {  // constant wind weight for 
         part.uv2.push_back(phase);
     }
 }
+
+// Flutter for vertices added since the last fill: 0 at the attach point (leaf stalk) .. 1 at the tip.
+void fill_flutter(Part& part, Vec3 base, float len, float scale, float phase) {
+    const float inv = len > 0 ? 1.0f / len : 0.0f;
+    while (part.uv3.size() < 2 * part.pos.size()) {
+        const size_t v = part.uv3.size() / 2;
+        part.uv3.push_back(scale * std::min(1.0f, length(part.pos[v] - base) * inv));
+        part.uv3.push_back(phase);
+    }
+}
+
+// Wind hierarchy (integrations/WIND.md). Trunks (stems from the ground) bend with height in the shader, so they get
+// weight 0. Every other stem belongs to the limb it grows from: weight = distance along the branches from where the
+// limb leaves its trunk, over the plant's longest such distance (continuous across every junction), and the whole
+// limb shares one phase, so twigs, leaves and fruit move with their branch instead of drifting apart.
+struct WindTree {
+    std::vector<float> path0, len, phase;
+    float inv_max = 0;
+    WindTree(const Skeleton& sk) : path0(sk.stems.size(), 0), len(sk.stems.size(), 0), phase(sk.stems.size(), 0) {
+        std::vector<int> limb(sk.stems.size(), -1);
+        float maxp = 0;
+        for (size_t i = 0; i < sk.stems.size(); ++i) {
+            const Stem& s = sk.stems[i];
+            for (size_t k = 1; k < s.points.size(); ++k) len[i] += length(s.points[k] - s.points[k - 1]);
+            const int p = s.parent;
+            if (p >= 0 && size_t(p) < i) {
+                limb[i] = limb[size_t(p)] >= 0 ? limb[size_t(p)] : int(i);
+                path0[i] = limb[size_t(p)] >= 0 ? path0[size_t(p)] + s.parent_t * len[size_t(p)] : 0.0f;
+                maxp = std::max(maxp, path0[i] + len[i]);
+            }
+            phase[i] = hash01(uint64_t(limb[i] >= 0 ? limb[i] : int(i)) + 77);
+            if (limb[i] < 0) path0[i] = -1;  // trunk marker
+        }
+        inv_max = maxp > 1e-6f ? 1.0f / maxp : 0.0f;
+    }
+    float weight(int stem, float t) const {  // bend weight at parameter t along a stem
+        if (stem < 0 || size_t(stem) >= path0.size() || path0[size_t(stem)] < 0) return 0.0f;
+        return std::min(1.0f, (path0[size_t(stem)] + t * len[size_t(stem)]) * inv_max);
+    }
+    float stem_phase(int stem, float fallback) const { return stem >= 0 && size_t(stem) < phase.size() ? phase[size_t(stem)] : fallback; }
+};
 
 void add_ellipsoid(Part& part, const Fruit& f, int lon, int lat) {
     const Vec3 a = f.axis, u = perpendicular(a), v = cross(a, u);
@@ -597,18 +667,17 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
             add_quad(mesh[kImpostor], o, side, up, normalize(normalize(cross(side, up)) * 0.3f + Vec3{0, 1, 0}),
                      float(i) / 3.0f, 0.0f, float(i + 1) / 3.0f, 1.0f);  // its own view in the 3:1 impostor atlas
         }
-        Part& bb = mesh[kImpostor];  // bottom vertices anchored, top sways a little
-        for (size_t v = 0; v < bb.pos.size(); ++v) bb.uv2.insert(bb.uv2.end(), {bb.pos[v].y > o.y + 0.5f * up.y ? 0.3f : 0.0f, 0.0f});
+        fill_wind(mesh[kImpostor], 0.0f, 0.0f);  // the trunk bend (height) moves the whole card
     } else {
         const float rmax = std::max(sp.base_radius, 1e-4f);
+        const WindTree wt(sk);
         for (const Stem& s : sk.stems) {
             if (s.radius[0] < lod.min_radius * rmax) continue;
             int radial = std::clamp(int(std::lround(float(lod.radial_max) * std::sqrt(s.radius[0] / rmax))), lod.radial_min, lod.radial_max);
             if (sp.ribs > 0) radial = std::max(radial, std::min(64, sp.ribs * (lod.radial_max >= 8 ? 4 : 2)));
-            const float lv = float(std::max(1, sp.levels));
-            const float phase = hash01(uint64_t(&s - sk.stems.data()) + 77);
+            const int si = int(&s - sk.stems.data());
             add_tube(mesh[kBark], s, radial, lod.axial_stride, sp.ribs, sp.rib_depth, sp.bark_tile,
-                     float(s.level) / lv, float(s.level + 1) / lv, phase, sp.collar);
+                     wt.weight(si, 0.0f), wt.weight(si, 1.0f), wt.stem_phase(si, 0.0f), sp.collar);
         }
         Vec3 crown{0, 0, 0};  // leaf centroid: centre for rounded canopy normals
         for (const Leaf& l : sk.leaves) crown = crown + l.pos;
@@ -630,8 +699,9 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
             if (l.kind == 1) {  // petal: ellipse outline, whole flower texture
                 const size_t first = mesh[kFlower].pos.size();
                 add_leaf(mesh[kFlower], l, len, 0.45f, std::max(1, 3 / lod.leaf_segment_div), 0, 1, 0, 0, 0, 1, 1);
+                fill_flutter(mesh[kFlower], l.pos, len, 0.5f, hash01(i));
                 lift_above_ground(mesh[kFlower], first);
-                fill_wind(mesh[kFlower], 1.0f, hash01(i));
+                fill_wind(mesh[kFlower], wt.weight(l.stem, l.stem_t), wt.stem_phase(l.stem, hash01(i)));
                 continue;
             }
             const int cols = sp.leaf_atlas_cols, rows = sp.leaf_atlas_rows;
@@ -669,8 +739,9 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
                 for (size_t v = first; v < lp.pos.size(); ++v)
                     lp.nrm[v] = normalize(lp.nrm[v] * (1.0f - sp.leaf_normal_round) +
                                           normalize(lp.pos[v] - crown, lp.nrm[v]) * sp.leaf_normal_round, lp.nrm[v]);
+            fill_flutter(lp, l.pos, len, sp.leaf_thickness > 0 ? 0.0f : 1.0f, hash01(i * 3 + 1));  // solid leaves: rigid
             lift_above_ground(lp, first);
-            fill_wind(lp, 1.0f, hash01(i));
+            fill_wind(lp, wt.weight(l.stem, l.stem_t), wt.stem_phase(l.stem, hash01(i)));
             if (sp.leaf_color_var > 0 || sp.ao > 0) {  // one shade per leaf: lightness +-, a little warmer or cooler
                 lp.col.resize(lp.pos.size() * 3, 1.0f);
                 const float h1 = hash01(i * 2654435761ull + 17), h2 = hash01(i * 40503ull + 5);
@@ -689,6 +760,7 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
                     bp.nrm.push_back(-lp.nrm[v]);
                     bp.uv.push_back(lp.uv[2 * v]), bp.uv.push_back(lp.uv[2 * v + 1]);
                     bp.uv2.push_back(lp.uv2[2 * v]), bp.uv2.push_back(lp.uv2[2 * v + 1]);
+                    bp.uv3.push_back(lp.uv3[2 * v]), bp.uv3.push_back(lp.uv3[2 * v + 1]);
                     if (!lp.col.empty()) bp.col.insert(bp.col.end(), {lp.col[3 * v], lp.col[3 * v + 1], lp.col[3 * v + 2]});
                 }
                 for (size_t k = first_idx; k + 2 < lp.idx.size(); k += 3)
@@ -699,7 +771,8 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
         for (size_t i = 0; i < sk.fruits.size(); ++i) {
             add_ellipsoid(mesh[sk.fruits[i].kind == 1 ? kFlowerDisc : kFruit], sk.fruits[i], sk.fruits[i].kind == 1 ? std::max(6, lon) : lon,
                           sk.fruits[i].kind == 1 ? std::max(2, lat / 2) : lat);
-            fill_wind(mesh[sk.fruits[i].kind == 1 ? kFlowerDisc : kFruit], 0.9f, hash01(i + 991));
+            const Fruit& f = sk.fruits[i];
+            fill_wind(mesh[f.kind == 1 ? kFlowerDisc : kFruit], wt.weight(f.stem, f.stem_t), wt.stem_phase(f.stem, hash01(i + 991)));
         }
     }
     if ((sp.ao > 0 || sp.leaf_color_var > 0) && !lod.billboard) {
@@ -731,6 +804,7 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
         }
     }
     mesh.erase(std::remove_if(mesh.begin(), mesh.end(), [](const Part& p) { return p.idx.empty(); }), mesh.end());
+    for (Part& p : mesh) p.uv3.resize(2 * p.pos.size(), 0.0f);  // wood, fruit, impostor: no flutter
     return mesh;
 }
 
@@ -759,6 +833,50 @@ Image autumn_recolor(const Image& src, const Species& sp) {
     return out;
 }
 }  // namespace
+
+// Per-plant wind response (Model::Wind). Sources and calibration: integrations/WIND.md.
+// Per-plant wind response (Model::Wind). Sources and calibration: integrations/WIND.md.
+static Model::Wind wind_response(const Species& sp, const Mesh& lod0) {
+    Model::Wind w;
+    w.medium = sp.medium;
+    float top = 0;
+    for (const Part& p : lod0)
+        for (const Vec3& v : p.pos) top = std::max(top, v.y);
+    w.height = std::max(0.01f, top);
+    float stem_top = 0;
+    for (const Part& p : lod0)
+        if (p.material == kBark)
+            for (const Vec3& v : p.pos) stem_top = std::max(stem_top, v.y);
+    w.stem_bend = std::clamp((stem_top / w.height - 0.15f) / 0.25f, 0.0f, 1.0f);
+    const float H = w.height, D = 2.0f * std::max(1e-4f, sp.base_radius);
+    w.leaf_size = std::max(0.002f, sp.basal_leaves > 0 && sp.basal_leaf_size > 0 ? sp.basal_leaf_size : sp.leaf_size);
+    // Natural sway frequency, pendulum-like f ~ 1/sqrt(H): 0.2-0.5 Hz for 14-20 m trees (Jackson et al. 2021,
+    // Moore & Maguire 2004), wheat 2.5 Hz at 0.68 m and alfalfa 1.05 Hz (Py et al. 2006).
+    w.sway_hz = std::clamp(1.6f / std::sqrt(H), 0.12f, 4.0f);
+    // Leaf flutter: cherry leaves 6-8 Hz (Tadrist et al. 2018); big leaves and leaf sprays slower.
+    w.flutter_hz = std::clamp(7.0f * std::sqrt(0.12f / w.leaf_size), 1.5f, 8.0f);
+    const bool rigid = sp.leaf_thickness > 0 && sp.leaf_arrangement == 2;  // calcified chains (Halimeda)
+    if (sp.medium == 1) {
+        // Long slender blades and stipes are swept by 0.1-0.3 m/s and go with the flow (Luhar & Nepf 2011: drag over
+        // stiffness grows with length cubed; Koehl: kelps). Stocky fleshy algae (Kappaphycus) barely lean; calcified
+        // chains (Halimeda) only flex a few degrees at their nodes.
+        const float sl = H / D;
+        w.lean_speed = rigid ? 1.5f : std::clamp(2.0f / std::sqrt(sl), 0.05f, 1.0f);
+        w.max_lean = rigid ? 0.08f : 0.3f + (1.35f - 0.3f) * std::clamp((sl - 25.0f) / 35.0f, 0.0f, 1.0f);
+        w.flutter_hz = 0.5f;
+    } else {
+        // Lean ~ U^2 until saturation: a 15-20 m tree leans ~10 degrees at Beaufort 12, saplings and palms 30-45,
+        // grass is flattened between ~15 and 26 m/s (lodging). Interpolated on log height; slender stems lean more.
+        const float t = std::clamp((std::log10(H) - std::log10(0.5f)) / (std::log10(15.0f) - std::log10(0.5f)), 0.0f, 1.0f);
+        // Stems bend more the more slender they are (H/D). Calibrated on storm leans at Beaufort 10: broadleaf
+        // trees 5-10 degrees, palms 5-15, bamboo 20-45, baobab and cacti under 1 (they keep their trunks still while
+        // limbs move); woody stems are capped at ~46 degrees.
+        const float stiff = H > 2.0f ? std::clamp(H / D / 40.0f, 0.03f, 3.0f) : 1.0f;
+        w.max_lean = std::min(H > 2.0f ? 0.8f : 1.3f, (1.3f + (0.28f - 1.3f) * t) * stiff);
+        w.lean_speed = std::min(60.0f, (14.0f + (35.0f - 14.0f) * t) / std::sqrt(stiff));
+    }
+    return w;
+}
 
 Model build_model(const Species& sp, int lod_count, const std::string& texture_base) {
     Model m;
@@ -874,6 +992,7 @@ Model build_model(const Species& sp, int lod_count, const std::string& texture_b
         m.materials[kImpostor].alpha_mask = true;
         m.materials[kImpostor].color[0] = m.materials[kImpostor].color[1] = m.materials[kImpostor].color[2] = 1.0f;
     }
+    m.wind = wind_response(sp, m.lods.front());
     return m;
 }
 

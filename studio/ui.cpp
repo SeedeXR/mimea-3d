@@ -843,6 +843,51 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
             if (i > 0) dl->AddLine(ImVec2(origin.x + size.x * float(i) / float(n), origin.y), ImVec2(origin.x + size.x * float(i) / float(n), origin.y + size.y), IM_COL32(255, 255, 255, 30));
         }
     }
+    // Overlay: weather card (bottom-left) while the wind preview runs. Air plants: Beaufort force with what it does
+    // to plants; underwater plants: sea state with the computed near-bed water speed (integrations/WIND.md).
+    if (app.model && v.wind && !v.compare) {
+        const bool water = app.model->wind.medium == 1;
+        const float cw = 340.0f;
+        ImGui::SetCursorScreenPos(ImVec2(origin.x + 12, origin.y + size.y - (water ? 112.0f : 140.0f)));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(18, 20, 25, 210));
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, tok::kRadius);
+        if (ImGui::BeginChild("##weather", ImVec2(cw, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
+                              ImGuiWindowFlags_NoScrollbar)) {
+            if (water) {
+                int n = 0;
+                const mimea::SeaState* ss = mimea::sea_states(n);
+                const char* names[8];
+                for (int i = 0; i < n && i < 8; ++i) names[i] = ss[i].name;
+                ImGui::TextUnformatted(ICON_WAVES "  Sea");
+                ImGui::SameLine(70);
+                ImGui::SetNextItemWidth(cw - 90);
+                w::combo("##sea", &v.sea_state, names, std::min(n, 8));
+                const mimea::SeaState& s = ss[std::clamp(v.sea_state, 0, n - 1)];
+                float ub = 0, L = 1;
+                mimea::wave_at_bed(s.wave_height, s.period, s.depth, ub, L);
+                ImGui::TextDisabled("waves %.1f m / %.0f s at %.1f m depth", double(s.wave_height), double(s.period), double(s.depth));
+                ImGui::TextDisabled("water at the bed %.2f m/s, current %.2f m/s", double(ub), double(s.current));
+            } else {
+                const int b = int(std::lround(v.beaufort));
+                ImGui::TextUnformatted(ICON_WIND "  Wind");
+                ImGui::SameLine(70);
+                ImGui::SetNextItemWidth(cw - 90);
+                char fmt[32];
+                std::snprintf(fmt, sizeof fmt, "Force %d  %.1f m/s", b, double(mimea::beaufort_speed(float(b))));
+                if (w::slider_float("##bft", &v.beaufort, 0.0f, 12.0f, fmt)) v.beaufort = std::round(v.beaufort);
+                if (ImGui::IsItemDeactivatedAfterEdit()) app.settings["beaufort"] = std::to_string(v.beaufort), app.save_settings();
+                ImGui::TextDisabled("%s", mimea::beaufort_text(b));
+                ImGui::SetNextItemWidth((cw - 30) * 0.5f);
+                w::slider_float("##dir", &v.wind_dir_deg, 0.0f, 360.0f, "from %.0f deg");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth((cw - 30) * 0.5f);
+                w::slider_float("##gust", &v.gustiness, 0.0f, 1.0f, "gusts %.2f");
+            }
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
+    }
     if (app.busy()) spinner(dl, ImVec2(origin.x + 24, origin.y + size.y - 24), 9.0f, now);
     if (!vr) {
         const char* msg = "No renderer (headless)";
@@ -1181,11 +1226,9 @@ void draw_dialogs(App& app, UiState& ui, double now) {
         if (w::slider_float("UI scale", &ui.ui_scale, 0.75f, 2.0f, "%.2f")) {
             ImGui::GetStyle().FontScaleMain = ui.ui_scale;
         }
-        ImGui::SetNextItemWidth(200);
-        w::slider_float("Wind strength", &app.view.wind_strength, 0.0f, 2.0f, "%.2f");
         if (ImGui::Button("Close", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
             app.settings["ui_scale"] = std::to_string(ui.ui_scale);
-            app.settings["wind_strength"] = std::to_string(app.view.wind_strength);
+            app.settings["beaufort"] = std::to_string(app.view.beaufort);
             app.save_settings();
             ImGui::CloseCurrentPopup();
         }

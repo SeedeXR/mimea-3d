@@ -14,6 +14,7 @@ base_radius = 0.0028
 leaves_per_stem = 0
 bark_color = 0.14 0.28 0.08
 seed = 129
+medium = 1
 bark_gen = 1
 bark_pattern = 1
 bark_color2 = 0.063 0.126 0.036

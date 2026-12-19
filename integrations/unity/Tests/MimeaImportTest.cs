@@ -189,12 +189,13 @@ public static class MimeaImportTest
         #pragma fragment frag
         #include ""MimeaWind.hlsl""
         float _T;
-        struct A { float4 p : POSITION; float2 uv1 : TEXCOORD1; };
+        float4 _P, _P2, _W, _Wa, _Wa2;
+        struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv1 : TEXCOORD1; float2 uv2 : TEXCOORD2; };
         float4 vert(A v) : SV_POSITION
         {
             float3 f; half3 h;
-            MimeaWind_float(v.p.xyz, v.uv1, _T, 0.1, 1.0, f);
-            MimeaWind_half(v.p.xyz, v.uv1, _T, 0.1, 1.0, h);
+            MimeaFlow_float(v.p.xyz, v.n, v.uv1, v.uv2, _P, _P2, float3(0, 0, 0), float3(1, 0, 0), _W, _Wa, _Wa2, _T, f);
+            MimeaFlow_half(v.p.xyz, v.n, v.uv1, v.uv2, _P, _P2, half3(0, 0, 0), half3(1, 0, 0), _W, _Wa, _Wa2, _T, h);
             return float4(f + h, 1.0);
         }
         half4 frag() : SV_Target { return 1; }

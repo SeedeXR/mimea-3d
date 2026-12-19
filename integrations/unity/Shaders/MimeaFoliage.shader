@@ -1,6 +1,6 @@
 // Mimea foliage for URP 14+ (Unity 2022.2+). Compiled in Unity 6000.4 / URP 17.4 for Metal, Vulkan, D3D and GLES3
-// (Unity batch test 2026-12-19); not yet looked at on screen. Minimal lit, alpha-clipped shader with
-// Mimea wind (MimeaWind.hlsl, reads uv1):
+// (Unity batch test); not yet looked at on screen. Minimal lit, alpha-clipped shader with Mimea wind and water
+// (MimeaWind.hlsl: uv1 = bend weight + limb phase, uv2 = flutter + leaf phase; world weather from MimeaWeather):
 // _BaseMap x _BaseColor x vertex colour (baked AO + per-leaf tint), _Cutoff, normal map, Cull Off for leaves.
 // Tick "Wind UV from glTF" on materials used by .glb imports: glTFast flips V of TEXCOORD_1 (measured), FBX does not.
 // ponytail: Forward renderer only, main-light shadows (no screen-space shadows, no Forward+); no DepthNormals,
@@ -17,8 +17,8 @@ Shader "Mimea/Foliage"
         _BumpScale ("Normal Scale", Float) = 1
         _Smoothness ("Smoothness", Range(0, 1)) = 0.2
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (Off = double-sided)", Float) = 0
-        _WindAmplitude ("Wind Amplitude (object units)", Float) = 0.1
-        _WindFrequency ("Wind Frequency", Float) = 1
+        _MimeaPlant ("Wind: medium, height m, sway Hz, lean speed", Vector) = (0, 10, 0.5, 30)
+        _MimeaPlant2 ("Wind: max lean, leaf size, flutter Hz, stem bend", Vector) = (0.25, 0.1, 6, 1)
         [ToggleUI] _WindGltfUV ("Wind UV from glTF (glTFast flips V)", Float) = 0
     }
 
@@ -39,16 +39,23 @@ Shader "Mimea/Foliage"
             half _Cutoff;
             half _BumpScale;
             half _Smoothness;
-            float _WindAmplitude;
-            float _WindFrequency;
+            float4 _MimeaPlant;
+            float4 _MimeaPlant2;
             float _WindGltfUV;
         CBUFFER_END
+        // World weather (MimeaWeather.cs sets these globals): flow direction (world), wind (speed, gustiness),
+        // water (current, orbital velocity), water2 (wave period, wavelength).
+        float4 _MimeaFlowDir, _MimeaWind, _MimeaWater, _MimeaWater2;
 
-        float3 WindOS(float3 positionOS, float2 uv1)
+        float3 WindOS(float3 positionOS, float3 normalOS, float2 uv1, float2 uv2)
         {
             float3 p;
-            uv1.y = lerp(uv1.y, 1.0 - uv1.y, _WindGltfUV);  // undo glTFast's V flip: phase as exported
-            MimeaWind_float(positionOS, uv1, _Time.y, _WindAmplitude, _WindFrequency, p);
+            uv1.y = lerp(uv1.y, 1.0 - uv1.y, _WindGltfUV);  // undo glTFast's V flip: phases as exported
+            uv2.y = lerp(uv2.y, 1.0 - uv2.y, _WindGltfUV);
+            float3 dirOS = TransformWorldToObjectDir(float3(_MimeaFlowDir.x, 0.0, _MimeaFlowDir.y), false);
+            float3 pivot = TransformObjectToWorld(float3(0.0, 0.0, 0.0));
+            MimeaFlow_float(positionOS, normalOS, uv1, uv2, _MimeaPlant, _MimeaPlant2, pivot, dirOS, _MimeaWind, _MimeaWater,
+                            _MimeaWater2, _Time.y, p);
             return p;
         }
 
@@ -81,7 +88,8 @@ Shader "Mimea/Foliage"
                 float3 normalOS : NORMAL;
                 float4 tangentOS : TANGENT;
                 float2 uv : TEXCOORD0;
-                float2 uv1 : TEXCOORD1;  // Mimea wind
+                float2 uv1 : TEXCOORD1;  // Mimea wind: bend weight, limb phase
+                float2 uv2 : TEXCOORD2;  // Mimea flutter: weight, leaf phase
                 half4 color : COLOR;     // baked AO x per-leaf tint (white when absent)
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -103,7 +111,7 @@ Shader "Mimea/Foliage"
                 Varyings o = (Varyings)0;
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
-                VertexPositionInputs pos = GetVertexPositionInputs(WindOS(v.positionOS.xyz, v.uv1));
+                VertexPositionInputs pos = GetVertexPositionInputs(WindOS(v.positionOS.xyz, v.normalOS, v.uv1, v.uv2));
                 VertexNormalInputs nrm = GetVertexNormalInputs(v.normalOS, v.tangentOS);
                 o.positionCS = pos.positionCS;
                 o.positionWS = pos.positionWS;
@@ -166,14 +174,14 @@ Shader "Mimea/Foliage"
 
             float3 _LightDirection;  // set by URP for directional shadows
 
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float2 uv2 : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; };
 
             Varyings vert(Attributes v)
             {
                 UNITY_SETUP_INSTANCE_ID(v);
                 Varyings o;
-                float3 ws = TransformObjectToWorld(WindOS(v.positionOS.xyz, v.uv1));
+                float3 ws = TransformObjectToWorld(WindOS(v.positionOS.xyz, v.normalOS, v.uv1, v.uv2));
                 o.positionCS = TransformWorldToHClip(ApplyShadowBias(ws, TransformObjectToWorldNormal(v.normalOS), _LightDirection));
                 #if UNITY_REVERSED_Z
                     o.positionCS.z = min(o.positionCS.z, UNITY_NEAR_CLIP_VALUE);
@@ -200,14 +208,14 @@ Shader "Mimea/Foliage"
             #pragma fragment frag
             #pragma multi_compile_instancing
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float2 uv2 : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; };
 
             Varyings vert(Attributes v)
             {
                 UNITY_SETUP_INSTANCE_ID(v);
                 Varyings o;
-                o.positionCS = TransformObjectToHClip(WindOS(v.positionOS.xyz, v.uv1));
+                o.positionCS = TransformObjectToHClip(WindOS(v.positionOS.xyz, v.normalOS, v.uv1, v.uv2));
                 o.uv = TRANSFORM_TEX(v.uv, _BaseMap);
                 return o;
             }

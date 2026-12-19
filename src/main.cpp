@@ -394,6 +394,8 @@ int export_model(const mimea::Model& model, const std::string& out_dir, const st
         if (!ok) return 1;
         files.push_back(file);
     }
+    if (!mimea::write_metadata(model, base + ".mimea.json", err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
+    files.push_back(base + ".mimea.json");
     return 0;
 }
 

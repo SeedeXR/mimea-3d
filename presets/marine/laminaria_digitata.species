@@ -25,6 +25,7 @@ leaf_down_angle = 25
 leaf_color = 0.36 0.26 0.09
 bark_color = 0.32 0.23 0.09
 seed = 118
+medium = 1
 bark_gen = 1
 bark_pattern = 1
 bark_color2 = 0.144 0.104 0.0405

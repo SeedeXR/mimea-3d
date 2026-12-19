@@ -39,8 +39,9 @@ Legend:
 - [x] Engine wind shaders, Unity: compiled in Unity 6000.4.8f1 / URP 17.4.0 (2026-12-19, batch test `integrations/unity/Tests/run_unity_test.py`). `Mimea/Foliage` compiles all 3 passes (base variant, vertex + fragment) for Metal, Vulkan, D3D and GLES3x. `MimeaWind.hlsl` compiles as an include (float and half). Axes and units were measured: FBX and glTFast both give (-x, y, z) in metres, scale 1. The glTFast V flip was measured too (glb uv1.y == 1 - FBX uv1.y on every vertex), so `Mimea/Foliage` now has a "Wind UV from glTF" toggle.
   - [ ] Unity: watch the sway on screen (Play mode or Scene view), FBX vs glb with the toggle, and compare with Mimea Studio. Shading (vertex colour, normal map, back faces, shadows) has not been looked at either.
   - [ ] Unity: build a real Shader Graph with the Custom Function node (only the HLSL include was compiled, not a graph).
-- [ ] Engine wind shaders, Unreal: axis/unit/V assumptions of `integrations/unreal/MimeaWind.ush` MEASURED in UE 5.9 (Mimea x,y,z m -> Unreal X,Z,Y cm, wind V = 1 - v, both importers), and the Custom node -> Transform -> WPO graph builds from Python (2026-12-19, `integrations/unreal/TEST_RESULTS.md`).
-  - [ ] Unreal: COMPILE the wind material. Not run: the Xcode Metal Toolchain is uninstalled on this Mac (`xcodebuild -downloadComponent MetalToolchain`, then `run_unreal_test.py` compiles it and checks a broken copy reports errors). Then watch the sway on screen.
+- [x] Engine wind shaders, Unreal: axis/unit/V assumptions MEASURED in UE 5.9 (Mimea x,y,z m -> Unreal X,Z,Y cm, V = 1 - v, both importers).
+  - ~~Unreal: compile the single-layer `MimeaWind.ush`~~ -> replaced by the research-based flow model (`integrations/WIND.md`, 2026-12-19): `mimea_unreal.import_plant` builds `MPC_MimeaFlow` + two master materials and compiles them with the Metal renderer in `run_unreal_test.py`. Reason: the user asked for wind from breeze to storm and for sea plants; the old wobble had no direction, lean, gusts or layers.
+  - [ ] Unreal: watch the sway on screen (PIE), compare with Mimea Studio at Beaufort 2 / 6 / 10 and the four sea states.
 - [x] Autumn and seasonal variants: any deciduous preset with `season` > 0.
 - [x] Bark textures: 15 CC0 sets (Poly Haven ×4, ambientCG ×11); leaf sprays: ez-tree oak/ash/aspen/pine (MIT).
 - [ ] Read the PlantFactory user manual (`app/Documentation/TPF Documentation.pdf`; needs pdftotext) for the feature list, and compare features, not data.
@@ -83,7 +84,8 @@ Legend:
 - [x] Generated furrowed and plated bark did not tile vertically (v was rescaled before a periodic lookup); fixed.
 - [x] Palm crowns (coconut and the 7 catalog palms built on it): ~100 leaflets a side instead of 45, fronds ascending (less gravity), 2026-12-19. Catalog olives: leafy-spray cards (new leaf outline 12) with silvery undersides: a full crown at 24k instead of 88k triangles (2.4 MB instead of 18 MB).
 - [x] Marine sizes: fruit_size is a RADIUS; sea grapes, Sargassum bladders, Eucheuma spines and the bull kelp bulb had been entered as diameters (twice too big) and are fixed; unsourced bladder sizes are marked as estimates; generator floors lowered (fruit radius 0.3 mm, leaf 2 mm). Coral weed: pink axes with pale tips.
-- [ ] Halimeda: now chains of notched-round plate cards, but still reads more like lettuce than calcified segments; seagrass meadows need an engine-side scatter (one preset = one clump).
+- [x] ~~Halimeda: chains of plate cards read like lettuce~~ -> rebuilt as chains of thick calcified segments (`leaf_arrangement = 2`), each turned into its own plane, 18.8k triangles (2026-12-19).
+- [ ] Seagrass meadows need an engine-side scatter (one preset = one clump).
 - [ ] PlantFactory leaf images (`Bitmaps/Leaves`) are sprays for its own geometry with separate `_ALPHA` maps: not used.
 - [x] Catalog archives mirrored in a private HF dataset (sha256 list included); local copies deleted; `local_install.py` (git-ignored) restores them from the mirror or Bentley (2026-12-19).
 - [ ] PlantFactory executable is not in `app/` (only libraries, docs, plugins): catalog plants cannot be opened or exported with PlantFactory here.
@@ -108,7 +110,10 @@ Legend:
 - [x] Atlas cell orientation (`leaf_atlas_rotate`).
 - [x] Generated conifer needle sprays (`leaf_outline = 7`), used by spruce and its catalog relatives.
 - [x] Branch collars (`collar`) and surface roots (`roots`, `root_reach`, `root_thickness`).
-- [ ] Wind: per-vertex hierarchy weights in vertex colours (engine-agnostic sway).
+- [x] ~~Wind: per-vertex hierarchy weights in vertex colours~~ -> UV1 = branch bend weight (continuous across junctions) + limb phase, UV2 = leaf flutter + leaf phase, per-plant response in exports (WIND.md). Reason: vertex colours already carry AO and leaf tint.
+- [ ] Blender: port the flow model to geometry nodes (Blender still runs the earlier single-layer sway).
+- [ ] Wind: full pivot hierarchy (per-branch pivots, Pivot Painter style) for hero trees; local wind (vortices, footsteps, vehicles); multiple wind zones.
+- [ ] Wind: watch on screen in Unity and Unreal; Unity Shader Graph sample built from MimeaWind.hlsl.
 - [x] Seasons (`deciduous`, `season`, `autumn_color`): turning per cell/leaf, leaf fall, recoloured photo textures.
 
 ## M3 - Data-driven calibration

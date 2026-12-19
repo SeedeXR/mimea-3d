@@ -131,7 +131,8 @@ int usage(int code) {
                  "                    [--log-file PATH] [--frames N] [--screenshot out.png]\n"
                  "  --frames N          run N frames and exit (smoke test)\n"
                  "  --screenshot PATH   save the window as PNG after the last frame (needs --frames)\n"
-                 "  --library-grid      start with the thumbnail grid    --compare   start comparing LODs\n",
+                 "  --library-grid      start with the thumbnail grid    --compare   start comparing LODs\n"
+                 "  --beaufort N        wind force 0..12    --sea N   sea state 0..3    --wind-dir DEG   flow direction\n",
                  MIMEA_VERSION);
     return code;
 }
@@ -141,6 +142,8 @@ int main(int argc, char** argv) {
     std::string preset, presets_dir, datasets_dir, screenshot, log_file;
     int frames = -1;
     bool start_grid = false, start_compare = false;
+    float arg_bft = -1, arg_dir = -1;
+    int arg_sea = -1;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : nullptr; };
@@ -152,6 +155,9 @@ int main(int argc, char** argv) {
         else if (a == "--screenshot" && (v = next())) screenshot = v;
         else if (a == "--log-file" && (v = next())) log_file = v;
         else if (a == "--library-grid") start_grid = true;
+        else if (a == "--beaufort" && (v = next())) arg_bft = std::clamp(std::strtof(v, nullptr), 0.0f, 12.0f);
+        else if (a == "--sea" && (v = next())) arg_sea = std::max(0, std::atoi(v));
+        else if (a == "--wind-dir" && (v = next())) arg_dir = std::strtof(v, nullptr);
         else if (a == "--compare") start_compare = true;
         else if (a == "--log-level" && (v = next())) {
             mimea::LogLevel l;
@@ -237,7 +243,10 @@ int main(int argc, char** argv) {
         if (!found.empty() && !app.set_datasets_dir(found, err)) MIMEA_LOG_WARN("%s", err.c_str());
         if (app.datasets.root.empty() && app.setting("datasets_prompt") != "off" && frames < 0) ui.show_datasets = true;
         if (float s = std::strtof(app.setting("ui_scale").c_str(), nullptr); s >= 0.75f && s <= 2.0f) ui.ui_scale = s, ImGui::GetStyle().FontScaleMain = s;
-        if (float s = std::strtof(app.setting("wind_strength").c_str(), nullptr); s > 0.0f && s <= 2.0f) app.view.wind_strength = s;
+        if (const std::string b = app.setting("beaufort"); !b.empty()) app.view.beaufort = std::clamp(std::round(std::strtof(b.c_str(), nullptr)), 0.0f, 12.0f);
+        if (arg_bft >= 0) app.view.beaufort = arg_bft;
+        if (arg_sea >= 0) app.view.sea_state = arg_sea;
+        if (arg_dir >= 0) app.view.wind_dir_deg = arg_dir;
         ui.library_grid = start_grid;
         app.view.compare = start_compare;
         // Exports default to the user's documents: an app started from Finder/Explorer has no useful working

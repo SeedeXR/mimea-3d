@@ -27,6 +27,7 @@ fruit_elong = 1.0
 fruit_hang = 0.003
 fruit_color = 0.50 0.40 0.14
 seed = 124
+medium = 1
 bark_gen = 1
 bark_pattern = 1
 bark_color2 = 0.18 0.144 0.045

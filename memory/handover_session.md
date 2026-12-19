@@ -4,6 +4,28 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1p: 2026-12-19 19:00:00 to 21:30:00 (request: Metal Toolchain, fix Halimeda, research and build the Unreal wind material from gentle wind to storms, ocean flora and water motion; mid-task: species stiffness - baobab firm trunk, bamboo flexible - and grass research incl. grassworks.techredux.co)
+
+### Built
+- Flow model (`integrations/WIND.md`, research `memory/research_wind.md`): `integrations/shaders/MimeaFlow.hlsl` (Unreal, Unity), GLSL port in `studio/viewport.cpp`. Arc bend (length kept), gust/honami field travelling downstream, lean ~U^2 saturating, sway at natural frequency, limbs, leaf flutter with onset/roll-up envelope, per-leaf/blade bend, log-profile wind exposure; water: current + Airy orbital motion + monami.
+- Data: UV1 = continuous branch bend weight + limb phase (parents now recorded on stems/leaves/fruit), UV2 = flutter + leaf phase (glTF TEXCOORD_2, FBX `mimea_flutter`, USD `primvars:mimea_flutter`); glTF wind sets as normalized uint16. Per-plant `Model::Wind` (height, sway_hz, lean_speed, max_lean, leaf_size, flutter_hz, stem_bend, medium) in glTF extras, USD customData, FBX properties and `<name>.mimea.json` (+ material slots).
+- `src/flow.cpp`: Beaufort table + texts, East African sea states, Airy wave at the bed. Species `medium` (all marine presets = water); `leaf_arrangement = 2` chain (Halimeda).
+- Studio: weather card (Beaufort / direction / gusts; sea state for sea plants), `--beaufort/--sea/--wind-dir` for screenshots.
+- Unreal: `import_plant`, `MPC_MimeaFlow`, `M_MimeaPlant(Masked)`, `set_wind`, `set_sea`. Unity: `MimeaWeather`, Tools > Mimea > Apply Wind, Mimea/Foliage on the new model.
+
+### Decisions
+- Frequencies stay at the plant's own values at every wind speed (lock-in); wind changes amplitude, lean, gusts.
+- Stiffness from slenderness H/D (baobab trunk still, bamboo/palm bend), calibrated on storm leans at Beaufort 10 (research table, mostly [E]).
+- Metal Toolchain was already installed (nothing downloaded). Blender keeps the earlier single-layer sway (todo).
+
+### Verified
+- ctest 13/13; `mimea verify` core + marine 90/90 (mango was 17.6 MB > 16 MB with float wind sets: fixed by uint16); Khronos validator 9 plants 0/0.
+- Unreal 5.9 with Metal: 216 checks pass, flow materials compile (first compile caught a float3/float4 bug), broken copy reports errors. Unity 6000.4: 134 checks pass, shaders compile for Metal/Vulkan/D3D/GLES3.
+- Studio screenshots at Beaufort 0/6/11 (bamboo, birch, baobab, grass, coconut) and four sea states (seagrass, kelp, Halimeda).
+- Not verified: motion on screen in Unity/Unreal; Windows/Linux builds of this change (CI next).
+
+---
+
 ## Session 1o: 2026-12-19 05:40:00 to 19:00:00 (request: open items, test Blender/Unity/Maya/Unreal, private mirror of the PlantFactory catalog, git-ignored `local_install.py`, then delete local copies)
 
 ### Built

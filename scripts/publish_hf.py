@@ -96,7 +96,7 @@ def main():
     # Licence guard: nothing staged may point into datasets/proprietary (Bentley catalogs, local PlantFactory library).
     for d, _, fs in os.walk(stage):
         for f in fs:
-            if f.endswith((".species", ".gltf", ".glb", ".usda", ".mtl")):
+            if f.endswith((".species", ".gltf", ".glb", ".usda", ".mtl", ".json")):
                 if b"proprietary/" in open(os.path.join(d, f), "rb").read():
                     sys.exit(f"refusing to publish: {os.path.join(d, f)} references datasets/proprietary")
     n_files = sum(len(fs) for _, _, fs in os.walk(stage))

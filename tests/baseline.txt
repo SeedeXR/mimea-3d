@@ -898,9 +898,9 @@ marine/gut_weed_LOD0 3672
 marine/gut_weed_LOD1 1296
 marine/gut_weed_LOD2 450
 marine/gut_weed_LOD3 6
-marine/halimeda_opuntia_LOD0 1616
-marine/halimeda_opuntia_LOD1 574
-marine/halimeda_opuntia_LOD2 198
+marine/halimeda_opuntia_LOD0 18822
+marine/halimeda_opuntia_LOD1 5368
+marine/halimeda_opuntia_LOD2 1586
 marine/halimeda_opuntia_LOD3 6
 marine/halodule_uninervis_LOD0 1152
 marine/halodule_uninervis_LOD1 432

@@ -5,7 +5,7 @@ Tested in Unity 6000.4.8f1 with URP 17.4.0 and glTFast (`com.unity.cloud.gltfast
 screen yet: the wind motion and the shading are compiled and wired up, but no one has watched them.
 
 ## Install
-Copy `Editor/` and `Shaders/` into `Assets/`. Do not copy `Tests/`: it is a batch-mode check for a throwaway project.
+Copy `Editor/`, `Runtime/` and `Shaders/` into `Assets/`. Do not copy `Tests/`: it is a batch-mode check for a throwaway project.
 
 ## LODs
 - **FBX**: the LODGroup is added on import (`MimeaLodGroup`, an AssetPostprocessor). There are 4 LODs, which switch at 50%, 25%, 10% and 2% of screen height. The billboard casts no shadows. Each LOD is one renderer with one submesh per material (bark, leaf, ...).
@@ -13,13 +13,21 @@ Copy `Editor/` and `Shaders/` into `Assets/`. Do not copy `Tests/`: it is a batc
 
 Both importers give the same result in metres, at the same positions. Unity mirrors X: Mimea's (x, y, z) becomes (-x, y, z). Vertex colours (baked AO, leaf tint) and the wind UVs arrive on both paths.
 
-## Wind
-Mimea writes UV2 = (sway weight, phase). It arrives as mesh `uv1` (UV1 in Shader Graph, TEXCOORD1 in HLSL).
+## Wind and water
+Model, data and sources: `../WIND.md`. Mimea writes two wind UV sets: UV1 = (branch bend weight, limb phase) and
+UV2 = (leaf flutter weight, leaf phase); they arrive as mesh `uv1` and `uv2` (TEXCOORD1/2). Each plant also has its
+wind response in `<name>.mimea.json` next to the model.
 
-- **Mimea/Foliage** (URP shader): set `Wind Amplitude` in object units, which are metres here (the studio uses 1.2% of plant height). **Tick "Wind UV from glTF" on materials used with glb imports.**
-- **Shader Graph**: a Custom Function node with `MimeaWind.hlsl` (see the comment at the top of that file). For glb, feed UV1 as (x, 1 - y).
+1. Add one **MimeaWeather** component to the scene (Runtime/): Beaufort force 0-12, direction, gustiness, and the sea
+   state for underwater plants (calm lagoon, reef flat, exposed monsoon coast, tidal channel, or custom waves).
+2. Use **Mimea/Foliage** on the plant's materials, then select the plant and run **Tools > Mimea > Apply Wind**: it
+   copies the plant's height, sway frequency, stiffness and leaf flutter from the sidecar onto the materials.
+   **Tick "Wind UV from glTF" on materials used with glb imports.**
+3. Shader Graph: a Custom Function node with `MimeaWind.hlsl` (`MimeaFlow`, see the comment at the top of that file).
+   `MimeaFlow.hlsl` must sit next to it; it is an exact copy of `integrations/shaders/MimeaFlow.hlsl`.
 
-Why the glTF toggle: glTFast flips V of every UV set, TEXCOORD_1 included. This was measured: every glb vertex has `uv1.y == 1 - FBX uv1.y`. The FBX path keeps the exported phase. Without the toggle, glb plants still sway out of sync with each other, but not with the same phases as Mimea Studio.
+Why the glTF toggle: glTFast flips V of every UV set (measured: every glb vertex has `uv1.y == 1 - FBX uv1.y`); the
+FBX path keeps the exported phases. Without the toggle plants still move, but not with Mimea Studio's phases.
 
 ## Test (batch mode)
 `Tests/run_unity_test.py` (stdlib Python) builds a throwaway URP project, exports the presets as glb + fbx into it and
@@ -34,4 +42,4 @@ and ~2 GB free while running. Dataset textures are copied into `Assets/Mimea/dat
 with `-t ../datasets/`, because Unity only imports files under `Assets/`; do the same in a real project.
 Checks: one LODGroup with 4 LODs at 0.5/0.25/0.1/0.02 and no billboard shadows; per LOD one material per Mimea part
 (the FBX layer-0 regression); a texture on every material; vertex colours; uv1 on every LOD, equal between FBX and glb
-up to the V flip; `Mimea/Foliage` and `MimeaWind.hlsl` compile (base variant) for Metal, Vulkan, D3D and GLES3x.
+up to the V flip; `Mimea/Foliage` and `MimeaWind.hlsl` (`MimeaFlow`, float and half) compile (base variant) for Metal, Vulkan, D3D and GLES3x.

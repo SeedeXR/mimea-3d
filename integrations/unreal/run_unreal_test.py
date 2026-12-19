@@ -34,10 +34,11 @@ def glb_json_and_bin(path):
 def accessor(j, bin_, i):
     a = j["accessors"][i]
     v = j["bufferViews"][a["bufferView"]]
-    k = {"VEC2": 2, "VEC3": 3}[a["type"]]  # all float (5126) in Mimea's glb
-    stride = v.get("byteStride", 4 * k)
+    k = {"VEC2": 2, "VEC3": 3}[a["type"]]
+    fmt, size, scale = {5126: ("f", 4, 1.0), 5123: ("H", 2, 65535.0)}[a["componentType"]]  # wind sets: normalized uint16
+    stride = v.get("byteStride", size * k)
     off = v.get("byteOffset", 0) + a.get("byteOffset", 0)
-    return [struct.unpack_from("<%df" % k, bin_, off + stride * e) for e in range(a["count"])]
+    return [tuple(x / scale for x in struct.unpack_from("<%d%s" % (k, fmt), bin_, off + stride * e)) for e in range(a["count"])]
 
 
 def expectations(name, report, glb):
@@ -79,7 +80,7 @@ def main():
     ap.add_argument("--engine", default=os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
     ap.add_argument("--mimea", default=str(REPO / "build" / "mimea"))
     ap.add_argument("--datasets", default=str(REPO / "datasets"), help="Mimea datasets/ (textures)")
-    ap.add_argument("--presets", default="oak,monstera,mpingo")
+    ap.add_argument("--presets", default="oak,monstera,mpingo,marine/zostera_marina")
     ap.add_argument("--project", help="project dir to create (default: a new temp dir)")
     ap.add_argument("--keep", action="store_true", help="keep the project, its DDC and exports")
     ap.add_argument("--timeout", type=int, default=7200, help="editor timeout in seconds")
@@ -116,8 +117,10 @@ def main():
             preset = REPO / "presets" / (name + ".species")
             out = subprocess.run([a.mimea, str(preset), "-o", str(exports), "-f", "fbx,glb", "-t", troot, "--json"],
                                  check=True, capture_output=True, text=True).stdout
-            e = expectations(name, json.loads(out), exports / (name + ".glb"))
-            e["fbx"] = str(exports / (name + ".fbx"))
+            base = name.rsplit("/", 1)[-1]
+            e = expectations(base, json.loads(out), exports / (base + ".glb"))
+            e["fbx"] = str(exports / (base + ".fbx"))
+            e["meta"] = str(exports / (base + ".mimea.json"))
             expected.append(e)
         (proj / "expected.json").write_text(json.dumps(expected))
 

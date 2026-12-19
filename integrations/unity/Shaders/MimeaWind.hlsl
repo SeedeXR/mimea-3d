@@ -1,35 +1,39 @@
-// Mimea wind for Unity. Compiles (float and half) in Unity 6000.4 / URP 17.4 (integrations/unity/Tests); the motion
-// itself has not been watched in Unity yet.
-// Same motion as Mimea Studio's viewport (studio/viewport.cpp, kMeshVS). Reads UV2 = (sway weight 0..1, phase 0..1):
-// FBX UV set "mimea_wind" and glTF TEXCOORD_1 both import as mesh uv1 (UV1 in Shader Graph, TEXCOORD1 in HLSL).
+// Mimea wind and water for Unity (Shader Graph Custom Function or #include). Model and sources: integrations/WIND.md.
+// The motion itself is MimeaFlow.hlsl (an exact copy of integrations/shaders/MimeaFlow.hlsl; a test keeps them equal).
 //
-// Shader Graph: Custom Function node, Type = File, Source = this file, Name = MimeaWind.
-//   Inputs  PositionOS (Vector3, Position node in Object space), UV1 (Vector2, UV node channel UV1),
-//           Time (Float, Time node), Amplitude (Float, object-space units; the studio uses 1.2% of plant height),
-//           Frequency (Float, 1 = studio speed)
+// Shader Graph: Custom Function node, Type = File, Source = this file, Name = MimeaFlow.
+//   Inputs  PositionOS (Vector3, Position node, Object), NormalOS (Vector3, Normal node, Object),
+//           UV1 (Vector2, UV channel 1: wind weight, limb phase), UV2 (Vector2, UV channel 2: flutter, leaf phase),
+//           Plant (Vector4), Plant2 (Vector4): the plant's wind response, from <name>.mimea.json (Tools > Mimea >
+//             Apply Wind sets them on Mimea/Foliage materials),
+//           PivotWS (Vector3, Object node Position), FlowDirOS (Vector3: the world flow direction in object space),
+//           Wind (Vector4), Water (Vector4), Water2 (Vector4): MimeaWeather's globals _MimeaWind, _MimeaWater,
+//             _MimeaWater2, Time (Float)
 //   Output  Out (Vector3) -> Vertex stage Position (Object space).
 //
-// Unity mirrors X on import (right- to left-handed): measured, FBX and glTFast vertices match at (-x, y, z) in metres.
-// glTFast flips V of every UV set, TEXCOORD_1 included (measured: glb uv1.y == 1 - FBX uv1.y), FBX keeps it as is.
-// For glb, feed UV1 as (x, 1 - y) (Split, One Minus, Combine) to get the studio's phases; Mimea/Foliage has a
-// "Wind UV from glTF" toggle for this.
+// Unity mirrors X on import (right- to left-handed): Mimea (x, y, z) = Unity (-x, y, z), measured for FBX and glTFast.
+// glTFast flips V of every UV set (measured): pass (x, 1 - y) for UV1 and UV2 of .glb imports.
 #ifndef MIMEA_WIND_INCLUDED
 #define MIMEA_WIND_INCLUDED
+#include "MimeaFlow.hlsl"
 
-void MimeaWind_float(float3 PositionOS, float2 UV1, float Time, float Amplitude, float Frequency, out float3 Out)
+void MimeaFlow_float(float3 PositionOS, float3 NormalOS, float2 UV1, float2 UV2, float4 Plant, float4 Plant2, float3 PivotWS,
+                     float3 FlowDirOS, float4 Wind, float4 Water, float4 Water2, float Time, out float3 Out)
 {
-    float w = UV1.x * UV1.x * Amplitude;
-    float ph = UV1.y * 6.2831853;
-    float t = Time * Frequency;
-    float dx = w * sin(t * 1.3 + ph + PositionOS.y * 0.15);
-    float dz = w * 0.7 * sin(t * 1.7 + ph * 1.3 + (dx - PositionOS.x) * 0.15);  // studio uses the displaced x
-    Out = PositionOS + float3(-dx, 0.0, dz);
+    MimeaFlowCore F;
+    float3 pm = float3(-PositionOS.x, PositionOS.y, PositionOS.z);
+    float3 nm = float3(-NormalOS.x, NormalOS.y, NormalOS.z);
+    float2 d = float2(-FlowDirOS.x, FlowDirOS.z);
+    float3 q = F.run(pm, nm, UV1, UV2, Plant, Plant2, float3(-PivotWS.x, PivotWS.y, PivotWS.z),
+                     float4(d, Wind.x, Wind.y), float4(d, Water.x, Water.y), Water2, Time);
+    Out = float3(-q.x, q.y, q.z);
 }
 
-void MimeaWind_half(half3 PositionOS, half2 UV1, half Time, half Amplitude, half Frequency, out half3 Out)
+void MimeaFlow_half(half3 PositionOS, half3 NormalOS, half2 UV1, half2 UV2, half4 Plant, half4 Plant2, half3 PivotWS,
+                    half3 FlowDirOS, half4 Wind, half4 Water, half4 Water2, half Time, out half3 Out)
 {
     float3 o;
-    MimeaWind_float(PositionOS, UV1, Time, Amplitude, Frequency, o);
+    MimeaFlow_float(PositionOS, NormalOS, UV1, UV2, Plant, Plant2, PivotWS, FlowDirOS, Wind, Water, Water2, Time, o);
     Out = half3(o);
 }
 

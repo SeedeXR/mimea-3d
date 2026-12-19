@@ -24,6 +24,7 @@ leaf_bend = 45
 leaf_color = 0.20 0.36 0.12
 leaf_cup = 20
 seed = 102
+medium = 1
 bark_gen = 1
 bark_pattern = 1
 bark_color2 = 0.036 0.0315 0.027

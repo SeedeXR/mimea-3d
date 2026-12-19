@@ -23,6 +23,7 @@ leaf_arrangement = 1
 leaf_color = 0.20 0.48 0.12
 bark_color = 0.22 0.48 0.13
 seed = 128
+medium = 1
 bark_gen = 1
 bark_pattern = 1
 bark_color2 = 0.099 0.216 0.0585

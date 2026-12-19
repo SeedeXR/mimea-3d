@@ -1,7 +1,7 @@
 # Mimea in Unreal
 
-**Tested** in UE 5.9 headlessly (Interchange and legacy FBX import): import, LODs, materials, textures, UVs, axes and
-the wind material graph pass. The wind material compile and the sway on screen are not verified yet. Details:
+**Tested** in UE 5.9 (Interchange and legacy FBX import, Metal renderer): import, LODs, materials, textures, UVs,
+axes, and the wind and water materials (compiled). The sway on screen is not verified yet. Details:
 `TEST_RESULTS.md`. Re-run: `python3 integrations/unreal/run_unreal_test.py --datasets <datasets/>`.
 
 ## Import
@@ -16,17 +16,25 @@ Unreal position = Mimea (x, z, y) x 100. The FBX UV sets arrive as:
 
 Keep "Generate Lightmap UVs" writing to channel 2 or higher (the default is the first free channel, 2), so it does not overwrite `mimea_wind`.
 
-## Wind material
-Material functions are binary `.uasset`s, so build it once by hand (about two minutes):
+## Wind and water
+Model, data and sources: `../WIND.md`.
 
-1. Add a **Custom** node. Paste all of `MimeaWind.ush` into **Code**. **Output Type**: `CMOT Float 3`.
-2. Add inputs named exactly `Position`, `TexCoord1`, `Time`, `Amplitude`, `Frequency`, and wire:
-   - `Position` <- **Local Position** (UE 5; on UE 4 use **Pre-Skinned Local Position**). For per-instance variety feed **Absolute World Position** instead: the motion then depends on placement and no longer matches the studio.
-   - `TexCoord1` <- **TexCoord** with Coordinate Index `1`.
-   - `Time` <- **Time**.
-   - `Amplitude` <- Scalar Parameter, centimetres (the studio uses 1.2% of plant height, e.g. 12 for a 10 m tree).
-   - `Frequency` <- Scalar Parameter, default `1`.
-3. Custom output -> **Transform Vector** (Source: Local Space, Destination: World Space) -> material **World Position Offset**. With Absolute World Position as input, skip the transform.
-4. Leaves: Blend Mode Masked, Two Sided on, Opacity Mask from the texture alpha. Multiply Base Color by **Vertex Color** RGB: it carries baked AO and per-leaf tint.
+    import mimea_unreal
+    mimea_unreal.import_plant(r"C:/.../oak.fbx")        # FBX + its oak.mimea.json: materials with wind
+    mimea_unreal.set_wind(beaufort=6, direction_deg=30)  # editor default weather
+    mimea_unreal.set_sea("Reef flat")                    # underwater plants (or wave_height=, period=, depth=, current=)
 
-Mimea Studio's motion is reproduced under assumptions measured in UE 5.9 with both importers: Mimea x, y, z become Unreal X, Z, Y in centimetres, and the `mimea_wind` V arrives flipped (1 - v). If you import some other way and sway looks tiny or huge, the units differ; if it pivots around the wrong axis, swap `Position.z` in the code for your up axis.
+`import_plant` builds once, in `/Game/Mimea/Flow`:
+- `MPC_MimeaFlow`, a Material Parameter Collection with `FlowDirection` (world x, y), `Wind` (speed m/s, gustiness)
+  and `Water` (current, near-bed orbital velocity, wave period, wavelength). Change these at runtime with
+  **Set Vector Parameter Value** on the collection.
+- `M_MimeaPlant` (opaque: bark, fruit) and `M_MimeaPlantMasked` (two-sided, alpha mask: leaves, flowers, billboard):
+  BaseColor x Tint x Vertex Color, Normal, Roughness, and a Custom node with `integrations/shaders/MimeaFlow.hlsl` on
+  World Position Offset.
+
+Then every material slot of the plant gets an instance `MI_<material>` with its textures (Mimea's OpenGL normal maps
+imported with the green channel flipped) and its wind response (`MimeaPlant`, `MimeaPlant2` from the sidecar).
+`import_fbx` alone still imports with Unreal's own materials and no wind.
+
+UV channels: 0 textures, 1 `mimea_wind`, 2 `mimea_flutter`; lightmap UVs go to channel 3. Unreal position =
+Mimea (x, z, y) x 100, and both importers store V flipped; the Custom node code converts both.

@@ -13,25 +13,106 @@
 namespace studio {
 namespace {
 
+// Wind and water motion: GLSL port of integrations/shaders/MimeaFlow.hlsl (keep the two identical; model and
+// sources in integrations/WIND.md). Mimea frame: Y up, metres, plant base at the origin.
 const char* kMeshVS = R"(#version 330 core
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNrm;
 layout(location = 2) in vec2 aUv;
-layout(location = 3) in vec2 aWind;   // x = sway weight (0 anchored .. 1 tips), y = phase
-layout(location = 4) in vec3 aCol;    // vertex colour: per-leaf variation x baked AO (white when absent)
+layout(location = 3) in vec2 aWind;     // branch bend weight, limb phase
+layout(location = 4) in vec3 aCol;      // vertex colour: per-leaf variation x baked AO (white when absent)
+layout(location = 5) in vec2 aFlutter;  // leaf flutter weight, leaf phase
 uniform mat4 uViewProj;
 uniform float uTime;
-uniform float uWindAmp;
+uniform vec4 uPlant, uPlant2, uWindV, uWater, uWater2;
+uniform int uFlowOn;
 out vec3 vNrm;
 out vec2 vUv;
 out vec3 vCol;
+const float TAU = 6.2831853;
+float lean(float u, float s, float m, float k) { return m * (1.0 - exp(-pow(max(u, 0.0) / max(s, 1e-3), k))); }
+vec3 bend(vec3 p, float phi, float H, vec3 dir, vec3 side) {
+    if (abs(phi) < 1e-4) return p;
+    float u = dot(p, dir), v = dot(p, side), y = max(p.y, 0.0);
+    float a = phi * min(y / H, 1.0);
+    float r = H / phi;
+    float X = r * (1.0 - cos(a)), Y = r * sin(a) + max(p.y - H, 0.0) * cos(a);
+    X += max(p.y - H, 0.0) * sin(a);
+    return dir * (X + u * cos(a)) + vec3(0.0, Y - u * sin(a) + min(p.y, 0.0), 0.0) + side * v;
+}
+vec3 flow(vec3 p, vec3 n, vec2 uv1, vec2 uv2, vec4 plant, vec4 plant2, vec3 pivot, vec4 wind, vec4 water, vec4 water2, float t) {
+    float inWater = plant.x;
+    float H = max(plant.y, 0.01), swayHz = plant.z, leanSpeed = plant.w;
+    float maxLean = plant2.x, leafSize = plant2.y, flutterHz = plant2.z, stemBend = plant2.w;
+    vec3 p0 = p;
+    float Ue = 0.0;
+    vec3 up = vec3(0.0, 1.0, 0.0);
+    vec2 d2 = inWater > 0.5 ? water.xy : wind.xy;
+    d2 = d2 / max(length(d2), 1e-4);
+    vec3 dir = vec3(d2.x, 0.0, d2.y);
+    vec3 side = vec3(-d2.y, 0.0, d2.x);
+    float s = dot(pivot.xz + p.xz, d2);
+    float rnd = fract(sin(dot(pivot.xz, vec2(12.9898, 78.233))) * 43758.5453);
+    float theta, load, osc, leafEnv;
+    if (inWater > 0.5) {
+        float T = max(water2.x, 0.5), L = max(water2.y, 1.0);
+        float ph = TAU * (s / L - t / T);
+        float A = water.w * T / TAU;
+        float reach = clamp(A / (0.6 * H), 0.0, 1.0);
+        float lc = lean(water.z, leanSpeed, maxLean, 1.33);
+        float lw = lean(water.w, leanSpeed, maxLean, 1.33) * reach;
+        float mon = clamp((water.z - 0.1) / 0.2, 0.0, 1.0) * 0.25 * lc * sin(TAU * (s / 4.0 - 0.06 * t));
+        osc = -cos(ph);
+        theta = clamp(lc + lw * osc + mon, -maxLean, maxLean);
+        load = clamp(abs(theta) / max(maxLean, 1e-3), 0.0, 1.0);
+        leafEnv = 0.3 + 0.7 * load;
+        p = bend(p, theta * stemBend, H, dir, side);
+    } else {
+        float U = wind.z * clamp(log(max(H, 0.02) / 0.01) / 6.9078, 0.15, 1.15), G = wind.w;
+        float c = max(1.5 * U, 0.3);
+        float lam = max(6.0 * U, 12.0);
+        float g = 0.5 + 0.5 * (0.65 * sin(TAU * (s - c * t) / lam) + 0.35 * sin(TAU * (s - c * t) / (0.37 * lam) + 1.7));
+        g *= g;
+        Ue = U * (1.0 + G * (2.0 * g - 0.75));
+        float lm = lean(Ue, leanSpeed, maxLean, 2.0);
+        float l0 = lean(U, leanSpeed, maxLean, 2.0);
+        load = pow(clamp(U / 35.0, 0.0, 1.0), 1.83);
+        osc = sin(TAU * (swayHz * t - s * swayHz / c) + 0.6 * rnd);
+        theta = lm + 1.1 * G * l0 * osc * (0.5 + g);
+        theta += 0.004 * sin(TAU * (0.3 * swayHz * t + rnd)) * clamp(U / 1.5, 0.0, 1.0);
+        leafEnv = smoothstep(1.0, 2.6, Ue) * (1.0 - 0.8 * smoothstep(11.0, 35.0, U));
+        theta = clamp(theta, -maxLean, 1.15 * maxLean);
+        p = bend(p, theta * stemBend, H, dir, side);
+    }
+    float w = uv1.x, lph = uv1.y * TAU;
+    float fb = (inWater > 0.5 ? 1.0 / max(water2.x, 0.5) : swayHz * 2.0) * (0.85 + 0.3 * uv1.y);
+    float ab = H * 0.07 * w * w * (0.02 + load);
+    vec3 db = dir * ab * (0.55 + 0.45 * sin(TAU * fb * t + lph))
+            + up * ab * 0.35 * sin(TAU * fb * 1.37 * t + lph + 1.3)
+            + side * ab * 0.3 * sin(TAU * fb * 0.71 * t + lph + 2.1);
+    if (inWater > 0.5) db = dir * (H * 0.06 * w * w * load) * (osc + 0.25 * sin(lph)) + side * ab * 0.25 * sin(TAU * fb * t + lph);
+    float wf = uv2.x, fph = uv2.y * TAU;
+    float fa = leafSize * 0.1 * wf * leafEnv;
+    vec3 dl = n * fa * sin(TAU * flutterHz * t + fph) + dir * fa * 0.35 * sin(TAU * flutterHz * 1.31 * t + fph + 0.9);
+    // Each leaf or blade also arcs downstream from its own base (s = flutter weight). Plants without a real stem
+    // (grass tufts, seagrass shoots) bend only this way; tree leaves stream like this only in strong wind
+    // (they roll up above ~11 m/s, Li 2021).
+    float rb = fract(uv2.y * 7.13);
+    float phiL;
+    if (inWater > 0.5) phiL = theta * (stemBend > 0.5 ? 1.2 : 1.0);
+    else phiL = (1.0 - stemBend) * theta + stemBend * lean(Ue, 14.0, 1.2, 2.0) * (1.0 + 0.25 * osc);
+    phiL *= 0.8 + 0.4 * rb;
+    float aL = phiL * wf;
+    float L = min(leafSize, 1.2 * H);
+    vec3 dbl = abs(phiL) > 1e-3 ? dir * (L * (1.0 - cos(aL)) / phiL) + up * (L * sin(aL) / phiL - L * wf) : vec3(0.0, 0.0, 0.0);
+    vec3 r = p + db + dl + dbl;
+    r.y = max(r.y, min(p0.y, 0.0));  // never through the ground
+    return r;
+}
 void main() {
     vec3 p = aPos;
     vCol = aCol;
-    float w = aWind.x * aWind.x * uWindAmp;
-    float ph = aWind.y * 6.2831853;
-    p.x += w * sin(uTime * 1.3 + ph + p.y * 0.15);
-    p.z += w * 0.7 * sin(uTime * 1.7 + ph * 1.3 + p.x * 0.15);
+    if (uFlowOn == 1) p = flow(aPos, aNrm, aWind, aFlutter, uPlant, uPlant2, vec3(0.0), uWindV, uWater, uWater2, uTime);
     vNrm = aNrm;
     vUv = aUv;
     gl_Position = uViewProj * vec4(p, 1.0);
@@ -307,16 +388,18 @@ void GlViewport::set_model(const mimea::Model* m, const mimea::Species&, const s
         std::vector<DrawPart> lod;
         for (const mimea::Part& p : mesh) {
             DrawPart d;
-            std::vector<float> v(p.vertex_count() * 13);
+            std::vector<float> v(p.vertex_count() * 15);
             const bool has_col = p.col.size() == 3 * p.vertex_count();
             for (size_t i = 0; i < p.vertex_count(); ++i) {
-                float* o = &v[i * 13];
+                float* o = &v[i * 15];
                 o[10] = has_col ? p.col[3 * i] : 1.0f, o[11] = has_col ? p.col[3 * i + 1] : 1.0f, o[12] = has_col ? p.col[3 * i + 2] : 1.0f;
                 o[0] = p.pos[i].x, o[1] = p.pos[i].y, o[2] = p.pos[i].z;
                 o[3] = p.nrm[i].x, o[4] = p.nrm[i].y, o[5] = p.nrm[i].z;
                 o[6] = p.uv[2 * i], o[7] = p.uv[2 * i + 1];
                 o[8] = p.uv2.size() == 2 * p.vertex_count() ? p.uv2[2 * i] : 0.0f;
                 o[9] = p.uv2.size() == 2 * p.vertex_count() ? p.uv2[2 * i + 1] : 0.0f;
+                o[13] = p.uv3.size() == 2 * p.vertex_count() ? p.uv3[2 * i] : 0.0f;
+                o[14] = p.uv3.size() == 2 * p.vertex_count() ? p.uv3[2 * i + 1] : 0.0f;
                 ymin = std::min(ymin, o[1]), ymax = std::max(ymax, o[1]);
             }
             glGenVertexArrays(1, &d.vao);
@@ -327,10 +410,10 @@ void GlViewport::set_model(const mimea::Model* m, const mimea::Species&, const s
             glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(v.size() * sizeof(float)), v.data(), GL_STATIC_DRAW);
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, d.ebo);
             glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(p.idx.size() * 4), p.idx.data(), GL_STATIC_DRAW);
-            const GLsizei stride = 13 * sizeof(float);
-            const int sizes[5] = {3, 3, 2, 2, 3};
+            const GLsizei stride = 15 * sizeof(float);
+            const int sizes[6] = {3, 3, 2, 2, 3, 2};
             size_t off = 0;
-            for (GLuint a = 0; a < 5; ++a) {
+            for (GLuint a = 0; a < 6; ++a) {
                 glEnableVertexAttribArray(a);
                 glVertexAttribPointer(a, sizes[a], GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(off * sizeof(float)));
                 off += size_t(sizes[a]);
@@ -350,6 +433,7 @@ void GlViewport::set_model(const mimea::Model* m, const mimea::Species&, const s
         lods_.push_back(std::move(lod));
     }
     height_ = ymax > ymin ? ymax - ymin : 1.0f;
+    wind_ = m->wind;
 }
 
 void GlViewport::resize(int w, int h) {
@@ -426,7 +510,21 @@ ImTextureID GlViewport::render(int w, int h, const ViewState& v, double time) {
         glUseProgram(prog_);
         glUniformMatrix4fv(glGetUniformLocation(prog_, "uViewProj"), 1, GL_FALSE, vpm.m);
         glUniform1f(glGetUniformLocation(prog_, "uTime"), float(time));
-        glUniform1f(glGetUniformLocation(prog_, "uWindAmp"), v.wind ? height_ * 0.012f * v.wind_strength : 0.0f);
+        {  // world flow (WIND.md): Beaufort wind, or the chosen sea state for underwater plants
+            const float a = v.wind_dir_deg * mimea::kPi / 180.0f;
+            int n = 0;
+            const mimea::SeaState* ss = mimea::sea_states(n);
+            const mimea::SeaState& sea = ss[std::clamp(v.sea_state, 0, n - 1)];
+            float orbital = 0, wavelength = 1;
+            mimea::wave_at_bed(sea.wave_height, sea.period, sea.depth, orbital, wavelength);
+            const mimea::Model::Wind& w = wind_;
+            glUniform1i(glGetUniformLocation(prog_, "uFlowOn"), v.wind ? 1 : 0);
+            glUniform4f(glGetUniformLocation(prog_, "uPlant"), float(w.medium), w.height, w.sway_hz, w.lean_speed);
+            glUniform4f(glGetUniformLocation(prog_, "uPlant2"), w.max_lean, w.leaf_size, w.flutter_hz, w.stem_bend);
+            glUniform4f(glGetUniformLocation(prog_, "uWindV"), std::cos(a), std::sin(a), mimea::beaufort_speed(v.beaufort), v.gustiness);
+            glUniform4f(glGetUniformLocation(prog_, "uWater"), std::cos(a), std::sin(a), sea.current, orbital);
+            glUniform4f(glGetUniformLocation(prog_, "uWater2"), sea.period, wavelength, 0.0f, 0.0f);
+        }
         const float sun[3] = {0.40f, 0.80f, 0.45f};
         const float sl = std::sqrt(sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]);
         glUniform3f(glGetUniformLocation(prog_, "uSun"), sun[0] / sl, sun[1] / sl, sun[2] / sl);

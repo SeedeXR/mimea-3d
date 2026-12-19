@@ -360,6 +360,8 @@ ExportResult export_species(const mimea::Species& in, const ExportSettings& es, 
         if (!mimea::write_png(img, p, err)) return r.error = err, r;
         add(p);
     }
+    if (!mimea::write_metadata(m, base + ".mimea.json", err)) return r.error = err, r;  // wind + LOD data for engines
+    add(base + ".mimea.json");
     if (es.glb && !mimea::write_glb(m, base + ".glb", err)) return r.error = err, r;
     if (es.glb) add(base + ".glb");
     if (es.usda && !mimea::write_usda(m, base + ".usda", err)) return r.error = err, r;

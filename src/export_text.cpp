@@ -8,6 +8,7 @@
 
 #include "log.h"
 #include "mimea.h"
+#include "mimea_version.h"
 
 namespace mimea {
 namespace {
@@ -38,7 +39,13 @@ bool write_usda(const Model& m, const std::string& path, std::string& err) {
     std::fprintf(o, "def Xform \"%s\" (\n    kind = \"component\"\n    variants = {\n        string lod = \"LOD0\"\n    }\n"
                     "    prepend variantSets = \"lod\"\n    customData = {\n        float[] mimea_lod_screen_sizes = [", root.c_str());
     for (size_t i = 0; i < m.lod_settings.size(); ++i) std::fprintf(o, "%s%g", i ? ", " : "", double(m.lod_settings[i].screen_size));
-    std::fprintf(o, "]\n    }\n)\n{\n    variantSet \"lod\" = {\n");
+    const Model::Wind& w = m.wind;
+    std::fprintf(o, "]\n        dictionary mimea_wind = {\n            string medium = \"%s\"\n            float height = %g\n"
+                    "            float sway_hz = %g\n            float lean_speed = %g\n            float max_lean = %g\n"
+                    "            float leaf_size = %g\n            float flutter_hz = %g\n            float stem_bend = %g\n        }\n",
+                 w.medium == 1 ? "water" : "air", double(w.height), double(w.sway_hz), double(w.lean_speed), double(w.max_lean),
+                 double(w.leaf_size), double(w.flutter_hz), double(w.stem_bend));
+    std::fprintf(o, "    }\n)\n{\n    variantSet \"lod\" = {\n");
 
     std::vector<bool> used(m.materials.size(), false);  // unused materials are not written
     for (const Mesh& lod : m.lods)
@@ -72,6 +79,11 @@ bool write_usda(const Model& m, const std::string& path, std::string& err) {
             if (p.uv2.size() == 2 * p.vertex_count()) {  // wind weight + phase (float2, not a UV set: DCCs import it as data)
                 std::fputs("                    float2[] primvars:mimea_wind = [", o);
                 for (size_t i = 0; i < p.vertex_count(); ++i) std::fprintf(o, "%s(%g,%g)", i ? "," : "", double(p.uv2[2 * i]), double(p.uv2[2 * i + 1]));
+                std::fputs("] (\n                        interpolation = \"vertex\"\n                    )\n", o);
+            }
+            if (p.uv3.size() == 2 * p.vertex_count()) {  // leaf flutter weight + leaf phase
+                std::fputs("                    float2[] primvars:mimea_flutter = [", o);
+                for (size_t i = 0; i < p.vertex_count(); ++i) std::fprintf(o, "%s(%g,%g)", i ? "," : "", double(p.uv3[2 * i]), double(p.uv3[2 * i + 1]));
                 std::fputs("] (\n                        interpolation = \"vertex\"\n                    )\n", o);
             }
             if (p.col.size() == 3 * p.vertex_count()) {  // per-leaf variation + baked AO
@@ -130,6 +142,53 @@ bool write_usda(const Model& m, const std::string& path, std::string& err) {
     }
     std::fputs("    }\n}\n", o);
     return !std::ferror(o) || (err = "write failed: " + path, false);
+}
+
+std::string wind_json(const Model::Wind& w) {
+    char b[320];
+    std::snprintf(b, sizeof b,
+                  "{\"medium\":\"%s\",\"height\":%.4g,\"sway_hz\":%.4g,\"lean_speed\":%.4g,\"max_lean\":%.4g,"
+                  "\"leaf_size\":%.4g,\"flutter_hz\":%.4g,\"stem_bend\":%.4g}",
+                  w.medium == 1 ? "water" : "air", double(w.height), double(w.sway_hz), double(w.lean_speed), double(w.max_lean),
+                  double(w.leaf_size), double(w.flutter_hz), double(w.stem_bend));
+    return b;
+}
+
+bool write_metadata(const Model& m, const std::string& path, std::string& err) {
+    FILE* o = std::fopen(path.c_str(), "w");
+    if (!o) return err = "cannot write " + path, false;
+    std::string sizes;
+    for (size_t i = 0; i < m.lod_settings.size(); ++i) {
+        char b[32];
+        std::snprintf(b, sizeof b, "%s%.4g", i ? "," : "", double(m.lod_settings[i].screen_size));
+        sizes += b;
+    }
+    // Material slots in the order the FBX/glTF use them (only materials some LOD uses), with paths relative to
+    // the model file: lets engine scripts build their own materials without parsing the model.
+    std::vector<bool> used(m.materials.size(), false);
+    for (const Mesh& lod : m.lods)
+        for (const Part& p : lod) used[size_t(p.material)] = true;
+    auto jstr = [](const std::string& s) {
+        std::string r = "\"";
+        for (char c : s) r += c == '"' || c == '\\' ? std::string("\\") + c : std::string(1, c);
+        return r + "\"";
+    };
+    std::string mats;
+    for (size_t i = 0; i < m.materials.size(); ++i) {
+        if (!used[i]) continue;
+        const Material& mt = m.materials[i];
+        char col[96];
+        std::snprintf(col, sizeof col, "[%.4g,%.4g,%.4g]", double(mt.color[0]), double(mt.color[1]), double(mt.color[2]));
+        mats += std::string(mats.empty() ? "" : ",") + "{\"name\":" + jstr(mt.name) + ",\"color\":" + col +
+                ",\"alpha_mask\":" + (mt.alpha_mask ? "true" : "false") + ",\"double_sided\":" + (mt.double_sided ? "true" : "false") +
+                ",\"texture\":" + jstr(mt.texture) + ",\"normal_texture\":" + jstr(mt.normal_texture) +
+                ",\"roughness_texture\":" + jstr(mt.roughness_texture) + "}";
+    }
+    std::fprintf(o, "{\"name\":%s,\"generator\":\"mimea %s\",\"lod_screen_sizes\":[%s],\"wind\":%s,\"materials\":[%s]}\n",
+                 jstr(m.name).c_str(), MIMEA_VERSION, sizes.c_str(), wind_json(m.wind).c_str(), mats.c_str());
+    const bool ok = std::fclose(o) == 0;
+    if (!ok) err = "cannot write " + path;
+    return ok;
 }
 
 bool write_obj(const Model& m, const std::string& path, std::string& err) {

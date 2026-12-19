@@ -24,6 +24,7 @@ leaf_bend = 35
 leaf_color = 0.22 0.36 0.12
 leaf_color_var = 0.6
 seed = 110
+medium = 1
 bark_gen = 1
 bark_pattern = 1
 bark_color2 = 0.144 0.135 0.09

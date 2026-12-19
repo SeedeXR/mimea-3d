@@ -20,7 +20,7 @@
 | leaf_down_angle | 50 | degrees | leaf angle from its stem |
 | leaf_atlas_cols, leaf_atlas_rows | 1, 1 | 1..16 | leaf texture grid; each leaf uses one cell, petiole at the bottom |
 | bark_color, leaf_color | see design.md | `r g b`, 0..1 linear | colour when untextured; leaf_color also shades the impostor |
-| leaf_arrangement | 0 | 0 spiral, 1 pinnate | pinnate = two opposite rows shrinking to the tip (ferns, fronds) |
+| leaf_arrangement | 0 | 0 spiral, 1 pinnate, 2 chain | pinnate = two opposite rows shrinking to the tip (ferns, fronds); chain = segments end to end along every stem, each in its own plane (Halimeda; use with leaf_thickness) |
 | leaf_segments | 1 | 1..16 | strip segments per leaf; LOD1 halves it, LOD2 divides by 8 |
 | leaf_shape | 0 | 0 card, 1 ellipse, 2 blade | outline (use 0 with atlas textures) |
 | leaf_bend | 0 | degrees | droop toward the ground along the leaf |
@@ -59,6 +59,7 @@
 | fruit_color | 0.45 0.35 0.15 | `r g b` | fruit material |
 | prop_roots, prop_root_height | 0, 0.3 | count, trunk fraction | stilt roots arching to the ground (mangrove) |
 | elevation | 0 | m | lift the plant (epiphytes, hanging Spanish moss) |
+| medium | 0 | 0 air, 1 water | what moves the plant: wind, or waves and currents (all marine presets). See integrations/WIND.md |
 | basal_spread | 0 | m | scatter radius of basal leaves (leaf litter) |
 | bark_normal | – | path relative to `datasets/` | OpenGL-convention bark normal map (exported with tangents in glTF) |
 | bark_roughness | – | path relative to `datasets/` | greyscale roughness map (glTF metallicRoughness, USD roughness) |

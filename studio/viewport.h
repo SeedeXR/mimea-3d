@@ -40,6 +40,7 @@ private:
     std::vector<unsigned> uploaded_;  // UI images (thumbnails)
     std::map<std::string, unsigned> generated_;  // in-memory model textures (generated leaf atlas)
     float height_ = 1;
+    mimea::Model::Wind wind_;
     std::string info_;
 };
 

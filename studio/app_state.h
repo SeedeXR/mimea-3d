@@ -217,7 +217,10 @@ struct ViewState {
     int lod = 0;
     bool auto_lod = false, wireframe = false, wind = true, grid = true, show_impostor_bounds = false;
     bool compare = false;  // all LODs side by side
-    float wind_strength = 0.6f;
+    float beaufort = 4.0f;      // wind force 0..12 (air plants)
+    float wind_dir_deg = 0.0f;  // flow direction in the ground plane, from +X toward +Z
+    float gustiness = 0.3f;     // 0 steady .. 1 very gusty (peaks ~1.4x the mean at 0.3)
+    int sea_state = 1;          // mimea::sea_states() index (underwater plants)
     bool frame_request = true;  // re-frame the camera on the next model
 };
 

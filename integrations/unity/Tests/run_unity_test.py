@@ -74,6 +74,7 @@ def main():
         shutil.copytree(UNITY_DIR / "Editor", dst / "Editor")
         shutil.copy2(HERE / "MimeaImportTest.cs", dst / "Editor")
         shutil.copytree(UNITY_DIR / "Shaders", dst / "Shaders")
+        shutil.copytree(UNITY_DIR / "Runtime", dst / "Runtime")
         plants = dst / "Plants"
         plants.mkdir()
         for p in a.presets.split(","):

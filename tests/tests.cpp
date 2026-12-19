@@ -3,6 +3,7 @@
 // geometry change, rerun with MIMEA_UPDATE_BASELINE=1 and commit the diff with a reason.
 #include <chrono>
 #include <cstdio>
+#include <set>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -55,6 +56,10 @@ static Species load(const std::string& name) {
     if (!ok) std::fprintf(stderr, "%s\n", err.c_str());
     CHECK(ok);
     return sp;
+}
+static std::string read_file(const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
 }
 static size_t tris(const Mesh& m) {
     size_t t = 0;
@@ -203,6 +208,7 @@ static void test_mesh_validity_and_lods() {
             for (const Part& p : mesh) {
                 CHECK(p.nrm.size() == p.pos.size() && p.uv.size() == 2 * p.pos.size());
                 CHECK(p.uv2.size() == 2 * p.pos.size());  // wind weights on every vertex
+                CHECK(p.uv3.size() == 2 * p.pos.size());  // flutter on every vertex
                 CHECK(p.idx.size() % 3 == 0);
                 bool ok = true;
                 for (uint32_t i : p.idx) ok &= i < p.pos.size();
@@ -224,6 +230,69 @@ static void test_mesh_validity_and_lods() {
             CHECK(sk.bmax.y > 0.5f * sp.height);  // upright plants actually grow up
         CHECK(sk.bmin.y >= -1e-4f);  // nothing below ground (0.1 mm float tolerance)
     }
+}
+
+// Wind data: limbs move as units (leaves share their branch's phase, no per-leaf drift), weights are continuous
+// 0..1, wood never flutters, leaf tips do.
+static void test_wind_hierarchy() {
+    Species sp = load("oak");
+    const Skeleton sk = generate(sp);
+    Model m = build_model(sp, 4);
+    size_t limbs = 0;
+    for (const Stem& s : sk.stems) limbs += s.parent >= 0 && sk.stems[size_t(s.parent)].parent < 0;
+    for (const Part& p : m.lods[0]) {
+        bool range = true;
+        for (float x : p.uv2) range &= x >= 0.0f && x <= 1.0f;
+        for (float x : p.uv3) range &= x >= 0.0f && x <= 1.0f;
+        CHECK(range);
+        if (p.material == kBark) {
+            float fl = 0;
+            for (size_t i = 0; i < p.uv3.size(); i += 2) fl = std::max(fl, p.uv3[i]);
+            CHECK(fl == 0.0f);
+        }
+        if (p.material == kLeaf) {
+            std::set<float> phases;
+            float fl = 0;
+            for (size_t i = 0; i < p.uv2.size(); i += 2) phases.insert(p.uv2[i + 1]), fl = std::max(fl, p.uv3[i]);
+            if (phases.size() > limbs + 1) std::fprintf(stderr, "  wind: %zu leaf phases for %zu limbs\n", phases.size(), limbs);
+            CHECK(phases.size() <= limbs + 1);
+            CHECK(fl > 0.9f);
+        }
+    }
+    for (const Stem& s : sk.stems) CHECK(s.parent < 0 || size_t(s.parent) < size_t(&s - sk.stems.data()));  // parents first
+}
+
+// World flow and per-plant wind response (integrations/WIND.md): research values, stiffness order, metadata.
+static void test_flow() {
+    CHECK(std::fabs(beaufort_speed(5) - 9.4f) < 1e-4f && std::fabs(beaufort_speed(12) - 35.0f) < 1e-4f);
+    CHECK(std::fabs(beaufort_speed(4.5f) - 0.5f * (6.7f + 9.4f)) < 1e-4f);
+    float ub = 0, L = 0;
+    wave_at_bed(0.3f, 8.0f, 1.5f, ub, L);  // reef flat: 0.37 m/s (Airy, research table)
+    CHECK(std::fabs(ub - 0.37f) < 0.02f && L > 25 && L < 35);
+    wave_at_bed(1.0f, 8.0f, 5.0f, ub, L);  // exposed monsoon coast: 0.63 m/s
+    CHECK(std::fabs(ub - 0.63f) < 0.03f);
+    int n = 0;
+    CHECK(sea_states(n) && n == 4);
+    auto wind = [](const char* name) { return build_model(load(name), 2).wind; };
+    const Model::Wind baobab = wind("baobab"), oak = wind("oak"), bamboo = wind("bamboo"), grass = wind("grass");
+    CHECK(baobab.max_lean < 0.05f && baobab.max_lean < oak.max_lean && oak.max_lean < bamboo.max_lean);  // trunk stiffness
+    CHECK(grass.stem_bend < 0.5f && oak.stem_bend > 0.5f);  // grass bends blade by blade
+    CHECK(oak.sway_hz > 0.2f && oak.sway_hz < 0.6f && grass.sway_hz > 1.0f);  // 14-20 m trees 0.2-0.5 Hz; grass faster
+    std::string err;
+    const Model::Wind sea = wind("marine/zostera_marina");
+    CHECK(sea.medium == 1 && sea.lean_speed < 0.3f && sea.max_lean > 1.0f);  // swept by 0.1-0.3 m/s
+    const fs::path out = fs::temp_directory_path() / "mimea_flow_test";
+    fs::create_directories(out);
+    Model m = build_model(load("oak"), 2);
+    CHECK(write_metadata(m, (out / "oak.mimea.json").string(), err));
+    const std::string meta = read_file(out / "oak.mimea.json");
+    CHECK(meta.find("\"wind\":{\"medium\":\"air\"") != std::string::npos && meta.find("\"materials\":[{") != std::string::npos);
+    CHECK(write_glb(m, (out / "oak.glb").string(), err));
+    CHECK(read_file(out / "oak.glb").find("\"mimea_wind\":{") != std::string::npos);
+    fs::remove_all(out);
+    // Unity needs the shared shader core beside its shaders: the copy must stay identical.
+    const fs::path src(MIMEA_SOURCE_DIR);
+    CHECK(read_file(src / "integrations" / "shaders" / "MimeaFlow.hlsl") == read_file(src / "integrations" / "unity" / "Shaders" / "MimeaFlow.hlsl"));
 }
 
 static void test_determinism() {
@@ -318,7 +387,8 @@ static void test_exporters(const fs::path& out) {
                 FbxMesh* mesh = root->GetChild(i)->GetMesh();
                 CHECK(mesh && size_t(mesh->GetPolygonCount()) == tris(m.lods[size_t(i)]));
                 CHECK(root->GetChild(i)->GetMaterialCount() == int(m.lods[size_t(i)].size()));
-                CHECK(mesh && mesh->GetElementUVCount() == 2);  // map1 + mimea_wind
+                CHECK(mesh && mesh->GetElementUVCount() == 3);  // map1 + mimea_wind + mimea_flutter
+                CHECK(mesh && mesh->GetElementUV(2) && std::string(mesh->GetElementUV(2)->GetName()) == "mimea_flutter");
                 // Per-polygon materials on layer 0: Unity reads only that layer (one submesh per LOD otherwise).
                 const FbxLayerElementMaterial* lm = mesh ? mesh->GetLayer(0)->GetMaterials() : nullptr;
                 CHECK(lm && lm->GetMappingMode() == FbxLayerElement::eByPolygon);
@@ -394,6 +464,8 @@ int main() {
     test_logging();
     test_render_view();
     test_mesh_validity_and_lods();
+    test_wind_hierarchy();
+    test_flow();
     test_determinism();
     test_exporters(out);
     test_leaf_textures(out);

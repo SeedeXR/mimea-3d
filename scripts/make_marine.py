@@ -245,13 +245,15 @@ SPECIES = [
     alga("halimeda_opuntia", "Green alga (calcified)", "Cactus alga", "Halimeda opuntia",
          "Chains of calcified kidney/three-lobed segments 3-8 x 4-10 mm, branching in mats; clumps 15-34 cm; "
          "greenish to cream. TZ: 73.", "SI-HO, GBIF",
-         # Segments: flat kidney-shaped plates in chains, as leaf cards (notched-round outline) along each stem.
-         dict(levels="2", trunks="4", trunk_spread="35", height="0.12", height_var="0.03", base_radius="0.0007",
-              leaves_per_stem="7", leaf_start="0", leaf_size="0.006", leaf_size_var="0.25", leaf_aspect="1.25",
-              leaf_shape="0", leaf_down_angle="8", leaf_gen="1", leaf_outline="9", leaf_veins="0",
-              leaf_color="0.52 0.62 0.36", leaf_translucency="0.2", bark_color="0.45 0.55 0.30"),
-         {0: dict(length="1", taper="0", curve_var="25", segments="6", branches="4", start="0.3", down_angle="35"),
-          1: dict(length="0.6", taper="0", curve_var="25", segments="4")}),
+         # The segments are the plant: rigid calcified plates end to end (leaf_arrangement 2 = chain), each turned
+         # into its own plane, joined by tiny flexible uncalcified nodes (the thin stems). Branching at segments.
+         dict(levels="3", trunks="6", trunk_spread="45", height="0.08", height_var="0.02", base_radius="0.0004",
+              leaf_arrangement="2", leaf_size="0.0075", leaf_size_var="0.0015", leaf_aspect="1.35", leaf_shape="1",
+              leaf_segments="4", leaf_thickness="0.0015", leaf_color="0.50 0.62 0.36", leaf_color_var="0.45",
+              leaf_translucency="0.05", bark_color="0.62 0.66 0.48"),
+         {0: dict(length="1", taper="0", curve_var="35", segments="6", branches="5", start="0.1", down_angle="40"),
+          1: dict(length="0.55", taper="0", curve_var="35", segments="4", branches="3", start="0.1", down_angle="40", radius_ratio="1"),
+          2: dict(length="0.4", taper="0", curve_var="30", segments="3", radius_ratio="1")}),
     # ---- Red algae ---------------------------------------------------------------------------------------------
     alga("kappaphycus_alvarezii", "Red alga (farmed)", "Cottonii", "Kappaphycus alvarezii",
          "Tough fleshy axes 1-2 cm thick, irregular mostly first-order branching, to 2 m; green to yellow-orange; "
@@ -303,6 +305,7 @@ SPECIES = [
 def write(name, group, common, sci, note, src, g, levels, seed):
     g = dict(g)
     g.setdefault("seed", str(seed))
+    g.setdefault("medium", "1")  # moved by waves and currents (integrations/WIND.md)
     texture_rules.assign(g, f"marine {group} {common} {sci}".lower())
     header = [f"Marine: {common} ({sci}). {group}." + ("" if "plant" in group else " Algae are not plants."),
               note,

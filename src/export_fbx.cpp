@@ -65,6 +65,17 @@ bool write_fbx(const Model& m, const std::string& path_in, bool binary, std::str
     for (size_t i = 0; i + 1 < m.lods.size(); ++i) group->AddThreshold(m.lod_settings[i].screen_size * 100.0);
     root->SetNodeAttribute(group);
     scene->GetRootNode()->AddChild(root);
+    {  // wind response as user properties on the root (Maya: extra attributes; integrations/WIND.md)
+        const Model::Wind& w = m.wind;
+        const std::pair<const char*, double> props[] = {{"mimea_medium", w.medium}, {"mimea_height", w.height}, {"mimea_sway_hz", w.sway_hz},
+            {"mimea_lean_speed", w.lean_speed}, {"mimea_max_lean", w.max_lean}, {"mimea_leaf_size", w.leaf_size}, {"mimea_flutter_hz", w.flutter_hz},
+            {"mimea_stem_bend", w.stem_bend}};
+        for (const auto& [k, v] : props) {
+            FbxProperty p = FbxProperty::Create(root, FbxDoubleDT, k);
+            p.ModifyFlag(FbxPropertyFlags::eUserDefined, true);
+            p.Set(v);
+        }
+    }
 
     for (size_t li = 0; li < m.lods.size(); ++li) {
         const std::string name = m.name + "_LOD" + std::to_string(li);
@@ -94,10 +105,14 @@ bool write_fbx(const Model& m, const std::string& path_in, bool binary, std::str
         bool has_wind = true;
         for (const Part& p : m.lods[li]) has_wind &= p.uv2.size() == 2 * p.vertex_count();
         FbxGeometryElementUV* ewind = has_wind ? mesh->CreateElementUV("mimea_wind") : nullptr;  // UV2: wind weight, phase
-        if (ewind) {
-            ewind->SetMappingMode(FbxGeometryElement::eByControlPoint);
-            ewind->SetReferenceMode(FbxGeometryElement::eDirect);
-            ewind->GetDirectArray().Resize(int(verts));
+        bool has_flutter = has_wind;
+        for (const Part& p : m.lods[li]) has_flutter &= p.uv3.size() == 2 * p.vertex_count();
+        FbxGeometryElementUV* eflut = has_flutter ? mesh->CreateElementUV("mimea_flutter") : nullptr;  // UV3: flutter, leaf phase
+        for (FbxGeometryElementUV* e : {ewind, eflut}) {
+            if (!e) continue;
+            e->SetMappingMode(FbxGeometryElement::eByControlPoint);
+            e->SetReferenceMode(FbxGeometryElement::eDirect);
+            e->GetDirectArray().Resize(int(verts));
         }
 
         FbxVector4* cp = mesh->GetControlPoints();
@@ -113,6 +128,7 @@ bool write_fbx(const Model& m, const std::string& path_in, bool binary, std::str
                 en->GetDirectArray().SetAt(v, FbxVector4(p.nrm[i].x, p.nrm[i].y, p.nrm[i].z));
                 euv->GetDirectArray().SetAt(v, FbxVector2(p.uv[2 * i], p.uv[2 * i + 1]));
                 if (ewind) ewind->GetDirectArray().SetAt(v, FbxVector2(p.uv2[2 * i], p.uv2[2 * i + 1]));
+                if (eflut) eflut->GetDirectArray().SetAt(v, FbxVector2(p.uv3[2 * i], p.uv3[2 * i + 1]));
                 if (ecol) {
                     const bool c = p.col.size() == 3 * p.vertex_count();
                     ecol->GetDirectArray().SetAt(v, c ? FbxColor(p.col[3 * i], p.col[3 * i + 1], p.col[3 * i + 2], 1.0) : FbxColor(1, 1, 1, 1));

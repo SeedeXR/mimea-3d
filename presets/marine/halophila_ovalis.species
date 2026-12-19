@@ -25,6 +25,7 @@ leaf_outline = 0
 leaf_veins = 12
 leaf_vein_color = 0.38 0.55 0.28
 seed = 111
+medium = 1
 bark_gen = 1
 bark_pattern = 1
 bark_color2 = 0.338 0.324 0.279
