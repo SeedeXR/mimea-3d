@@ -50,7 +50,7 @@ struct MimeaFlowCore {
         float3 dir = float3(d2.x, 0.0, d2.y);
         float3 side = float3(-d2.y, 0.0, d2.x);
         float s = dot(pivot.xz + p.xz, d2);                // metres along the flow, in the world
-        float rnd = frac(sin(dot(pivot.xz, float2(12.9898, 78.233))) * 43758.5453);
+        float rnd = frac(dot(pivot.xz, float2(0.7548776, 0.5698403)));  // per-plant phase; stable in float32 (no sin hash)
 
         float theta, load, osc, leafEnv;
         if (inWater > 0.5) {

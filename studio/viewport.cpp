@@ -52,7 +52,7 @@ vec3 flow(vec3 p, vec3 n, vec2 uv1, vec2 uv2, vec4 plant, vec4 plant2, vec3 pivo
     vec3 dir = vec3(d2.x, 0.0, d2.y);
     vec3 side = vec3(-d2.y, 0.0, d2.x);
     float s = dot(pivot.xz + p.xz, d2);
-    float rnd = fract(sin(dot(pivot.xz, vec2(12.9898, 78.233))) * 43758.5453);
+    float rnd = fract(dot(pivot.xz, vec2(0.7548776, 0.5698403)));
     float theta, load, osc, leafEnv;
     if (inWater > 0.5) {
         float T = max(water2.x, 0.5), L = max(water2.y, 1.0);

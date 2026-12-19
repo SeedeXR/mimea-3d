@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Blender wind check: export oak.glb, import it with integrations/blender, add wind, evaluate two frames.
-Leaves (UV2 weight > 0.9) must move; anchored vertices (weight 0) must not.
+"""Blender wind and water check: export oak (air) and a seagrass (water) as glb, import each with
+integrations/blender, set the weather, evaluate two frames. Ground-level vertices must not move, leaf tips must,
+and every vertex must match flow_math evaluated in plain Python (the same formulas as the node graph and
+integrations/shaders/MimeaFlow.hlsl).
 Usage: test_blender_wind.py <mimea binary> [blender]. Exits 0 (skip) when Blender is not installed.
 Runs itself a second time inside Blender (detected by `import bpy`)."""
+import math
 import os
 import shutil
 import subprocess
@@ -11,6 +14,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
+CASES = (("oak", dict(beaufort=6, direction_deg=30)), ("marine/zostera_marina", dict(sea="Reef flat", direction_deg=-60)))
 
 
 def outside(mimea, blender):
@@ -18,64 +22,93 @@ def outside(mimea, blender):
         print("SKIP: Blender not installed")
         return 0
     out = tempfile.mkdtemp(prefix="mimea_bwind_")
-    subprocess.run([mimea, os.path.join(ROOT, "presets", "oak.species"), "-o", out, "-f", "glb", "-l", "1"],
-                   check=True, capture_output=True)
-    glb = next(os.path.join(out, f) for f in os.listdir(out) if f.endswith(".glb"))
+    for name, _ in CASES:
+        subprocess.run([mimea, os.path.join(ROOT, "presets", name + ".species"), "-o", out, "-f", "glb", "-l", "1"],
+                       check=True, capture_output=True)
     res = subprocess.run([blender, "-b", "--factory-startup", "--python-exit-code", "1",
-                          "--python", os.path.abspath(__file__), "--", glb], capture_output=True, text=True)
+                          "--python", os.path.abspath(__file__), "--", out], capture_output=True, text=True)
     print("\n".join(l for l in res.stdout.splitlines() if l.startswith(("wind", "FAIL", "PASS"))))
     if res.returncode:
-        print(res.stdout[-2000:], res.stderr[-2000:])
+        print(res.stdout[-3000:], res.stderr[-2000:])
+    shutil.rmtree(out, ignore_errors=True)
     return res.returncode
 
 
-def inside(glb):
-    import math
+class PyMath:  # flow_math on plain floats
+    sin, cos, exp, log = math.sin, math.cos, math.exp, math.log
+    max, min, abs = staticmethod(max), staticmethod(min), staticmethod(abs)
+
+    @staticmethod
+    def pow(a, b): return a ** b if a > 0 else 0.0
+    @staticmethod
+    def fract(x): return x - math.floor(x)
+    @staticmethod
+    def clamp(x, lo, hi): return min(max(x, lo), hi)
+    @staticmethod
+    def mix(a, b, t): return a + (b - a) * t
+    @staticmethod
+    def gt(a, b): return 1.0 if a > b else 0.0
+    @staticmethod
+    def smoothstep(e0, e1, x):
+        t = min(max((x - e0) / (e1 - e0), 0.0), 1.0)
+        return t * t * (3.0 - 2.0 * t)
+
+
+def inside(out):
     import bpy
-    from mathutils import Vector
     sys.path.insert(0, os.path.join(ROOT, "integrations", "blender"))
-    import mimea_blender
+    import mimea_blender as mb
 
-    mimea_blender.import_plant(glb, wind=True)
-    obj = next(o for o in bpy.data.objects if o.type == "MESH" and o.modifiers.get(mimea_blender.WIND_GROUP))
-    me = obj.data
-    mod = obj.modifiers[mimea_blender.WIND_GROUP]
-    uv_name = mimea_blender.wind_input(mod, "Wind UV")
-    weight = [0.0] * len(me.vertices)  # UV maps live on face corners: map them back to vertices
-    phase = [0.0] * len(me.vertices)
-    uv = me.uv_layers[uv_name].data
-    for loop in me.loops:
-        weight[loop.vertex_index], phase[loop.vertex_index] = uv[loop.index].uv
-    print(f"wind: object {obj.name}, UV2 = '{uv_name}', {len(weight)} verts, amplitude {mimea_blender.wind_input(mod, 'Amplitude'):.3f}")
+    for name, weather in CASES:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        glb = os.path.join(out, name.rsplit("/", 1)[-1] + ".glb")
+        mb.import_plant(glb, wind=True)
+        obj = next(o for o in bpy.data.objects if o.type == "MESH" and o.modifiers.get(mb.WIND_GROUP))
+        obj.parent.location = (3.0, -2.0, 0.0) if obj.parent else obj.location  # off the origin: pivot term matters
+        bpy.context.view_layer.update()
+        mb.set_weather(**weather)
+        mod = obj.modifiers[mb.WIND_GROUP]
+        g = lambda k: mb.wind_input(mod, k)  # noqa: E731
+        me = obj.data
+        P = {key: g(label) for key, label in (("medium", "Medium"), ("height", "Height"), ("sway_hz", "Sway Hz"),
+             ("lean_speed", "Lean Speed"), ("max_lean", "Max Lean"), ("leaf_size", "Leaf Size"), ("flutter_hz", "Flutter Hz"),
+             ("stem_bend", "Stem Bend"), ("dir_x", "Flow Dir X"), ("dir_z", "Flow Dir Z"), ("wind_speed", "Wind Speed"),
+             ("gustiness", "Gustiness"), ("current", "Current"), ("orbital", "Orbital"), ("period", "Period"),
+             ("wavelength", "Wavelength"))}
+        k = g("Unit Scale")
+        assert not g("Y Up") and g("glTF UV"), "glb import should be Z-up with flipped V"
+        uv1 = [(0.0, 0.0)] * len(me.vertices)
+        uv2 = [(0.0, 0.0)] * len(me.vertices)
+        for loop in me.loops:
+            uv1[loop.vertex_index] = tuple(me.uv_layers[g("Wind UV")].data[loop.index].uv)
+            uv2[loop.vertex_index] = tuple(me.uv_layers[g("Flutter UV")].data[loop.index].uv)
+        loc = obj.matrix_world.translation
+        pivot = (loc.x, -loc.y)
+        fps = bpy.context.scene.render.fps
 
-    def positions(frame):
-        bpy.context.scene.frame_set(frame)
-        ev = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-        return [v.co.copy() for v in ev.data.vertices]
+        def evaluated(frame):
+            bpy.context.scene.frame_set(frame)
+            return [v.co.copy() for v in obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.vertices]
 
-    a, b = positions(1), positions(40)
-    assert len(a) == len(weight), "modifier changed the vertex count"
-    leaf = [(a[i] - b[i]).length for i, w in enumerate(weight) if w > 0.9]
-    base = [(a[i] - b[i]).length for i, w in enumerate(weight) if w == 0.0]
-    assert leaf and base, f"need both leaf ({len(leaf)}) and anchored ({len(base)}) vertices"
-    moved = sum(d > 1e-3 for d in leaf) / len(leaf)
-    print(f"wind: {len(leaf)} leaf verts, {moved:.1%} moved >1 mm, max {max(leaf):.4f}; "
-          f"{len(base)} anchored verts, max move {max(base):.2e}")
-    assert moved > 0.9, "leaves do not sway"
-    assert max(base) < 1e-6, "anchored vertices move"
-
-    # Same formula as studio/viewport.cpp kMeshVS, in Mimea's Y-up frame (glTF import: Mimea z = -Blender y).
-    amp, t = mimea_blender.wind_input(mod, "Amplitude"), 40 / bpy.context.scene.render.fps
-    err = 0.0
-    for i, v in enumerate(me.vertices):
-        u, ph = weight[i], 1.0 - phase[i]  # the glTF importer stores v as 1 - v
-        x, y = v.co.x, v.co.z
-        w, ph = u * u * amp, ph * 6.2831853
-        dx = w * math.sin(t * 1.3 + ph + y * 0.15)
-        dz = w * 0.7 * math.sin(t * 1.7 + ph * 1.3 + (x + dx) * 0.15)
-        err = max(err, (b[i] - (v.co + Vector((dx, -dz, 0)))).length)
-    print(f"wind: max deviation from the studio formula {err:.2e}")
-    assert err < 1e-4, "motion differs from the studio's"
+        a, b = evaluated(1), evaluated(40)
+        t = 40 / fps
+        err = 0.0
+        for i, v in enumerate(me.vertices):
+            p = (v.co.x / k, v.co.z / k, -v.co.y / k)
+            n = (v.normal.x, v.normal.z, -v.normal.y)
+            q = mb.flow_math(P, p, n, (uv1[i][0], 1.0 - uv1[i][1]), (uv2[i][0], 1.0 - uv2[i][1]), pivot, t, PyMath)
+            want = (q[0] * k, -q[2] * k, q[1] * k)
+            err = max(err, max(abs(want[j] - b[i][j]) for j in range(3)))
+        H = P["height"] * k
+        ground = [(a[i] - b[i]).length for i, v in enumerate(me.vertices) if v.co.z < 1e-4 * H]
+        tips = [(a[i] - b[i]).length for i in range(len(a)) if uv2[i][0] > 0.9]
+        moved = sum(d > 1e-3 * H for d in tips) / max(1, len(tips))
+        print(f"wind: {name} ({'water' if P['medium'] else 'air'}): {len(a)} verts, max deviation from flow_math "
+              f"{err:.1e} m; ground verts {len(ground)} max move {max(ground) if ground else 0:.1e}; leaf tips {len(tips)}, "
+              f"{moved:.0%} moved")
+        assert err < 1e-4 * max(1.0, H), f"{name}: node graph differs from flow_math"
+        assert ground and max(ground) < 1e-5 * max(1.0, H), f"{name}: ground-level vertices move"
+        assert tips and moved > 0.9, f"{name}: leaf tips do not move"
     print("PASS")
 
 

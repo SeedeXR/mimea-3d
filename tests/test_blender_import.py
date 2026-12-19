@@ -3,7 +3,7 @@
 integrations/blender (import_plant(path, wind=True)) in background Blender.
 Per file: LOD objects (glb/fbx: 4 under one root, LOD1+ hidden; usda: Blender imports the LOD0 variant, the
 "lod" variant set is checked through pxr), triangles = --json, bark and leaf faces on different materials,
-images load (not pink), vertex colours, the wind UV map, and the Mimea Wind modifier moves leaves only.
+images load (not pink), vertex colours, the wind UV map, and the Mimea Wind modifier moves leaf tips but not the ground.
 Usage: test_blender_import.py <mimea binary> [blender] [datasets dir]. Exits 0 (skip) without Blender.
 Runs itself a second time inside Blender (detected by `import bpy`). Textures pointing into datasets/ are
 only required to load when the datasets dir exists."""
@@ -82,27 +82,32 @@ def inside(out, datasets):
               if skipped else "") + (f", missing {bad}" if bad else ""))
 
     def wind_moves(obj, tag):
+        """Leaf tips (flutter weight > 0.9) move between two frames; vertices at ground level never do."""
         mod = obj.modifiers.get(mimea_blender.WIND_GROUP)
         check(mod is not None, f"{tag}: Mimea Wind modifier attached")
         if mod is None:
             return
         me = obj.data
-        uv = me.uv_layers[mimea_blender.wind_input(mod, "Wind UV")].data
-        weight = [0.0] * len(me.vertices)
+        fl = mimea_blender.wind_input(mod, "Flutter UV")
+        check(fl in me.uv_layers, f"{tag}: flutter UV map '{fl}'")
+        if fl not in me.uv_layers:
+            return
+        flutter = [0.0] * len(me.vertices)
         for loop in me.loops:
-            weight[loop.vertex_index] = uv[loop.index].uv[0]
+            flutter[loop.vertex_index] = me.uv_layers[fl].data[loop.index].uv[0]
+        up = 1 if mimea_blender.wind_input(mod, "Y Up") else 2
+        H = max(v.co[up] for v in me.vertices)
 
         def positions(frame):
             bpy.context.scene.frame_set(frame)
             return [v.co.copy() for v in obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.vertices]
 
         a, b = positions(1), positions(40)
-        leaf = [(a[i] - b[i]).length for i, w in enumerate(weight) if w > 0.9]
-        base = [(a[i] - b[i]).length for i, w in enumerate(weight) if w == 0.0]
-        tol = 1e-3 * max(max(c) - min(c) for c in zip(*(v.co for v in me.vertices)))  # 0.1 % of the mesh size
-        moved = sum(d > tol for d in leaf) / max(1, len(leaf))
-        check(leaf and moved > 0.9 and (not base or max(base) < 1e-6),
-              f"{tag}: wind moves {moved:.0%} of {len(leaf)} leaf verts, anchored max {max(base) if base else 0:.1e}")
+        tips = [(a[i] - b[i]).length for i, w in enumerate(flutter) if w > 0.9]
+        ground = [(a[i] - b[i]).length for i, v in enumerate(me.vertices) if v.co[up] < 1e-4 * H]
+        moved = sum(d > 1e-3 * H for d in tips) / max(1, len(tips))
+        check(tips and moved > 0.9 and (not ground or max(ground) < 1e-5 * max(1.0, H)),
+              f"{tag}: wind moves {moved:.0%} of {len(tips)} leaf tips, ground max {max(ground) if ground else 0:.1e}")
 
     for p in PRESETS:
         with open(os.path.join(out, p + ".json")) as f:

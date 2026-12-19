@@ -4,6 +4,14 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1q: 2026-12-19 21:30:00 to 22:30:00 (request: "fix blender too")
+
+- Blender: the flow model as Geometry Nodes. `flow_math` in `integrations/blender/mimea_blender.py` is written once on scalars; an expression layer (`_Ex`, Math nodes via operator overloading) builds the graph from it, and the test runs the same function on floats as the reference. Frames: glTF Z-up / FBX Y-up, glTF V flip, unit scale from the plant height. Plant values from the sidecar, glTF extras or FBX properties; `set_weather()` for the scene. `scripts/render_preview.py --wind B [--sea NAME]`.
+- Found while testing: the per-plant phase hash `fract(sin(x) * 43758)` differed between float32 (GPU/Blender) and float64 by cm-scale motion; replaced in every copy by `fract(dot(pivot, (0.7549, 0.5698)))`.
+- Verified: `test_blender_wind` (oak in air off the origin: max 3.7e-5 m from the reference; seagrass in water: 3.8e-6 m; ground still; all leaf tips move), `test_blender_import` (glb, FBX, USD: 98-100% of leaf tips move, ground still), ctest 13/13, Unreal 216/216 again (materials compile), Blender renders at Beaufort 0 and 10 (bamboo, birch, grass).
+
+---
+
 ## Session 1p: 2026-12-19 19:00:00 to 21:30:00 (request: Metal Toolchain, fix Halimeda, research and build the Unreal wind material from gentle wind to storms, ocean flora and water motion; mid-task: species stiffness - baobab firm trunk, bamboo flexible - and grass research incl. grassworks.techredux.co)
 
 ### Built

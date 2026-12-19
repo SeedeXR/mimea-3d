@@ -111,7 +111,7 @@ Legend:
 - [x] Generated conifer needle sprays (`leaf_outline = 7`), used by spruce and its catalog relatives.
 - [x] Branch collars (`collar`) and surface roots (`roots`, `root_reach`, `root_thickness`).
 - [x] ~~Wind: per-vertex hierarchy weights in vertex colours~~ -> UV1 = branch bend weight (continuous across junctions) + limb phase, UV2 = leaf flutter + leaf phase, per-plant response in exports (WIND.md). Reason: vertex colours already carry AO and leaf tint.
-- [ ] Blender: port the flow model to geometry nodes (Blender still runs the earlier single-layer sway).
+- [x] Blender: flow model as Geometry Nodes (`mimea_blender.flow_math`), glb/FBX/USD, matches the Python reference to 0.04 mm (2026-12-19).
 - [ ] Wind: full pivot hierarchy (per-branch pivots, Pivot Painter style) for hero trees; local wind (vortices, footsteps, vehicles); multiple wind zones.
 - [ ] Wind: watch on screen in Unity and Unreal; Unity Shader Graph sample built from MimeaWind.hlsl.
 - [x] Seasons (`deciduous`, `season`, `autumn_color`): turning per cell/leaf, leaf fall, recoloured photo textures.
