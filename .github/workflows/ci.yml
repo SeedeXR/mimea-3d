@@ -61,7 +61,10 @@ jobs:
         run: |
           set -e
           DESTDIR=$PWD/AppDir cmake --install build --prefix /usr
-          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage -O ld && chmod +x ld
+          # Separate lines: under set -e a failed download inside an && list would not stop the step.
+          curl -fsSL --retry 3 -o ld https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x ld
+          file ld | grep -q ELF
           (cd dist && ../ld --appimage-extract-and-run --appdir ../AppDir -d ../AppDir/usr/share/applications/mimea.desktop \
              -i ../AppDir/usr/share/icons/hicolor/256x256/apps/mimea.png --output appimage)
           a=$(ls dist/*.AppImage)
