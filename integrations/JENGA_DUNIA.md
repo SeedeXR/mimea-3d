@@ -100,9 +100,29 @@ speed by `wind`, and scales the near-bed water speed and current by `water`.
 | Maya | `mimea_maya.import_meadow(path)`, `load_weather(path)` | mimeaFlow deformer attributes `localWind`, `localWindDir`, `localWater`, `localWaterDir` | up to 200 plants: one deformed copy each. Above: an instancer with banded wind drivers (1,199-plant JD coast with the compiled deformer: 2.3 s import, 0.20 s per frame; Python fallback 8.2 s, 1.9 s) |
 | Unity | Tools ▸ Mimea ▸ Import Meadow (`MimeaMeadow.Import`) | `_MimeaLocal` (instancing buffer or MaterialPropertyBlock) | up to 500 plants: GameObjects. Above: `MimeaMeadowRenderer` (`Graphics.RenderMeshInstanced`, per-plant LOD and culling) |
 
+## Jenga Dunia's side: the `mimea` plugin
+On Jenga Dunia's side the integration is its first plugin, `plugins/mimea/` in the Jenga Dunia repository:
+- `plugin.json`: the manifest.
+- The Rust crate `jd-plugin-mimea`: the `terrain.mimea` operation (species by habitat, MicroMet terrain exposure,
+  Airy water, the instances and weather writers, parallel `mimea` variant generation). `plugins.list` reports
+  whether `mimea` is found.
+- Engine add-ons that plant a Jenga Dunia terrain and call Mimea's importers:
+  - Blender: `plugins/mimea/blender/jenga_dunia_mimea` (Object ▸ Jenga Dunia ▸ Plant with Mimea);
+  - Unreal: `plugins/mimea/unreal/jd_mimea.py`;
+  - Unity: `plugins/mimea/unity/Editor/JengaDuniaMimea.cs`;
+  - Maya: `plugins/mimea/maya/jd_mimea_maya.py`.
+- JD runs `mimea` with `--portable --json` and writes positions in millimetres on the target engine's terrain grid
+  (`engine: unity|unreal`), so plants sit on the engine's own triangulation.
+
 ## Status
-- Mimea side: `mimea info`, the v1 readers, local flow in all engines, and the importers with tests (Blender: exact
-  and instanced paths against the reference; Unreal: HISM count and custom data; Unity: both paths, rendered).
-- JD side: the Mimea vegetation option in its scatter, terrain exposure, sea fields, the writers, and JD's engine
-  plugins.
-- Shared fixture: JD sends an instances and weather pair from a real world. Both projects test against it.
+- Mimea side: `mimea info`, `--portable`, the v1 readers, local flow in all engines, and the importers with tests:
+  - Blender: exact and instanced paths against the reference;
+  - Unreal: HISM count and custom data;
+  - Unity: both paths, rendered;
+  - Maya: compiled and Python deformers against the reference, both meadow paths.
+- Jenga Dunia side: the `mimea` plugin above, tested in all four tools on real worlds.
+  - Unreal: 91,957 plants with positions matching to 3e-11 cm.
+  - Unity: 91,957 plants in 0.96 s.
+  - Maya: 1,209 plants in 4.1 s with the compiled deformer.
+- Shared fixtures: Jenga Dunia's Small (1,199 plants) and Coast (35,832) worlds, and scale sets of 92k, 474k and
+  936k plants.
