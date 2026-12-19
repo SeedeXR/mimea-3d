@@ -19,6 +19,7 @@ Shader "Mimea/Foliage"
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (Off = double-sided)", Float) = 0
         _MimeaPlant ("Wind: medium, height m, sway Hz, lean speed", Vector) = (0, 10, 0.5, 30)
         _MimeaPlant2 ("Wind: max lean, leaf size, flutter Hz, stem bend", Vector) = (0.25, 0.1, 6, 1)
+        _MimeaLocal ("Local conditions: wind, wind dir, water, water dir", Vector) = (1, 0, 1, 0)
         [ToggleUI] _WindGltfUV ("Wind UV from glTF (glTFast flips V)", Float) = 0
     }
 
@@ -45,7 +46,11 @@ Shader "Mimea/Foliage"
         CBUFFER_END
         // World weather (MimeaWeather.cs sets these globals): flow direction (world), wind (speed, gustiness),
         // water (current, orbital velocity), water2 (wave period, wavelength).
-        float4 _MimeaFlowDir, _MimeaWind, _MimeaWater, _MimeaWater2;
+        float4 _MimeaFlowDir, _MimeaWaterDir, _MimeaWind, _MimeaWater, _MimeaWater2;
+        // Per plant (MimeaMeadowRenderer instancing, or a MaterialPropertyBlock): its local conditions.
+        UNITY_INSTANCING_BUFFER_START(MimeaPerInstance)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _MimeaLocal)
+        UNITY_INSTANCING_BUFFER_END(MimeaPerInstance)
         float _MimeaUseTime, _MimeaTime;  // MimeaWeather "Override Time": scrub or pause the wind (cinematics, captures)
         float4 _MimeaInteractor0, _MimeaInteractor1, _MimeaInteractor2, _MimeaInteractor3;  // world xyz, radius (0 = off)
 
@@ -55,9 +60,12 @@ Shader "Mimea/Foliage"
             uv1.y = lerp(uv1.y, 1.0 - uv1.y, _WindGltfUV);  // undo glTFast's V flip: phases as exported
             uv2.y = lerp(uv2.y, 1.0 - uv2.y, _WindGltfUV);
             float3 dirOS = TransformWorldToObjectDir(float3(_MimeaFlowDir.x, 0.0, _MimeaFlowDir.y), false);
+            float2 wd = dot(_MimeaWaterDir.xy, _MimeaWaterDir.xy) > 0.0 ? _MimeaWaterDir.xy : _MimeaFlowDir.xy;
+            float3 waterOS = TransformWorldToObjectDir(float3(wd.x, 0.0, wd.y), false);
             float3 pivot = TransformObjectToWorld(float3(0.0, 0.0, 0.0));
-            MimeaFlow_float(positionOS, normalOS, uv1, uv2, _MimeaPlant, _MimeaPlant2, pivot, dirOS, _MimeaWind, _MimeaWater,
-                            _MimeaWater2, _MimeaUseTime > 0.5 ? _MimeaTime : _Time.y, p);
+            float4 local = UNITY_ACCESS_INSTANCED_PROP(MimeaPerInstance, _MimeaLocal);
+            MimeaFlowLocal_float(positionOS, normalOS, uv1, uv2, _MimeaPlant, _MimeaPlant2, pivot, dirOS, waterOS, _MimeaWind,
+                                 _MimeaWater, _MimeaWater2, local, _MimeaUseTime > 0.5 ? _MimeaTime : _Time.y, p);
             MimeaPush_float(positionOS, p, _MimeaPlant, pivot, _MimeaInteractor0, _MimeaInteractor1, _MimeaInteractor2,
                             _MimeaInteractor3, p);
             return p;

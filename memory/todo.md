@@ -117,6 +117,8 @@ Legend:
 - [x] ~~Wind: per-vertex hierarchy weights in vertex colours~~ -> UV1 = branch bend weight (continuous across junctions) + limb phase, UV2 = leaf flutter + leaf phase, per-plant response in exports (WIND.md). Reason: vertex colours already carry AO and leaf tint.
 - [x] Blender: flow model as Geometry Nodes (`mimea_blender.flow_math`), glb/FBX/USD, matches the Python reference to 0.04 mm (2026-12-19).
 - [x] Wind interaction: 4 interactors (footsteps, vehicles, divers) in every engine (2026-12-19).
+- [x] Jenga Dunia integration, Mimea side (2026-12-19/20): `mimea info` (habitat depth ranges for 11 sea plants), `--portable` (race-safe), mimea-instances/mimea-weather v1 readers, per-plant local flow (wind, wind_dir, water, water_dir) in every engine, instanced meadows (Blender GN bands, Unreal HISM + custom data, Unity MimeaMeadowRenderer); contract `integrations/JENGA_DUNIA.md`; tested on JD's real fixtures.
+- [ ] Jenga Dunia: JD-side plugins (Blender/Unreal/Unity; Maya pending the owner's confirmation to the JD session) and JD docs are built in the JD session; Mimea re-tests its importers on JD's 10^5/10^6 fixtures when they come.
 - [ ] Wind: full pivot hierarchy (per-branch pivots, Pivot Painter style) for hero trees; multiple wind zones; vortices (L).
 - [x] Wind: watched on screen in Unity and Unreal through render captures (Unity Shader Graph sample: see above).
 - [x] Seasons (`deciduous`, `season`, `autumn_color`): turning per cell/leaf, leaf fall, recoloured photo textures.

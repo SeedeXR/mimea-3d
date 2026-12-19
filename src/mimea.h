@@ -141,6 +141,7 @@ struct Species {
     float elevation = 0.0f;    // lift the whole plant, metres (epiphytes, hanging Spanish moss)
     int medium = 0;            // what moves it: 0 air (wind), 1 water (waves and currents: seagrass, seaweed)
     float scatter_density = 0; // plants per m2 for `mimea scatter` (meadows); 0 = from height (~half a height apart)
+    float habitat_depth_min = -1, habitat_depth_max = -1;  // water depth range, m (sea plants; -1 = not known)
     float basal_spread = 0.0f; // scatter radius of basal leaves, metres (leaf litter)
     float bark_color[3] = {0.30f, 0.22f, 0.16f};
     float leaf_color[3] = {0.22f, 0.40f, 0.12f};

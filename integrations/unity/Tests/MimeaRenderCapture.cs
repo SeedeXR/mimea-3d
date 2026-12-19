@@ -5,6 +5,7 @@
 // differ between calm and storm and between the two moments (the wind moves the mesh on the GPU).
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -51,12 +52,58 @@ public static class MimeaRenderCapture
         return (float)(s / (3.0 * x.Length));
     }
 
+    // A `mimea scatter` meadow: the GameObject path (all plants placed) and the instanced renderer (draws, moves).
+    static void Meadow(string outDir)
+    {
+        var json = Directory.GetFiles(Plants, "*_meadow.json").FirstOrDefault();
+        if (json == null) return;
+        int n = MimeaMeadow.ReadRows(File.ReadAllText(json)).Count;
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+        MimeaMeadow.GameObjectLimit = 1000;
+        var a = MimeaMeadow.Import(json);
+        Check(a.transform.childCount == n, $"meadow GameObject path: {a.transform.childCount} of {n} plants placed");
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+        MimeaMeadow.GameObjectLimit = 0;
+        var root = MimeaMeadow.Import(json);
+        var mr = root.GetComponent<MimeaMeadowRenderer>();
+        Check(mr && mr.matrices.Length == n && mr.variants.Length > 0 && mr.variants.All(v => v.lods.Length > 0),
+              $"meadow instanced path: renderer with {(mr ? mr.matrices.Length : 0)} of {n} plants, {(mr ? mr.variants.Length : 0)} variants");
+        if (!mr) return;
+        var sun = new GameObject("Sun").AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.transform.rotation = Quaternion.Euler(50, -30, 0);
+        var weather = Object.FindFirstObjectByType<MimeaWeather>() ?? new GameObject("Weather").AddComponent<MimeaWeather>();
+        weather.overrideTime = true;
+        weather.sea = MimeaWeather.Sea.TidalChannel;
+        var cam = new GameObject("Camera").AddComponent<Camera>();
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.72f, 0.74f, 0.76f);
+        cam.transform.position = new Vector3(0, 0.6f, -1.4f);
+        cam.transform.LookAt(new Vector3(0, 0.15f, 0));
+        cam.nearClipPlane = 0.01f;
+        var rt = new RenderTexture(800, 600, 24) { antiAliasing = 4 };
+        var img = new Texture2D[2];
+        float[] times = { 2.0f, 6.0f };
+        for (int i = 0; i < 2; ++i)
+        {
+            weather.time = times[i];
+            weather.Apply();
+            img[i] = Render(cam, rt);
+            File.WriteAllBytes(Path.Combine(outDir, $"meadow_instanced_{i}.png"), img[i].EncodeToPNG());
+        }
+        var px = img[0].GetPixels32();
+        int lit = px.Count(p => System.Math.Abs(p.r - 184) + System.Math.Abs(p.g - 189) + System.Math.Abs(p.b - 194) > 30);
+        Check(lit > px.Length / 100, $"meadow instanced renderer draws the plants ({100f * lit / px.Length:F1}% of pixels)");
+        Check(Diff(img[0], img[1]) > 0.05f, $"meadow instanced renderer: two moments differ by {Diff(img[0], img[1]):F2}/255 (motion)");
+        rt.Release();
+    }
+
     public static void Capture()
     {
         string outDir = Arg("-mimeaOut") ?? "MimeaCapture";
         Directory.CreateDirectory(outDir);
         Debug.Log("[mimea] graphics " + SystemInfo.graphicsDeviceType + ", pipeline " + (GraphicsSettings.currentRenderPipeline ? GraphicsSettings.currentRenderPipeline.GetType().Name : "built-in"));
-        foreach (var model in Directory.GetFiles(Plants, "*.fbx").Where(f => !f.EndsWith("_ascii.fbx")).OrderBy(f => f))
+        foreach (var model in Directory.GetFiles(Plants, "*.fbx").Where(f => !f.EndsWith("_ascii.fbx") && !Regex.IsMatch(f, "_v[0-9]+\\.fbx$")).OrderBy(f => f))
         {
             string name = Path.GetFileNameWithoutExtension(model);
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
@@ -103,6 +150,7 @@ public static class MimeaRenderCapture
             Check(moments > 0.1f, $"{name}: two moments of {shots[1].Item1.TrimEnd('a', '_')} differ by {moments:F2}/255 (motion)");
             rt.Release();
         }
+        Meadow(outDir);
         Debug.Log(fails == 0 ? "[mimea] CAPTURE PASS" : $"[mimea] CAPTURE FAIL {fails}");
         EditorApplication.Exit(fails == 0 ? 0 : 1);
     }

@@ -82,6 +82,9 @@ def main():
         for p in a.presets.split(","):
             subprocess.run([a.mimea, REPO / "presets" / f"{p}.species", "-o", plants, "-f", "glb,fbx", "-t", PREFIX],
                            check=True, stdout=subprocess.DEVNULL)
+        if a.capture:  # a small meadow for the importer and the instanced renderer (MimeaRenderCapture)
+            subprocess.run([a.mimea, "scatter", REPO / "presets" / "marine" / "thalassia_hemprichii.species", "-o", plants,
+                            "-f", "glb,fbx", "--area", "1", "--max", "40", "-t", PREFIX], check=True, stdout=subprocess.DEVNULL)
         # The fbx references the same texture paths as the glb.
         for glb in plants.glob("*.glb"):
             for uri in glb_images(glb):

@@ -105,8 +105,11 @@ float3 pm = float3(Position.x, Position.z, Position.y) * 0.01;
 float3 nm = normalize(float3(Normal.x, Normal.z, Normal.y) + 1e-6);
 float3 piv = float3(Pivot.x, Pivot.z, Pivot.y) * 0.01;
 float2 d = float2(FlowDir.x, FlowDir.y);
+float2 dw = dot(WaterDir.xy, WaterDir.xy) > 0.0 ? WaterDir.xy : d;  // the current's direction (default: with the wind)
+float4 wv = float4(d, Wind.x, Wind.y), wa = float4(dw, Water.x, Water.y);
+F.localize(wv, wa, Local);  // per-instance terrain/water conditions (HISM custom data 0-3; (1, 0, 1, 0) when absent)
 float3 q = F.run(pm, nm, float2(UV1.x, 1.0 - UV1.y), float2(UV2.x, 1.0 - UV2.y), Plant, Plant2, piv,
-                 float4(d, Wind.x, Wind.y), float4(d, Water.x, Water.y), float4(Water.z, Water.w, 0.0, 0.0), Time);
+                 wv, wa, float4(Water.z, Water.w, 0.0, 0.0), Time);
 float4 its[4] = { I0, I1, I2, I3 };
 for (int k = 0; k < 4; ++k)  // interactors: Unreal world cm (X, Y, Z, radius) -> Mimea frame metres
     q = F.push(q, pm, piv, Plant.y, float4(its[k].x, its[k].z, its[k].y, its[k].w) * 0.01);
@@ -130,10 +133,11 @@ def ensure_collection(path=FLOW_DIR):
     Blueprints change these at runtime (Set Vector Parameter Value on the collection)."""
     mpc = _load_or_create(MPC, path, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
     have = {str(v.get_editor_property("parameter_name")) for v in mpc.get_editor_property("vector_parameters")}
-    if have != {"FlowDirection", "Wind", "Water", "TimeControl", "Interactor0", "Interactor1", "Interactor2", "Interactor3"}:
+    if have != {"FlowDirection", "WaterDirection", "Wind", "Water", "TimeControl", "Interactor0", "Interactor1", "Interactor2",
+                "Interactor3"}:
         ub, L = wave_at_bed(*SEA_STATES["Reef flat"][:3])
         vs = []
-        for n, c in (("FlowDirection", (1, 0, 0, 0)), ("Wind", (beaufort_speed(4), 0.3, 0, 0)),
+        for n, c in (("FlowDirection", (1, 0, 0, 0)), ("WaterDirection", (0, 0, 0, 0)), ("Wind", (beaufort_speed(4), 0.3, 0, 0)),
                      ("Water", (SEA_STATES["Reef flat"][3], ub, SEA_STATES["Reef flat"][1], L)),
                      ("TimeControl", (0, 0, 0, 0)),
                      ("Interactor0", (0, 0, 0, 0)), ("Interactor1", (0, 0, 0, 0)),
@@ -157,11 +161,12 @@ def _set_mpc(name, value):
     _EAL.save_loaded_asset(mpc)
 
 
-def set_wind(beaufort=4, direction_deg=0.0, gustiness=0.3):
-    """Editor default weather: Beaufort force 0..12, direction the wind blows toward (degrees from +X toward +Y)."""
+def set_wind(beaufort=4, direction_deg=0.0, gustiness=0.3, speed_mps=None):
+    """Editor default weather: Beaufort force 0..12 (or speed_mps), direction the wind blows toward (degrees from +X
+    toward +Y)."""
     a = math.radians(direction_deg)
     _set_mpc("FlowDirection", (math.cos(a), math.sin(a), 0, 0))
-    _set_mpc("Wind", (beaufort_speed(beaufort), gustiness, 0, 0))
+    _set_mpc("Wind", (beaufort_speed(beaufort) if speed_mps is None else float(speed_mps), gustiness, 0, 0))
 
 
 def set_time(seconds=None):
@@ -177,13 +182,28 @@ def set_interactors(spheres=()):
         _set_mpc("Interactor%d" % k, tuple(spheres[k]) if k < len(spheres) else (0, 0, 0, 0))
 
 
-def set_sea(state="Reef flat", wave_height=None, period=None, depth=None, current=None):
-    """Underwater plants: a named East African scenario, or your own wave height/period/depth/current."""
+def set_sea(state="Reef flat", wave_height=None, period=None, depth=None, current=None, current_direction_deg=None):
+    """Underwater plants: a named East African scenario, or your own wave height/period/depth/current; the current
+    flows toward current_direction_deg (degrees from +X toward +Y; None = with the wind)."""
     h, T, d, c = SEA_STATES[state]
     h, T, d, c = [x if y is None else y for x, y in ((h, wave_height), (T, period), (d, depth), (c, current))]
     ub, L = wave_at_bed(h, T, d)
     _set_mpc("Water", (c, ub, T, L))
+    ca = None if current_direction_deg is None else math.radians(current_direction_deg)
+    _set_mpc("WaterDirection", (0, 0, 0, 0) if ca is None else (math.cos(ca), math.sin(ca), 0, 0))
     return ub, L
+
+
+def load_weather(path):
+    """Apply a `mimea-weather` v1 file (Jenga Dunia). Its directions are in the Mimea frame (from +x toward +z), which
+    is Unreal's from +X toward +Y, so the angles carry over unchanged."""
+    w = json.load(open(path))
+    wind, sea = w.get("wind", {}), w.get("sea", {})
+    set_wind(speed_mps=wind.get("speed_mps", beaufort_speed(4)), direction_deg=float(wind.get("toward_deg", 0.0)),
+             gustiness=float(wind.get("gustiness", 0.3)))
+    if sea:
+        return set_sea(wave_height=sea.get("wave_height_m"), period=sea.get("period_s"), depth=sea.get("depth_m"),
+                       current=sea.get("current_mps"), current_direction_deg=sea.get("current_toward_deg"))
 
 
 def _expr(mat, cls, x, y, **props):
@@ -210,7 +230,7 @@ def _flow_graph(mat, mpc, code=None):
     c = _expr(mat, unreal.MaterialExpressionCustom, -700, 600, code=code or flow_code(),
               output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     names = ("Position", "Normal", "UV1", "UV2", "Pivot", "FlowDir", "Wind", "Water", "Plant", "Plant2", "Time",
-             "I0", "I1", "I2", "I3")
+             "I0", "I1", "I2", "I3", "Local", "WaterDir")
     ins = []
     for n in names:
         ci = unreal.CustomInput()
@@ -237,6 +257,12 @@ def _flow_graph(mat, mpc, code=None):
                 transform_type=WORLD.TRANSFORM_LOCAL)
     _wire(fd3, "", fdl, "")
     wind, water = coll("Wind", 880), coll("Water", 960)
+    wd = coll("WaterDirection", 840)
+    wd3 = _expr(mat, unreal.MaterialExpressionComponentMask, -1400, 840, r=True, g=True, b=True, a=False)
+    _wire(wd, "", wd3, "")
+    wdl = _expr(mat, unreal.MaterialExpressionTransform, -1300, 840, transform_source_type=LOCAL.TRANSFORMSOURCE_WORLD,
+                transform_type=WORLD.TRANSFORM_LOCAL)
+    _wire(wd3, "", wdl, "")
     plant = _expr(mat, unreal.MaterialExpressionVectorParameter, -1300, 1040, parameter_name="MimeaPlant",
                   default_value=unreal.LinearColor(0, 10, 0.5, 30))
     plant2 = _expr(mat, unreal.MaterialExpressionVectorParameter, -1300, 1120, parameter_name="MimeaPlant2",
@@ -255,10 +281,25 @@ def _flow_graph(mat, mpc, code=None):
         return a
 
     plant, plant2 = rgba(plant, 1040), rgba(plant2, 1120)
+
+    def custom(index, default, y):  # per-instance custom data (HISM), default for plain meshes
+        e = _expr(mat, unreal.MaterialExpressionPerInstanceCustomData, -1500, y, data_index=index)
+        e.set_editor_property("const_default_value", default)
+        return e
+
+    loc2 = _expr(mat, unreal.MaterialExpressionAppendVector, -1300, 1700)
+    _wire(custom(0, 1.0, 1680), "", loc2, "A")
+    _wire(custom(1, 0.0, 1720), "", loc2, "B")
+    loc3 = _expr(mat, unreal.MaterialExpressionAppendVector, -1300, 1780)
+    _wire(custom(2, 1.0, 1760), "", loc3, "A")
+    _wire(custom(3, 0.0, 1800), "", loc3, "B")
+    local = _expr(mat, unreal.MaterialExpressionAppendVector, -1150, 1740)  # (wind, wind_dir, water, water_dir)
+    _wire(loc2, "", local, "A")
+    _wire(loc3, "", local, "B")
     for node, pin in ((pos, "Position"), (nloc, "Normal"), (uv1, "UV1"), (uv2, "UV2"), (piv, "Pivot"), (fdl, "FlowDir"),
                       (wind, "Wind"), (water, "Water"), (plant, "Plant"), (plant2, "Plant2"), (tm, "Time"),
                       (coll("Interactor0", 1360), "I0"), (coll("Interactor1", 1440), "I1"),
-                      (coll("Interactor2", 1520), "I2"), (coll("Interactor3", 1600), "I3")):
+                      (coll("Interactor2", 1520), "I2"), (coll("Interactor3", 1600), "I3"), (local, "Local"), (wdl, "WaterDir")):
         _wire(node, "", c, pin)
     tr = _expr(mat, unreal.MaterialExpressionTransform, -400, 600, transform_source_type=LOCAL.TRANSFORMSOURCE_LOCAL,
                transform_type=WORLD.TRANSFORM_WORLD)
@@ -383,28 +424,77 @@ def import_plant(path, dest="/Game/Mimea", screen_sizes=SCREEN_SIZES):
     return paths
 
 
-def import_meadow(path, dest="/Game/Mimea", folder=None):
-    """Place a `mimea scatter` meadow (<name>_meadow.json, FBX variants next to it) in the open level: each variant
-    is imported once with import_plant, then one StaticMeshActor per instance (Mimea x, z metres -> Unreal X, Y cm)
-    in the World Outliner folder `folder`. Every actor has its own world position, so gusts and waves roll across.
-    ponytail: one actor per plant (fine for hundreds); use Foliage / HISM for tens of thousands."""
+def read_instances(path):
+    """A `mimea-instances` v1 file (Jenga Dunia, `mimea scatter`) or a legacy meadow file as (meta, rows): every row
+    a dict by column name with defaults wind 1, wind_dir 0, water 1, water_dir 0, y 0 (Mimea frame, metres)."""
     meta = json.load(open(path))
-    base = os.path.dirname(os.path.abspath(path))
+    cols = meta.get("columns") or ["variant", "x", "z", "yaw", "scale"]
+    defaults = {"y": 0.0, "wind": 1.0, "wind_dir": 0.0, "water": 1.0, "water_dir": 0.0}
+    rows = []
+    for r in meta["instances"]:
+        d = dict(defaults, **dict(zip(cols, r)))
+        d["variant"] = int(d["variant"])
+        rows.append(d)
+    return meta, rows
+
+
+def import_meadow(path, dest="/Game/Mimea", label=None):
+    """Place a `mimea-instances` file (Jenga Dunia world vegetation or `mimea scatter`) in the open level: each
+    variant (<assets_dir>/<v>.fbx) is imported once with import_plant, then one actor with a hierarchical instanced
+    static mesh per variant holds its plants (Mimea x, y, z metres -> Unreal X, Z, Y cm; tilted to the ground normal
+    when the file has one). Per instance, custom data 0-3 = (wind, wind_dir, water, water_dir): the flow material
+    reads them, so every plant gets its own terrain wind and water. Honours cull_m and cast_shadows; a `mimea-weather`
+    file beside it (<name>_weather.json or weather.json) sets the weather. Returns the actors."""
+    meta, rows = read_instances(path)
+    base = os.path.join(os.path.dirname(os.path.abspath(path)), meta.get("assets_dir", "."))
     meshes = []
     for v in meta["variants"]:
-        sm = next((_EAL.load_asset(str(p)) for p in import_plant(os.path.join(base, v + ".fbx"), dest + "/" + meta["name"])
-                   if isinstance(_EAL.load_asset(str(p)), unreal.StaticMesh)), None)
+        sm = None
+        for p in import_plant(os.path.join(base, v + ".fbx"), dest + "/" + meta["name"]):
+            a = _EAL.load_asset(str(p))
+            if isinstance(a, unreal.StaticMesh):
+                sm = a
         meshes.append(sm)
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    subs = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+    lib = unreal.SubobjectDataBlueprintFunctionLibrary
     actors = []
-    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    for k, (vi, x, z, yaw, s) in enumerate(meta["instances"]):
-        if meshes[vi] is None:
+    for vi, sm in enumerate(meshes):
+        mine = [r for r in rows if r["variant"] == vi]
+        if sm is None or not mine:
             continue
-        a = sub.spawn_actor_from_object(meshes[vi], unreal.Vector(x * 100.0, z * 100.0, 0.0),
-                                        unreal.Rotator(0.0, 0.0, math.degrees(yaw)))
-        a.set_actor_scale3d(unreal.Vector(s, s, s))
-        a.set_actor_label("%s_%04d" % (meta["name"], k))
-        a.set_folder_path(folder or (meta["name"] + "_meadow"))
-        actors.append(a)
-    unreal.log("mimea: meadow %s: %d plants" % (meta["name"], len(actors)))
+        actor = eas.spawn_actor_from_class(unreal.Actor, unreal.Vector(0, 0, 0))
+        actor.set_actor_label("%s_%s" % (label or meta["name"], meta["variants"][vi]))
+        root = subs.k2_gather_subobject_data_for_instance(actor)[0]
+        handle, _ = subs.add_new_subobject(unreal.AddNewSubobjectParams(
+            parent_handle=root, new_class=unreal.HierarchicalInstancedStaticMeshComponent))
+        hism = lib.get_object(lib.get_data(handle))
+        hism.set_static_mesh(sm)
+        hism.set_num_custom_data_floats(4)
+
+        def xf(r):
+            loc = unreal.Vector(r["x"] * 100.0, r["z"] * 100.0, r["y"] * 100.0)
+            yaw = unreal.Rotator(0.0, 0.0, math.degrees(r["yaw"]))
+            if "ny" in r:  # tilt the plant's up axis to the ground normal
+                up = unreal.Vector(r["nx"], r["nz"], r["ny"])
+                yaw = unreal.MathLibrary.make_rot_from_zx(up, unreal.MathLibrary.get_forward_vector(yaw))
+            return unreal.Transform(location=loc, rotation=yaw, scale=[r["scale"]] * 3)
+
+        first = hism.get_instance_count()
+        hism.add_instances([xf(r) for r in mine], False, True)
+        for k, r in enumerate(mine):
+            for c, key in enumerate(("wind", "wind_dir", "water", "water_dir")):
+                hism.set_custom_data_value(first + k, c, float(r.get(key, 1.0 if key in ("wind", "water") else 0.0)), False)
+        if meta.get("cast_shadows") is False:
+            hism.set_cast_shadow(False)
+        if meta.get("cull_m"):
+            cm = int(float(meta["cull_m"]) * 100)
+            hism.set_cull_distances(int(cm * 0.8), cm)
+        actors.append(actor)
+    folder = os.path.dirname(os.path.abspath(path))
+    for wf in (os.path.join(folder, meta["name"] + "_weather.json"), os.path.join(folder, "weather.json")):
+        if os.path.exists(wf):
+            load_weather(wf)
+            break
+    unreal.log("mimea: meadow %s: %d plants in %d instanced meshes" % (meta["name"], len(rows), len(actors)))
     return actors

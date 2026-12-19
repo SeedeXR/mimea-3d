@@ -130,6 +130,7 @@ if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_FOUND)
     add_test(NAME mcp_e2e COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_mcp.py $<TARGET_FILE:mimea>)
+    add_test(NAME cli_portable COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_cli_portable.py $<TARGET_FILE:mimea>)
     # Optional: the Blender wind integration, only where Blender is installed
     find_program(BLENDER_EXECUTABLE NAMES blender Blender PATHS /Applications/Blender.app/Contents/MacOS)
     if(BLENDER_EXECUTABLE)

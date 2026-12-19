@@ -109,6 +109,13 @@ vec3 flow(vec3 p, vec3 n, vec2 uv1, vec2 uv2, vec4 plant, vec4 plant2, vec3 pivo
     r.y = max(r.y, min(p0.y, 0.0));  // never through the ground
     return r;
 }
+void localize(inout vec4 wind, inout vec4 water, vec4 local) {  // MimeaFlowCore::localize
+    float c = cos(local.y), s = sin(local.y), cw = cos(local.w), sw = sin(local.w);
+    wind.xy = vec2(c * wind.x - s * wind.y, s * wind.x + c * wind.y);
+    water.xy = vec2(cw * water.x - sw * water.y, sw * water.x + cw * water.y);
+    wind.z *= local.x;
+    water.zw *= local.z;
+}
 vec3 push(vec3 q, vec3 p0, vec3 pivot, float H, vec4 it) {  // MimeaFlowCore::push
     vec3 wp = pivot + p0;
     vec2 d = wp.xz - it.xz;

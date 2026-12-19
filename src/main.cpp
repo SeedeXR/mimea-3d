@@ -20,6 +20,7 @@
 #include <psapi.h>
 #else
 #include <sys/resource.h>
+#include <unistd.h>
 #endif
 
 namespace {
@@ -52,6 +53,7 @@ int usage(int code) {
         "  -s, --seed N         override the preset seed\n"
         "  -n, --name NAME      override the plant name (file names and node names)\n"
         "  -t, --texture-root P prefix for texture paths written into materials (e.g. ../datasets/)\n"
+        "      --portable       copy the dataset textures it uses into the output folder (self-contained export)\n"
         "      --json           print a machine-readable report on stdout\n"
         "      --log-level L    trace|debug|info|warn|error|off (default: warn)\n"
         "      --log-file PATH  append log lines to PATH\n"
@@ -61,7 +63,8 @@ int usage(int code) {
         "  mimea verify <preset> [-o DIR] [-f formats] [-t texture-root] [--max-tris N] [--max-glb-mb X]\n"
         "               [--max-ms X] [--max-rss-mb X] [--json]   exit 0 = all checks pass, 3 = a check failed\n"
         "  mimea batch <dir|preset...> [-o out] [-f formats] [-j threads] [-r] [--json]\n"
-        "  mimea scatter <preset> [-o out] [-f formats] [--area m] [--density per_m2] [--variants K]   meadows, stands\n",
+        "  mimea scatter <preset> [-o out] [-f formats] [--area m] [--density per_m2] [--variants K]   meadows, stands\n"
+        "  mimea info <preset> --json   height, triangles, wind response and habitat (for world builders)\n",
         kVersion);
     return code;
 }
@@ -107,6 +110,66 @@ std::string auto_texture_root(const std::string& preset, const std::string& out_
         if (d == d.parent_path()) break;
     }
     return {};
+}
+
+// --portable: copy every dataset texture the plant uses into out_dir (same relative paths, e.g.
+// textures/leaves/eztree/oak.png), so the export folder is self-contained and works on any machine (world builders,
+// asset libraries). The datasets come from MIMEA_DATASETS, else the nearest datasets/ above the preset, else
+// ~/Documents/Mimea/datasets. Call before build_model with no texture root.
+bool copy_textures_portable(mimea::Species& sp, const std::string& preset, const std::string& out_dir, std::string& err) {
+    std::error_code ec;
+    fs::path ds;
+    if (const char* e = std::getenv("MIMEA_DATASETS"); e && *e) ds = e;
+    if (ds.empty())
+        for (fs::path d = fs::weakly_canonical(fs::absolute(preset, ec), ec).parent_path(); !d.empty(); d = d.parent_path()) {
+            if (fs::is_directory(d / "datasets", ec)) { ds = d / "datasets"; break; }
+            if (d == d.parent_path()) break;
+        }
+    if (ds.empty())
+        if (const char* h = std::getenv(
+#ifdef _WIN32
+                "USERPROFILE"
+#else
+                "HOME"
+#endif
+                ))
+            ds = fs::path(h) / "Documents" / "Mimea" / "datasets";
+    for (std::string* t : mimea::texture_paths(sp)) {
+        if (t->empty()) continue;
+        if (t->rfind("proprietary/", 0) == 0) {  // local PlantFactory library (EULA: local use only): never copied
+            MIMEA_LOG_WARN("--portable: %s is local-only PlantFactory content and is not copied", t->c_str());
+            continue;
+        }
+        const fs::path src = ds / *t, dst = fs::path(out_dir) / *t;
+        if (!fs::exists(src, ec)) {
+            MIMEA_LOG_WARN("--portable: %s not in %s", t->c_str(), ds.string().c_str());
+            continue;
+        }
+        fs::create_directories(dst.parent_path(), ec);
+        ec.clear();
+        // Idempotent and race-safe (world builders export variants in parallel into one folder, and re-export):
+        // an existing copy of the same size is kept; otherwise copy to a unique temporary name beside it and
+        // rename over the destination (atomic replace on POSIX and Windows), so concurrent writers all succeed.
+        if (fs::exists(dst, ec) && fs::file_size(dst, ec) == fs::file_size(src, ec) && !ec) continue;
+        ec.clear();
+        static std::atomic<unsigned> counter{0};
+        const fs::path tmp = dst.string() + ".tmp." + std::to_string(
+#ifdef _WIN32
+            uint64_t(GetCurrentProcessId())
+#else
+            uint64_t(getpid())
+#endif
+            ) + "." + std::to_string(counter++);
+        fs::copy_file(src, tmp, fs::copy_options::overwrite_existing, ec);
+        if (!ec) fs::rename(tmp, dst, ec);
+        if (ec) {
+            std::error_code ignore;
+            fs::remove(tmp, ignore);
+            if (fs::exists(dst, ignore) && fs::file_size(dst, ignore) == fs::file_size(src, ignore)) continue;  // another writer won
+            return err = "cannot copy " + src.string() + ": " + ec.message(), false;
+        }
+    }
+    return true;
 }
 
 void apply_texture_root(mimea::Species& sp, const std::string& root) {
@@ -486,6 +549,46 @@ int cmd_batch(int argc, char** argv) {
     return failed ? 1 : 0;
 }
 
+// mimea info <preset> [--json]: what a world builder needs to place the species, without writing meshes: height,
+// triangles per LOD, wind response, habitat (integrations/JENGA_DUNIA.md).
+int cmd_info(int argc, char** argv) {
+    std::string preset;
+    for (int i = 2; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--json") continue;  // JSON is the only output
+        if (!a.empty() && a[0] != '-' && preset.empty()) preset = a;
+        else return std::fprintf(stderr, "error: bad info argument %s\n", a.c_str()), 2;
+    }
+    if (preset.empty()) return std::fprintf(stderr, "usage: mimea info <preset.species> [--json]\n"), 2;
+    mimea::Species sp;
+    std::string err;
+    if (!mimea::load_species(preset, sp, err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
+    const mimea::Model m = mimea::build_model(sp, 4);
+    std::string tris;
+    for (size_t i = 0; i < m.lods.size(); ++i) {
+        size_t t = 0;
+        for (const mimea::Part& p : m.lods[i]) t += p.triangle_count();
+        tris += (i ? "," : "") + std::to_string(t);
+    }
+    std::string habitat = std::string("{\"medium\":\"") + (sp.medium == 1 ? "water" : "air") + "\"";
+    if (sp.habitat_depth_min >= 0 || sp.habitat_depth_max >= 0) {
+        char b[96];
+        auto num = [](float v) {
+            char t[32];
+            std::snprintf(t, sizeof t, "%g", double(v));
+            return v >= 0 ? std::string(t) : std::string("null");
+        };
+        std::snprintf(b, sizeof b, ",\"depth_m\":[%s,%s]", num(sp.habitat_depth_min).c_str(), num(sp.habitat_depth_max).c_str());
+        habitat += b;
+    }
+    habitat += "}";
+    std::printf("{\"name\":\"%s\",\"generator\":\"mimea %s\",\"seed\":%llu,\"height_m\":%.4g,\"triangles\":[%s],"
+                "\"scatter_density\":%.4g,\"wind\":%s,\"habitat\":%s}\n",
+                sp.name.c_str(), kVersion, (unsigned long long)sp.seed, double(m.wind.height), tris.c_str(),
+                double(mimea::default_density(sp, m.wind.height)), mimea::wind_json(m.wind).c_str(), habitat.c_str());
+    return 0;
+}
+
 // mimea scatter <preset> [-o out] [-f formats] [--area SIDE] [--density PER_M2] [--variants K] [--max N] [-t root]
 // [--json]: K seed variants of the plant (exported like single plants, named <name>_v<i>) and <name>_meadow.json with
 // blue-noise placements over a SIDE x SIDE m square centred on the origin. Engine scripts turn the placements into
@@ -495,12 +598,13 @@ int cmd_scatter(int argc, char** argv) {
     float area = 4.0f, density = 0;
     int variants = 3, lods = 4;
     size_t max_count = 20000;
-    bool json = false, have_root = false;
+    bool json = false, have_root = false, portable = false;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
         auto value = [&]() -> const char* { return i + 1 < argc ? argv[++i] : nullptr; };
         const char* v = nullptr;
         if (a == "--json") json = true;
+        else if (a == "--portable") portable = true;
         else if ((a == "-o" || a == "--out") && (v = value())) out_dir = v;
         else if ((a == "-f" || a == "--formats") && (v = value())) formats = v;
         else if ((a == "-t" || a == "--texture-root") && (v = value())) texture_root = v, have_root = true;
@@ -518,7 +622,14 @@ int cmd_scatter(int argc, char** argv) {
     mimea::Species sp;
     std::string err;
     if (!mimea::load_species(preset, sp, err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
-    if (!have_root) texture_root = auto_texture_root(preset, out_dir);
+    if (portable) {
+        std::error_code ec;
+        fs::create_directories(out_dir, ec);
+        if (!copy_textures_portable(sp, preset, out_dir, err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
+        texture_root.clear();
+    } else if (!have_root) {
+        texture_root = auto_texture_root(preset, out_dir);
+    }
     apply_texture_root(sp, texture_root);
     std::vector<std::string> files, names;
     float height = 1;
@@ -536,12 +647,13 @@ int cmd_scatter(int argc, char** argv) {
     const std::string path = (fs::path(out_dir) / (sp.name + "_meadow.json")).string();
     FILE* o = std::fopen(path.c_str(), "w");
     if (!o) return std::fprintf(stderr, "error: cannot write %s\n", path.c_str()), 1;
-    std::fprintf(o, "{\"name\":\"%s\",\"generator\":\"mimea %s\",\"area\":%g,\"density\":%g,\"variants\":[", sp.name.c_str(), kVersion,
-                 double(area), double(density));
+    // mimea-instances v1 (integrations/JENGA_DUNIA.md): Mimea frame (Y up, metres), yaw in radians.
+    std::fprintf(o, "{\"format\":\"mimea-instances\",\"version\":1,\"name\":\"%s\",\"generator\":\"mimea %s\",\"area\":%g,"
+                    "\"density\":%g,\"assets_dir\":\".\",\"variants\":[", sp.name.c_str(), kVersion, double(area), double(density));
     for (size_t k = 0; k < names.size(); ++k) std::fprintf(o, "%s\"%s\"", k ? "," : "", names[k].c_str());
-    std::fprintf(o, "],\"instances\":[");  // [variant, x, z, yaw radians, scale]: Mimea frame, Y up, metres
+    std::fprintf(o, "],\"columns\":[\"variant\",\"x\",\"y\",\"z\",\"yaw\",\"scale\",\"wind\",\"wind_dir\",\"water\"],\"instances\":[");
     for (size_t k = 0; k < pts.size(); ++k)
-        std::fprintf(o, "%s[%d,%.4f,%.4f,%.4f,%.4f]", k ? "," : "", pts[k].variant, double(pts[k].x), double(pts[k].z),
+        std::fprintf(o, "%s[%d,%.4f,0,%.4f,%.4f,%.4f,1,0,1]", k ? "," : "", pts[k].variant, double(pts[k].x), double(pts[k].z),
                      double(pts[k].yaw), double(pts[k].scale));
     std::fprintf(o, "]}\n");
     if (std::fclose(o) != 0) return std::fprintf(stderr, "error: cannot write %s\n", path.c_str()), 1;
@@ -561,6 +673,7 @@ int cmd_scatter(int argc, char** argv) {
 int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "batch") == 0) return cmd_batch(argc, argv);
     if (argc > 1 && std::strcmp(argv[1], "scatter") == 0) return cmd_scatter(argc, argv);
+    if (argc > 1 && std::strcmp(argv[1], "info") == 0) return cmd_info(argc, argv);
     if (argc > 1 && (std::strcmp(argv[1], "render") == 0 || std::strcmp(argv[1], "verify") == 0)) {
         for (int i = 2; i + 1 < argc; ++i)  // shared logging flags
             if (std::strcmp(argv[i], "--log-level") == 0) {
@@ -575,7 +688,7 @@ int main(int argc, char** argv) {
     std::string preset, out_dir = "out", formats = "glb", name, texture_root;
     int lods = 4;
     long long seed = -1;
-    bool json = false;
+    bool json = false, portable = false;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         auto value = [&]() -> const char* { return i + 1 < argc ? argv[++i] : nullptr; };
@@ -584,6 +697,7 @@ int main(int argc, char** argv) {
         if (a == "-v" || a == "--version") return std::printf("mimea %s (fbx: %s)\n", kVersion, mimea::fbx_available() ? "yes" : "no"), 0;
         if (a == "--licenses") return std::printf("Mimea %s - Apache-2.0\n%s\n", kVersion, mimea::fbx_notice()), 0;
         if (a == "--json") json = true;
+        else if (a == "--portable") portable = true;
         else if (a == "--log-level" && (v = value())) {
             mimea::LogLevel lvl;
             if (!mimea::parse_log_level(v, lvl)) return std::fprintf(stderr, "error: bad --log-level '%s'\n", v), 2;
@@ -617,6 +731,12 @@ int main(int argc, char** argv) {
         sp.name = name;
     }
 
+    if (portable) {
+        if (!texture_root.empty()) return std::fprintf(stderr, "error: --portable and -t do not mix (textures are copied beside the model)\n"), 2;
+        std::error_code ec;
+        fs::create_directories(out_dir, ec);
+        if (!copy_textures_portable(sp, preset, out_dir, err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
+    }
     for (std::string* t : mimea::texture_paths(sp))
         if (!t->empty()) *t = texture_root + *t;
 

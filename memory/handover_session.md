@@ -4,6 +4,15 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1s: 2026-12-20 (request: Mimea plugin for Jenga Dunia, terrain-aware wind on real weather, JD plugins for Blender/Maya/Unreal/Unity, detailed docs with pictures for both)
+
+- Coordinated with the jenga-dunia session (both sessions autonomous): contract `integrations/JENGA_DUNIA.md` (JSON over CLI; glTF frame; toward_deg conventions; mimea-instances v1 with columns by name incl. water_dir; mimea-weather v1; cull_m, cast_shadows). JD builds the `terrain.mimea` op (MicroMet terrain exposure, Airy water, writers) and its engine plugins; Maya for JD waits for the owner's direct confirmation to that session.
+- Mimea side: `mimea info` (+ habitat_depth_min/max params from research), `--portable` (self-contained exports; race-safe copy for parallel variants; never copies PlantFactory content), localize() in the shader core (all engines), Blender v1 reader + GN banded instancing (35,832 JD plants: 5.1 s, 0.84 GB), Unreal HISM import with 4 custom data floats, Unity MimeaMeadowRenderer (RenderMeshInstanced, per-plant LOD) + GameObject path, weather files in all three, Blender datasets preference.
+- Docs: `docs/user/` (14 pages + jenga-dunia.md, 33 pictures, `scripts/make_docs_images.py`), written by a parallel worker and spot-checked.
+- Verified: ctest 14/14 (new cli_portable), Blender wind test (exact, instanced, interactor, local factors vs reference), Unreal 223 checks, Unity 267 checks, JD Small fixture rendered in Blender with textures; 8 parallel --portable exports into one folder: 0 failures.
+
+---
+
 ## Session 1r: 2026-12-19 22:30:00 to 00:30:00 (request: "check todo what's remaining and finish them")
 
 ### Done

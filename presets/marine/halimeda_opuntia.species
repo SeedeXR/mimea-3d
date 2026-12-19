@@ -23,6 +23,7 @@ leaf_color_var = 0.45
 bark_color = 0.62 0.66 0.48
 seed = 130
 medium = 1
+habitat_depth_max = 44
 bark_gen = 1
 bark_pattern = 1
 bark_color2 = 0.279 0.297 0.216

@@ -124,6 +124,18 @@ struct MimeaFlowCore {
         return r;
     }
 
+    // Local conditions of one plant (terrain wind exposure, valley channelling, water depth; written per instance
+    // by Jenga Dunia, integrations/JENGA_DUNIA.md): local = (wind speed factor, wind direction offset in radians,
+    // water speed factor, water (current) direction offset in radians). (1, 0, 1, 0) = the world weather unchanged.
+    // Call before run().
+    void localize(inout float4 wind, inout float4 water, float4 local) {
+        float c = cos(local.y), s = sin(local.y), cw = cos(local.w), sw = sin(local.w);
+        wind.xy = float2(c * wind.x - s * wind.y, s * wind.x + c * wind.y);
+        water.xy = float2(cw * water.x - sw * water.y, sw * water.x + cw * water.y);
+        wind.z *= local.x;
+        water.zw *= local.z;
+    }
+
     // Interaction (footsteps, vehicles, a boat or diver in a seagrass bed): an interactor at it.xyz (world, Mimea
     // frame, metres) with radius it.w (0 = off) pushes plants aside: outward, more toward the tips, up to 80% of the
     // radius, sinking to keep their length. q = the moved vertex from run(), p0 = its rest position, H = plant height.

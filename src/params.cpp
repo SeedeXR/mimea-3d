@@ -65,6 +65,8 @@ std::vector<ParamInfo> build() {
         F("elevation", "Crown", "Elevation", "Lift the plant, metres (epiphytes, hanging moss)", &S::elevation, -kAny, kAny, 0, 10),
         I("medium", "Crown", "Under water", "What moves it: 0 air (wind), 1 water (waves, currents)", &S::medium, 0, 1, 1),
         F("scatter_density", "Crown", "Scatter density", "Plants per m2 for meadows (mimea scatter); 0 = from height", &S::scatter_density, 0, 10000, 0, 100),
+        F("habitat_depth_min", "Crown", "Depth min", "Shallowest water it grows in, m (-1 = not known)", &S::habitat_depth_min, -1, 11000, -1, 100),
+        F("habitat_depth_max", "Crown", "Depth max", "Deepest water it grows in, m (-1 = not known)", &S::habitat_depth_max, -1, 11000, -1, 100),
         I("prop_roots", "Crown", "Prop roots", "Stilt roots arching to the ground (mangrove)", &S::prop_roots, 0, 64, 32),
         F("prop_root_height", "Crown", "Root height", "Highest root origin, fraction of trunk", &S::prop_root_height, -kAny, kAny, 0, 1),
         I("ribs", "Crown", "Ribs", "Ribbed stems (cacti)", &S::ribs, 0, 64, 32),

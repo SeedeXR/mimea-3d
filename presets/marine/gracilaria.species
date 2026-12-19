@@ -15,6 +15,7 @@ leaves_per_stem = 0
 bark_color = 0.42 0.14 0.16
 seed = 133
 medium = 1
+habitat_depth_max = 20
 bark_gen = 1
 bark_pattern = 1
 bark_color2 = 0.189 0.063 0.072

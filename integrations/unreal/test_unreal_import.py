@@ -156,6 +156,13 @@ def check_flow(expected, dest):
         mimea_unreal._flow_graph(mat, mimea_unreal.ensure_collection(), mimea_unreal.flow_code().replace("return", "retrun"))
         errors = list(MEL.recompile_material(mat))
         check(len(errors) > 0, "broken flow Custom node reports errors (%d)" % len(errors))
+    if expected and expected[0].get("meadow"):  # import_meadow: one HISM per variant, every plant once
+        meta, rows = mimea_unreal.read_instances(expected[0]["meadow"])
+        actors = mimea_unreal.import_meadow(expected[0]["meadow"], "/Game/MimeaMeadowTest")
+        comps = [a.get_component_by_class(unreal.HierarchicalInstancedStaticMeshComponent) for a in actors]
+        total = sum(c.get_instance_count() for c in comps if c)
+        check(total == len(rows) and all(c and c.get_editor_property("num_custom_data_floats") == 4 for c in comps),
+              "meadow: %d of %d plants in %d HISMs with 4 custom data floats" % (total, len(rows), len(comps)))
     ub, L = mimea_unreal.set_sea("Reef flat")
     check(abs(ub - 0.37) < 0.02 and 25 < L < 35, "reef flat: orbital %.3f m/s, wavelength %.1f m (research 0.37)" % (ub, L))
     for e in expected:

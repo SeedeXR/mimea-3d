@@ -123,6 +123,10 @@ def main():
             e["fbx"] = str(exports / (base + ".fbx"))
             e["meta"] = str(exports / (base + ".mimea.json"))
             expected.append(e)
+        # A small meadow for import_meadow (HISM per variant, per-instance custom data).
+        subprocess.run([a.mimea, "scatter", str(REPO / "presets" / "marine" / "thalassia_hemprichii.species"), "-o", str(exports / "meadow"),
+                        "-f", "fbx,glb", "--area", "1", "--max", "40", "-t", "../" + troot], check=True, capture_output=True)
+        expected[0]["meadow"] = str(exports / "meadow" / "thalassia_hemprichii_meadow.json")
         (proj / "expected.json").write_text(json.dumps(expected))
 
         log = proj / "editor.log"

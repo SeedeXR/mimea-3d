@@ -15,6 +15,10 @@ public class MimeaWeather : MonoBehaviour
     public Sea sea = Sea.ReefFlat;
     [Header("Custom sea (m, s, m, m/s)")]
     public float waveHeight = 0.3f, wavePeriod = 8, depth = 1.5f, current = 0.15f;
+    [Tooltip("Direction the current flows toward, degrees from +X toward +Z (world); NaN = with the wind")]
+    public float currentDirectionDeg = float.NaN;
+    [Tooltip("Wind speed in m/s instead of the Beaufort force (NaN = use Beaufort); Jenga Dunia weather files set it")]
+    public float windSpeedMps = float.NaN;
     [Header("Time")]
     [Tooltip("Drive the wind from Time below instead of the shader clock: pause, scrub or render a fixed moment")]
     public bool overrideTime;
@@ -60,13 +64,33 @@ public class MimeaWeather : MonoBehaviour
         }
     }
 
+    [System.Serializable] class WWind { public float speed_mps = float.NaN, toward_deg, gustiness = 0.3f; }
+    [System.Serializable] class WSea { public float wave_height_m = 0.3f, period_s = 8, depth_m = 1.5f, current_mps = 0.15f, current_toward_deg = float.NaN; }
+    [System.Serializable] class WFile { public string format; public WWind wind = new WWind(); public WSea sea = new WSea(); }
+
+    // A `mimea-weather` v1 file (Jenga Dunia). Its directions are in Mimea's frame (from +x toward +z); Unity mirrors
+    // x, so an angle a becomes 180 - a here.
+    public void LoadWeatherFile(string json)
+    {
+        var w = JsonUtility.FromJson<WFile>(json);
+        windSpeedMps = w.wind.speed_mps;
+        directionDeg = 180f - w.wind.toward_deg;
+        gustiness = w.wind.gustiness;
+        sea = Sea.Custom;
+        waveHeight = w.sea.wave_height_m; wavePeriod = w.sea.period_s; depth = w.sea.depth_m; current = w.sea.current_mps;
+        currentDirectionDeg = float.IsNaN(w.sea.current_toward_deg) ? float.NaN : 180f - w.sea.current_toward_deg;
+        Apply();
+    }
+
     public void Apply()
     {
         float a = directionDeg * Mathf.Deg2Rad;
         Vector4 s = sea == Sea.Custom ? new Vector4(waveHeight, wavePeriod, depth, current) : Seas[(int)sea];
         WaveAtBed(s.x, s.y, s.z, out float ub, out float L);
         Shader.SetGlobalVector("_MimeaFlowDir", new Vector4(Mathf.Cos(a), Mathf.Sin(a), 0, 0));
-        Shader.SetGlobalVector("_MimeaWind", new Vector4(BeaufortSpeed(beaufort), gustiness, 0, 0));
+        float ca = float.IsNaN(currentDirectionDeg) ? a : currentDirectionDeg * Mathf.Deg2Rad;
+        Shader.SetGlobalVector("_MimeaWaterDir", new Vector4(Mathf.Cos(ca), Mathf.Sin(ca), 0, 0));
+        Shader.SetGlobalVector("_MimeaWind", new Vector4(float.IsNaN(windSpeedMps) ? BeaufortSpeed(beaufort) : windSpeedMps, gustiness, 0, 0));
         Shader.SetGlobalVector("_MimeaWater", new Vector4(s.w, ub, 0, 0));
         Shader.SetGlobalVector("_MimeaWater2", new Vector4(s.y, L, 0, 0));
         Shader.SetGlobalFloat("_MimeaUseTime", overrideTime ? 1 : 0);

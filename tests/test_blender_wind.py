@@ -71,12 +71,18 @@ def inside(out):
         mb.set_weather(**weather)
         mod = obj.modifiers[mb.WIND_GROUP]
         g = lambda k: mb.wind_input(mod, k)  # noqa: E731
+        if "sea" in weather:  # local conditions (Jenga Dunia per-instance factors) and a current across the wind
+            mb.set_weather(**weather, current_direction_deg=40.0)
+            for key, val in (("Local Wind", 1.3), ("Local Wind Dir", 0.4), ("Local Water", 0.6), ("Local Water Dir", -0.7)):
+                mb.wind_input(mod, key, val)
         me = obj.data
         P = {key: g(label) for key, label in (("medium", "Medium"), ("height", "Height"), ("sway_hz", "Sway Hz"),
              ("lean_speed", "Lean Speed"), ("max_lean", "Max Lean"), ("leaf_size", "Leaf Size"), ("flutter_hz", "Flutter Hz"),
              ("stem_bend", "Stem Bend"), ("dir_x", "Flow Dir X"), ("dir_z", "Flow Dir Z"), ("wind_speed", "Wind Speed"),
              ("gustiness", "Gustiness"), ("current", "Current"), ("orbital", "Orbital"), ("period", "Period"),
-             ("wavelength", "Wavelength"))}
+             ("wavelength", "Wavelength"), ("water_dir_x", "Water Dir X"), ("water_dir_z", "Water Dir Z"),
+             ("local_wind", "Local Wind"), ("local_dir", "Local Wind Dir"), ("local_water", "Local Water"),
+             ("local_water_dir", "Local Water Dir"))}
         k = g("Unit Scale")
         assert not g("Y Up") and g("glTF UV"), "glb import should be Z-up with flipped V"
         uv1 = [(0.0, 0.0)] * len(me.vertices)
@@ -153,6 +159,18 @@ def inside(out):
         diff = max((a_[i].co - b_[i].co).length for i in range(len(a_)))
     print(f"wind: meadow {len(objs)} of {n} plants, {len(by_mesh)} shared meshes, same-mesh clumps differ by {diff:.4f}")
     assert len(objs) == n and pair and diff > 1e-4, "meadow import or per-plant motion failed"
+
+    # The instanced path (large worlds): every plant is one instance of its band's wind-driven source.
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    coll = mb.import_meadow(meadow, sea="Reef flat", instance_threshold=0)
+    bpy.context.scene.frame_set(40)
+    dg = bpy.context.evaluated_depsgraph_get()
+    holders = [o for o in coll.objects if o.modifiers.get(mb.INSTANCE_GROUP)]
+    count = sum(1 for inst in dg.object_instances if inst.is_instance and inst.parent and inst.parent.original in holders)
+    drivers = [o for o in coll.objects if o.modifiers.get(mb.WIND_GROUP)]
+    bands = {o.name.split("_band")[1][:2] for o in drivers}
+    print(f"wind: instanced meadow {count} instances of {n} plants, {len(drivers)} band drivers in {len(bands)} bands")
+    assert count == n and drivers, "instanced meadow does not place every plant once"
     print("PASS")
 
 

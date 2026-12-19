@@ -17,16 +17,28 @@
 #define MIMEA_WIND_INCLUDED
 #include "MimeaFlow.hlsl"
 
-void MimeaFlow_float(float3 PositionOS, float3 NormalOS, float2 UV1, float2 UV2, float4 Plant, float4 Plant2, float3 PivotWS,
-                     float3 FlowDirOS, float4 Wind, float4 Water, float4 Water2, float Time, out float3 Out)
+// Local = this plant's conditions (wind factor, wind direction offset rad, water factor, water direction offset rad;
+// (1, 0, 1, 0) = the world weather; Jenga Dunia writes them per instance). WaterDirOS = the current's direction.
+void MimeaFlowLocal_float(float3 PositionOS, float3 NormalOS, float2 UV1, float2 UV2, float4 Plant, float4 Plant2, float3 PivotWS,
+                          float3 FlowDirOS, float3 WaterDirOS, float4 Wind, float4 Water, float4 Water2, float4 Local, float Time,
+                          out float3 Out)
 {
     MimeaFlowCore F;
     float3 pm = float3(-PositionOS.x, PositionOS.y, PositionOS.z);
     float3 nm = float3(-NormalOS.x, NormalOS.y, NormalOS.z);
-    float2 d = float2(-FlowDirOS.x, FlowDirOS.z);
-    float3 q = F.run(pm, nm, UV1, UV2, Plant, Plant2, float3(-PivotWS.x, PivotWS.y, PivotWS.z),
-                     float4(d, Wind.x, Wind.y), float4(d, Water.x, Water.y), Water2, Time);
+    // Mimea angles turn +x toward +z; Unity mirrors x, so offsets turn the other way in Unity's object space.
+    float4 wv = float4(-FlowDirOS.x, FlowDirOS.z, Wind.x, Wind.y), wa = float4(-WaterDirOS.x, WaterDirOS.z, Water.x, Water.y);
+    F.localize(wv, wa, Local);
+    float3 q = F.run(pm, nm, UV1, UV2, Plant, Plant2, float3(-PivotWS.x, PivotWS.y, PivotWS.z), wv, wa, Water2, Time);
     Out = float3(-q.x, q.y, q.z);
+}
+
+// The world weather unchanged, wind and water flowing the same way (the earlier signature).
+void MimeaFlow_float(float3 PositionOS, float3 NormalOS, float2 UV1, float2 UV2, float4 Plant, float4 Plant2, float3 PivotWS,
+                     float3 FlowDirOS, float4 Wind, float4 Water, float4 Water2, float Time, out float3 Out)
+{
+    MimeaFlowLocal_float(PositionOS, NormalOS, UV1, UV2, Plant, Plant2, PivotWS, FlowDirOS, FlowDirOS, Wind, Water, Water2,
+                         float4(1.0, 0.0, 1.0, 0.0), Time, Out);
 }
 
 // Interactors (footsteps, vehicles): up to 4 spheres, world xyz + radius in metres (Unity frame; w = 0 = off), after

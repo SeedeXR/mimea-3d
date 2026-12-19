@@ -305,12 +305,24 @@ SPECIES = [
 # Measured shoot densities (shoots/m2) for meadows: Gazi Bay, Kenya [G17]; Posidonia at 5 m [EEA].
 SHOOTS_M2 = {"thalassia_hemprichii": 996, "enhalus_acoroides": 248, "syringodium_isoetifolium": 4351,
              "thalassodendron_ciliatum": 531, "posidonia_oceanica": 610}
+# Measured depth ranges (m; None = not found), memory/research_sea_plants.md: [W20] Indian Ocean range, [SLB weak],
+# [EEA] lower limit, [SA], [FAO-MAC], [MARLIN-*]/[AB-FS], [HAW-KA], [SI-HO], [MARLIN-CO].
+DEPTH_M = {"halophila_stipulacea": (1.5, 37), "thalassodendron_ciliatum": (2, 17), "posidonia_oceanica": (None, 35),
+           "amphibolis_antarctica": (None, 23), "giant_kelp": (7, 40), "laminaria_hyperborea": (1, 36),
+           "laminaria_digitata": (0, 20), "kappaphycus_alvarezii": (1, 17), "gracilaria": (None, 20),
+           "halimeda_opuntia": (None, 44), "coral_weed": (0, 18)}
 
 
 def write(name, group, common, sci, note, src, g, levels, seed):
     g = dict(g)
     g.setdefault("seed", str(seed))
     g.setdefault("medium", "1")  # moved by waves and currents (integrations/WIND.md)
+    if name in DEPTH_M:  # habitat for world builders (Jenga Dunia picks species by water depth)
+        lo, hi = DEPTH_M[name]
+        if lo is not None:
+            g.setdefault("habitat_depth_min", f"{lo:g}")
+        if hi is not None:
+            g.setdefault("habitat_depth_max", f"{hi:g}")
     if name in SHOOTS_M2:  # measured meadow density -> clumps per m2 for `mimea scatter`
         g.setdefault("scatter_density", f"{SHOOTS_M2[name] / max(1, int(g.get('trunks', '1'))):.4g}")
     texture_rules.assign(g, f"marine {group} {common} {sci}".lower())
