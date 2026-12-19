@@ -1,11 +1,11 @@
-// Mimea wind for an Unreal Material "Custom" node. UNTESTED: Unreal is not installed where this was written.
+// Mimea wind for an Unreal Material "Custom" node. Axes/units/V flip measured in UE 5.9 (TEST_RESULTS.md); compile not yet run.
 // Paste this whole file into the Custom node's Code (comments are fine). Output Type: CMOT Float 3.
 // Inputs (names must match): Position (float3), TexCoord1 (float2), Time (float), Amplitude (float, cm),
 // Frequency (float, 1 = studio speed). Wiring and caveats: integrations/unreal/README.md.
 //
 // Same motion as Mimea Studio (studio/viewport.cpp, kMeshVS), converted for the FBX import:
-//   Mimea is Y-up metres; Unreal is Z-up centimetres (assumed axes: Mimea x -> X, y -> Z, z -> Y).
-//   Unreal's FBX importer stores V as 1 - V, so the phase is flipped back.
+//   Mimea is Y-up metres; Unreal is Z-up centimetres (measured: Mimea x -> X, y -> Z, z -> Y).
+//   Unreal's FBX importers (Interchange and legacy) store V as 1 - V, so the phase is flipped back.
 // Returns the offset in the space of Position (Local Position -> transform to world before WPO).
 float w = TexCoord1.x * TexCoord1.x * Amplitude;
 float ph = (1.0 - TexCoord1.y) * 6.2831853;
