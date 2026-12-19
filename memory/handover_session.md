@@ -4,6 +4,25 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1r: 2026-12-19 22:30:00 to 00:30:00 (request: "check todo what's remaining and finish them")
+
+### Done
+- On-screen motion: Unity batch render with Metal (`run_unity_test.py --capture`, `Tests/MimeaRenderCapture.cs`) and Unreal Scene Capture (`run_unreal_test.py --capture`); time overrides added for both (`MimeaWeather.overrideTime`, MPC `TimeControl` / `set_time`). Frames differ between calm and storm and between two moments; images reviewed.
+- Unity: Apply Wind now converts imported materials to Mimea/Foliage (textures, cull, glTF V toggle).
+- PlantFactory manual read and compared (features only): `memory/plantfactory_feature_gap.md`; top 10 gaps in todo.
+- Meadows: `mimea scatter` (blue-noise, `scatter_density`, measured seagrass densities) + `import_meadow` for Blender, Unreal, Unity.
+- Interactors (4 spheres push plants aside) in HLSL, GLSL, Blender; Unreal MPC `Interactor0-3`; Unity `MimeaWeather.interactors`.
+- FBX SDK paths: Linux (`lib/release`) and Windows (`lib/x64|arm64/release`) globs were wrong: Linux verified in Docker amd64 (builds, 9/9 tests, fbx: yes), Windows layout read from Autodesk's installer with 7-Zip; CI job `fbx` downloads the SDK (cached, never committed) and builds/tests Linux + Windows with FBX.
+- Unreal graph wiring now raises on any failed connection (`_wire`): a silent miswire (Collection Parameter pin names) had disabled the time control.
+
+### Not done (and why)
+- Unity Shader Graph sample: undocumented .shadergraph format, no public authoring API.
+- Notarization (Apple Developer account), Windows installer and native-dialog click-through, in-app download by hand on Windows/Linux desktops: need the user or other hardware.
+- Mpingo identification: needs leaf/pod photos. Unity/Unreal/Maya on other versions and platforms: not installed.
+- Pivot hierarchy, wind zones, and the ten PlantFactory gaps: roadmap (M-L each).
+
+---
+
 ## Session 1q: 2026-12-19 21:30:00 to 22:30:00 (request: "fix blender too")
 
 - Blender: the flow model as Geometry Nodes. `flow_math` in `integrations/blender/mimea_blender.py` is written once on scalars; an expression layer (`_Ex`, Math nodes via operator overloading) builds the graph from it, and the test runs the same function on floats as the reference. Frames: glTF Z-up / FBX Y-up, glTF V flip, unit scale from the plant height. Plant values from the sidecar, glTF extras or FBX properties; `set_weather()` for the scene. `scripts/render_preview.py --wind B [--sea NAME]`.

@@ -302,10 +302,17 @@ SPECIES = [
 ]
 
 
+# Measured shoot densities (shoots/m2) for meadows: Gazi Bay, Kenya [G17]; Posidonia at 5 m [EEA].
+SHOOTS_M2 = {"thalassia_hemprichii": 996, "enhalus_acoroides": 248, "syringodium_isoetifolium": 4351,
+             "thalassodendron_ciliatum": 531, "posidonia_oceanica": 610}
+
+
 def write(name, group, common, sci, note, src, g, levels, seed):
     g = dict(g)
     g.setdefault("seed", str(seed))
     g.setdefault("medium", "1")  # moved by waves and currents (integrations/WIND.md)
+    if name in SHOOTS_M2:  # measured meadow density -> clumps per m2 for `mimea scatter`
+        g.setdefault("scatter_density", f"{SHOOTS_M2[name] / max(1, int(g.get('trunks', '1'))):.4g}")
     texture_rules.assign(g, f"marine {group} {common} {sci}".lower())
     header = [f"Marine: {common} ({sci}). {group}." + ("" if "plant" in group else " Algae are not plants."),
               note,

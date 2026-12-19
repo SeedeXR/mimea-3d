@@ -15,6 +15,14 @@ public class MimeaWeather : MonoBehaviour
     public Sea sea = Sea.ReefFlat;
     [Header("Custom sea (m, s, m, m/s)")]
     public float waveHeight = 0.3f, wavePeriod = 8, depth = 1.5f, current = 0.15f;
+    [Header("Time")]
+    [Tooltip("Drive the wind from Time below instead of the shader clock: pause, scrub or render a fixed moment")]
+    public bool overrideTime;
+    public float time;
+    [Header("Interactors (push plants aside: footsteps, vehicles, divers)")]
+    [Tooltip("Up to 4 transforms; each pushes plants within its radius")]
+    public Transform[] interactors = new Transform[0];
+    public float[] interactorRadius = new float[0];
 
     // Beaufort band midpoints, m/s at 10 m (src/flow.cpp).
     static readonly float[] BeaufortMid = { 0.1f, 0.9f, 2.5f, 4.4f, 6.7f, 9.4f, 12.3f, 15.5f, 19.0f, 22.6f, 26.5f, 30.6f, 35.0f };
@@ -41,7 +49,16 @@ public class MimeaWeather : MonoBehaviour
 
     void OnEnable() => Apply();
     void OnValidate() => Apply();
-    void Update() { if (transform.hasChanged) { Apply(); transform.hasChanged = false; } }
+    void Update()
+    {
+        if (transform.hasChanged) { Apply(); transform.hasChanged = false; }
+        for (int k = 0; k < 4; ++k)  // interactors move every frame: world position (Unity), radius in metres
+        {
+            var t = k < interactors.Length ? interactors[k] : null;
+            float r = t && k < interactorRadius.Length ? interactorRadius[k] : 0;
+            Shader.SetGlobalVector("_MimeaInteractor" + k, t ? new Vector4(t.position.x, t.position.y, t.position.z, r) : Vector4.zero);
+        }
+    }
 
     public void Apply()
     {
@@ -52,5 +69,7 @@ public class MimeaWeather : MonoBehaviour
         Shader.SetGlobalVector("_MimeaWind", new Vector4(BeaufortSpeed(beaufort), gustiness, 0, 0));
         Shader.SetGlobalVector("_MimeaWater", new Vector4(s.w, ub, 0, 0));
         Shader.SetGlobalVector("_MimeaWater2", new Vector4(s.y, L, 0, 0));
+        Shader.SetGlobalFloat("_MimeaUseTime", overrideTime ? 1 : 0);
+        Shader.SetGlobalFloat("_MimeaTime", time);
     }
 }

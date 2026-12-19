@@ -82,8 +82,25 @@ Frames: the core works in Mimea's frame (Y up, metres, base at the origin). Unre
   direction_deg, gustiness, sea)` sets every plant. Works for glb, FBX and USD imports. `scripts/render_preview.py
   ... --wind 10` renders a plant in a storm.
 
+## Interaction
+Up to 4 interactors (footsteps, vehicles, a boat or diver in a seagrass bed) push plants aside: a sphere at a world
+position with a radius moves every point within it outward, more toward the tips, by up to 80% of the radius, and
+lowers it to keep its length (`MimeaFlowCore::push`, applied after `run`). Studio: none. Unreal: `MPC_MimeaFlow`
+`Interactor0-3` (world cm + radius cm; Blueprint updates them each frame) or `set_interactors([(x, y, z, r)])`.
+Unity: `MimeaWeather.interactors` (transforms) + `interactorRadius`. Blender: the modifier's `Interactor 1-4` object
+slots + `Radius 1-4`, followed live, or `set_interactors([(obj, radius)])`. The plant's own rotation is ignored for
+the push direction (exact for grass and small plants).
+
+## Meadows and stands
+`mimea scatter <preset> --area 4 [--density N] [--variants 3]` writes a few seed variants and `<name>_meadow.json`
+(blue-noise placements: variant, x, z, yaw, scale). Density defaults to the preset's `scatter_density`: measured for
+seagrasses (shoots/m2 over shoots per clump: Thalassia 996, Syringodium 4351, Thalassodendron 531, Enhalus 248 at
+Gazi Bay, Posidonia 610 at 5 m), else plants about half their height apart. Importers place every plant at its own
+world position, so gusts and waves roll across the meadow: Blender `import_meadow(json)` (linked duplicates),
+Unreal `import_meadow(json)` (one StaticMeshActor per plant), Unity Tools > Mimea > Import Meadow.
+
 ## Limits
-- One wind direction per scene; no local vortices, obstacles or interaction (footsteps, vehicles).
+- One wind direction per scene; no local vortices or wind zones (interactors cover footsteps and vehicles).
 - Branch motion is per limb (one phase per first-order limb), not a full pivot hierarchy (Pivot Painter style).
 - Measured lean angles for most species and kelp phase lags were not found; those constants are estimates
   anchored on the nearest measurements (marked [E] in `memory/research_wind.md`).

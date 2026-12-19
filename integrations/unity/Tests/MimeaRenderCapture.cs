@@ -1,0 +1,109 @@
+// Batch render capture (run_unity_test.py --capture DIR): Unity with a renderer (Metal), not -nographics. Places
+// Mimea plants with Mimea/Foliage materials (MimeaApplyWind) and a MimeaWeather in an empty URP scene and renders
+// fixed moments (MimeaWeather time override): Beaufort 0, 6 and 10 for land plants, calm lagoon and reef flat for sea
+// plants, plus a second moment at Beaufort 6. Writes PNGs to DIR and prints [mimea] PASS/FAIL lines: images must
+// differ between calm and storm and between the two moments (the wind moves the mesh on the GPU).
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+public static class MimeaRenderCapture
+{
+    const string Plants = "Assets/Mimea/Plants";
+    static int fails;
+
+    static void Check(bool ok, string msg)
+    {
+        Debug.Log((ok ? "[mimea] PASS " : "[mimea] FAIL ") + msg);
+        if (!ok) fails++;
+    }
+
+    static string Arg(string name)
+    {
+        var a = System.Environment.GetCommandLineArgs();
+        int i = System.Array.IndexOf(a, name);
+        return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
+    }
+
+    static Texture2D Render(Camera cam, RenderTexture rt)
+    {
+        var req = new RenderPipeline.StandardRequest { destination = rt };
+        if (RenderPipeline.SupportsRenderRequest(cam, req)) RenderPipeline.SubmitRenderRequest(cam, req);
+        else { cam.targetTexture = rt; cam.Render(); cam.targetTexture = null; }
+        var prev = RenderTexture.active;
+        RenderTexture.active = rt;
+        var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+        tex.Apply();
+        RenderTexture.active = prev;
+        return tex;
+    }
+
+    static float Diff(Texture2D a, Texture2D b)  // mean absolute difference, 0..255
+    {
+        var x = a.GetPixels32();
+        var y = b.GetPixels32();
+        double s = 0;
+        for (int i = 0; i < x.Length; ++i) s += System.Math.Abs(x[i].r - y[i].r) + System.Math.Abs(x[i].g - y[i].g) + System.Math.Abs(x[i].b - y[i].b);
+        return (float)(s / (3.0 * x.Length));
+    }
+
+    public static void Capture()
+    {
+        string outDir = Arg("-mimeaOut") ?? "MimeaCapture";
+        Directory.CreateDirectory(outDir);
+        Debug.Log("[mimea] graphics " + SystemInfo.graphicsDeviceType + ", pipeline " + (GraphicsSettings.currentRenderPipeline ? GraphicsSettings.currentRenderPipeline.GetType().Name : "built-in"));
+        foreach (var model in Directory.GetFiles(Plants, "*.fbx").Where(f => !f.EndsWith("_ascii.fbx")).OrderBy(f => f))
+        {
+            string name = Path.GetFileNameWithoutExtension(model);
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+            var sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.transform.rotation = Quaternion.Euler(50, -30, 0);
+            sun.intensity = 1.2f;
+            RenderSettings.ambientLight = new Color(0.45f, 0.47f, 0.5f);
+            var weather = new GameObject("Weather").AddComponent<MimeaWeather>();
+            weather.overrideTime = true;
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+            bool ok = MimeaApplyWind.Apply(go, model);
+            Check(ok, $"{name}: Mimea/Foliage materials with the sidecar's wind response");
+            var lod = go.GetComponentInChildren<LODGroup>();
+            if (lod) lod.ForceLOD(0);
+            bool water = File.ReadAllText(Path.ChangeExtension(model, null) + ".mimea.json").Contains("\"medium\":\"water\"");
+            var b = new Bounds(go.transform.position, Vector3.zero);
+            foreach (var r in go.GetComponentsInChildren<Renderer>()) if (r.enabled && r.gameObject.activeInHierarchy && r.name.EndsWith("_LOD0")) b.Encapsulate(r.bounds);
+            var cam = new GameObject("Camera").AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.72f, 0.74f, 0.76f);
+            cam.fieldOfView = 35;
+            float d = Mathf.Max(b.size.y, b.size.x) / (2f * Mathf.Tan(17.5f * Mathf.Deg2Rad)) * 1.35f;
+            cam.transform.position = b.center + new Vector3(0, 0, -d);  // wind toward +X: it pushes the plant to the right
+            cam.transform.LookAt(b.center);
+            cam.nearClipPlane = 0.01f;
+            cam.farClipPlane = d * 4 + 10;
+            var rt = new RenderTexture(800, 600, 24) { antiAliasing = 4 };
+            var shots = water
+                ? new[] { ("calm_lagoon", 0f, MimeaWeather.Sea.CalmLagoon, 2.0f), ("reef_flat_a", 0f, MimeaWeather.Sea.ReefFlat, 2.0f), ("reef_flat_b", 0f, MimeaWeather.Sea.ReefFlat, 6.0f), ("tidal_channel", 0f, MimeaWeather.Sea.TidalChannel, 2.0f) }
+                : new[] { ("bft0", 0f, MimeaWeather.Sea.ReefFlat, 2.0f), ("bft6_a", 6f, MimeaWeather.Sea.ReefFlat, 2.0f), ("bft6_b", 6f, MimeaWeather.Sea.ReefFlat, 2.4f), ("bft10", 10f, MimeaWeather.Sea.ReefFlat, 2.0f) };
+            var img = new Texture2D[shots.Length];
+            for (int i = 0; i < shots.Length; ++i)
+            {
+                weather.beaufort = shots[i].Item2;
+                weather.sea = shots[i].Item3;
+                weather.time = shots[i].Item4;
+                weather.Apply();
+                img[i] = Render(cam, rt);
+                File.WriteAllBytes(Path.Combine(outDir, $"{name}_{shots[i].Item1}.png"), img[i].EncodeToPNG());
+            }
+            float calmStorm = Diff(img[0], img[3]), moments = Diff(img[1], img[2]);
+            Check(calmStorm > 0.5f, $"{name}: {shots[0].Item1} vs {shots[3].Item1} differ by {calmStorm:F2}/255 per pixel");
+            Check(moments > 0.1f, $"{name}: two moments of {shots[1].Item1.TrimEnd('a', '_')} differ by {moments:F2}/255 (motion)");
+            rt.Release();
+        }
+        Debug.Log(fails == 0 ? "[mimea] CAPTURE PASS" : $"[mimea] CAPTURE FAIL {fails}");
+        EditorApplication.Exit(fails == 0 ? 0 : 1);
+    }
+}

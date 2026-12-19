@@ -295,6 +295,25 @@ static void test_flow() {
     CHECK(read_file(src / "integrations" / "shaders" / "MimeaFlow.hlsl") == read_file(src / "integrations" / "unity" / "Shaders" / "MimeaFlow.hlsl"));
 }
 
+// Scatter: count matches density x area, blue-noise spacing, deterministic, inside the square, all variants used.
+static void test_scatter() {
+    const auto a = scatter_points(4.0f, 25.0f, 3, 42, 100000), b = scatter_points(4.0f, 25.0f, 3, 42, 100000);
+    CHECK(a.size() >= 360 && a.size() <= 400);  // 400 asked; dart throwing may stop a little short
+    bool same = a.size() == b.size(), inside = true, spaced = true;
+    int used[3] = {0, 0, 0};
+    for (size_t i = 0; i < a.size(); ++i) {
+        same &= a[i].x == b[i].x && a[i].z == b[i].z && a[i].variant == b[i].variant;
+        inside &= std::fabs(a[i].x) <= 2.0f && std::fabs(a[i].z) <= 2.0f && a[i].scale >= 0.85f && a[i].scale <= 1.15f;
+        used[a[i].variant]++;
+        for (size_t j = i + 1; j < a.size(); ++j)
+            spaced &= (a[i].x - a[j].x) * (a[i].x - a[j].x) + (a[i].z - a[j].z) * (a[i].z - a[j].z) >= 0.0143f;  // (0.6 * 0.2 m)^2
+    }
+    CHECK(same && inside && spaced && used[0] && used[1] && used[2]);
+    CHECK(scatter_points(4.0f, 25.0f, 3, 42, 50).size() == 50);  // --max caps the count
+    CHECK(scatter_points(4.0f, 25.0f, 3, 43, 100000)[0].x != a[0].x);  // another seed, another meadow
+    CHECK(std::fabs(default_density(load("marine/thalassia_hemprichii"), 0.3f) * 7.0f - 996.0f) < 2.0f);  // Gazi Bay
+}
+
 static void test_determinism() {
     Species sp = load("oak");
     Model a = build_model(sp, 2), b = build_model(sp, 2);
@@ -466,6 +485,7 @@ int main() {
     test_mesh_validity_and_lods();
     test_wind_hierarchy();
     test_flow();
+    test_scatter();
     test_determinism();
     test_exporters(out);
     test_leaf_textures(out);

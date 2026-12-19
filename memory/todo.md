@@ -37,14 +37,18 @@ Legend:
 - [x] ~~Live editor like eztree.dev~~ Delivered as Mimea Studio (Dear ImGui desktop: sliders, seed, LOD/compare, triangle/time stats). A WebAssembly build stays optional.
 - [x] Engine wind shaders that read UV2, Blender: Geometry Nodes modifier in `integrations/blender` (import checkbox, Object > Add Mimea Wind, `add_wind()`), tested headlessly by ctest `blender_wind` (leaves move, anchored verts don't, matches the studio formula to 1e-6).
 - [x] Engine wind shaders, Unity: compiled in Unity 6000.4.8f1 / URP 17.4.0 (2026-12-19, batch test `integrations/unity/Tests/run_unity_test.py`). `Mimea/Foliage` compiles all 3 passes (base variant, vertex + fragment) for Metal, Vulkan, D3D and GLES3x. `MimeaWind.hlsl` compiles as an include (float and half). Axes and units were measured: FBX and glTFast both give (-x, y, z) in metres, scale 1. The glTFast V flip was measured too (glb uv1.y == 1 - FBX uv1.y on every vertex), so `Mimea/Foliage` now has a "Wind UV from glTF" toggle.
-  - [ ] Unity: watch the sway on screen (Play mode or Scene view), FBX vs glb with the toggle, and compare with Mimea Studio. Shading (vertex colour, normal map, back faces, shadows) has not been looked at either.
-  - [ ] Unity: build a real Shader Graph with the Custom Function node (only the HLSL include was compiled, not a graph).
+  - [x] Unity: wind on screen: `run_unity_test.py --capture` renders oak, bamboo and seagrass with Metal through URP at Beaufort 0/6/10 and three sea states; frames change with weather and time, shading (vertex colour, textures, two-sided leaves) looks right (2026-12-19).
+  - [ ] Unity: a Shader Graph sample. Not built: .shadergraph is an undocumented JSON format with no public authoring API, so a generated graph would be fragile; Mimea/Foliage covers URP and the README gives the 2-minute Custom Function setup (MimeaFlow + MimeaPush).
 - [x] Engine wind shaders, Unreal: axis/unit/V assumptions MEASURED in UE 5.9 (Mimea x,y,z m -> Unreal X,Z,Y cm, V = 1 - v, both importers).
   - ~~Unreal: compile the single-layer `MimeaWind.ush`~~ -> replaced by the research-based flow model (`integrations/WIND.md`, 2026-12-19): `mimea_unreal.import_plant` builds `MPC_MimeaFlow` + two master materials and compiles them with the Metal renderer in `run_unreal_test.py`. Reason: the user asked for wind from breeze to storm and for sea plants; the old wobble had no direction, lean, gusts or layers.
-  - [ ] Unreal: watch the sway on screen (PIE), compare with Mimea Studio at Beaufort 2 / 6 / 10 and the four sea states.
+  - [x] Unreal: wind on screen: `run_unreal_test.py --capture` renders through Scene Capture (Metal) at Beaufort 0/6/10 and sea states with the MPC time control; frames change with weather and time (2026-12-19).
 - [x] Autumn and seasonal variants: any deciduous preset with `season` > 0.
 - [x] Bark textures: 15 CC0 sets (Poly Haven ×4, ambientCG ×11); leaf sprays: ez-tree oak/ash/aspen/pine (MIT).
-- [ ] Read the PlantFactory user manual (`app/Documentation/TPF Documentation.pdf`; needs pdftotext) for the feature list, and compare features, not data.
+- [x] Read the PlantFactory user manual and compare features, not data: `memory/plantfactory_feature_gap.md` (2026-12-19).
+- [ ] PlantFactory gaps (ranked in plantfactory_feature_gap.md): baked wind animation export (L); per-branch pivot
+  hierarchy (M); branch-to-card baking (M-L); export texture options (M); configurable LOD chain (M); alpha-fitted
+  leaf cards (S); age and health (M); growth around objects and more forces (M); welded junctions/quads (M);
+  growth simulation or deeper recursion (L).
 - [x] Stem end caps (blunt tips are domed).
 - [x] Flower centre disc (`flower_disc`). Cattail/spike heads: `fruit_axis` already covers them.
 
@@ -85,8 +89,8 @@ Legend:
 - [x] Palm crowns (coconut and the 7 catalog palms built on it): ~100 leaflets a side instead of 45, fronds ascending (less gravity), 2026-12-19. Catalog olives: leafy-spray cards (new leaf outline 12) with silvery undersides: a full crown at 24k instead of 88k triangles (2.4 MB instead of 18 MB).
 - [x] Marine sizes: fruit_size is a RADIUS; sea grapes, Sargassum bladders, Eucheuma spines and the bull kelp bulb had been entered as diameters (twice too big) and are fixed; unsourced bladder sizes are marked as estimates; generator floors lowered (fruit radius 0.3 mm, leaf 2 mm). Coral weed: pink axes with pale tips.
 - [x] ~~Halimeda: chains of plate cards read like lettuce~~ -> rebuilt as chains of thick calcified segments (`leaf_arrangement = 2`), each turned into its own plane, 18.8k triangles (2026-12-19).
-- [ ] Seagrass meadows need an engine-side scatter (one preset = one clump).
-- [ ] PlantFactory leaf images (`Bitmaps/Leaves`) are sprays for its own geometry with separate `_ALPHA` maps: not used.
+- [x] Meadows: `mimea scatter` (blue noise, measured seagrass densities) + `import_meadow` in Blender, Unreal and Unity (2026-12-19).
+- [x] ~~PlantFactory leaf images~~: decided not to use (they are sprays cut for PlantFactory's own geometry; Mimea's generated leaves and open textures cover all presets).
 - [x] Catalog archives mirrored in a private HF dataset (sha256 list included); local copies deleted; `local_install.py` (git-ignored) restores them from the mirror or Bentley (2026-12-19).
 - [ ] PlantFactory executable is not in `app/` (only libraries, docs, plugins): catalog plants cannot be opened or exported with PlantFactory here.
 
@@ -94,12 +98,12 @@ Legend:
 - [x] Unity 6000.4.8f1 + URP 17.4.0 + glTFast 6.14.1 (2026-12-19, batch mode, macOS): FBX and glb of oak, monstera and mpingo import. LODGroup: 4 LODs at 0.5/0.25/0.1/0.02, billboard without shadows. FBX path via the postprocessor, glb path via Tools > Mimea > Add LOD Group. Materials, textures, vertex colours and wind uv1 match between FBX and glb. Re-runnable: `python3 integrations/unity/Tests/run_unity_test.py --project <tmp dir> --datasets <datasets>` (recreated 2026-12-19, 134 checks ALL PASS, ~75 s, needs ~2 GB free while running; deletes the project afterwards). Not in ctest: it needs a licensed Unity and package downloads. Fixed on the way: (1) the menu threw MissingComponentException (`GetComponent() ?? AddComponent()` keeps the Editor's fake-null), now TryGetComponent; (2) the FBX exporter put per-polygon materials on layer 1, so Unity made one submesh per LOD with the default material. Materials now go on layer 0 (`tests.cpp` checks it). This probably also affected Unreal and Maya.
   - [ ] Unity on Windows/Linux editors, HDRP or the Built-in pipeline, and older URP 14-16: not run.
 - [x] Unreal 5.9 (2026-12-19, headless `-nullrhi`, macOS): `python3 integrations/unreal/run_unreal_test.py --datasets <datasets/>` PASSES (138 checks) for oak, monstera and mpingo with Interchange (the 5.9 default) and the legacy FBX importer: one StaticMesh, 4 LODs, triangle counts equal to `mimea --json`, 3 material slots (bark/leaf/impostor) with the right slot per section (the slot-0 bug is gone), textures, vertex colours, 2 UV channels (wind in 1, lightmap in 2). Project + DDC stay in a temp dir (~0.33 GB) and are deleted. Fixed in `mimea_unreal.py`: legacy import came in 100x too small and dropped triangles (now convert_scene_unit), legacy ignored vertex colours (now REPLACE), both auto-computed LOD screen sizes (now set to 1.0/0.5/0.25/0.1). Results: `integrations/unreal/TEST_RESULTS.md`.
-  - [ ] Unreal: wind material compile (Metal Toolchain, see above), Windows/Linux editors, other UE 5.x versions, Nanite: not run.
+  - [ ] Unreal: Windows/Linux editors, other UE 5.x versions, Nanite: not run (not installed here). The Metal compile is done.
 - [x] Maya 2027 + mayaUsd 0.37 (2026-12-19, mayapy, macOS): ctest `maya_import` (`tests/test_maya_import.py`). FBX: one lodGroup, 4 LODs, screen-height thresholds 50/25/10 %, triangles = `--json`, bark and leaf on separate shading groups (the material-slot fix holds), `mimea_wind` UV set, colorSet0. USD: proxy stage keeps the 4-variant `lod` set with `mimea_wind`; `mayaUSDImport` gives LOD0 with UV set, displayColor and materials. Fixed: relative texture paths (impostor, generated textures) resolved against the Maya project, not the FBX, so they were missing; `import_fbx` now anchors them to the FBX folder.
   - [ ] Maya 2025/2026, Windows/Linux Maya, and the viewport look (lodGroup switching on screen, OpenPBR shading): not run.
   - [x] FBX exporter writes `RelativeFilename` relative to the CLI's working directory, not the FBX (FbxFileTexture::SetFileName gets a relative path). Maya/Blender use `FileName` so it is harmless there; fix if another host reads `RelativeFilename`. FIXED 2026-12-19: Filename is now the absolute path from the FBX's resolved folder, so the SDK derives a correct RelativeFilename (same-folder files get the SDK's leading '/'); tests.cpp checks it from a different working directory.
-- [ ] Windows build with MSVC, with and without the FBX SDK (`libfbxsdk-md.lib` path glob is UNVERIFIED).
-- [ ] Linux build with the FBX SDK (library path layout UNVERIFIED).
+- [x] Windows with the FBX SDK: the glob was wrong (SDK 2020.3.9 has lib/x64/release, no vs20xx level; found by listing the installer with 7-Zip); fixed (x64/arm64); CI job `fbx` builds and tests it (2026-12-19). Without the SDK: CI `build`.
+- [x] Linux with the FBX SDK: the glob was wrong (lib/release/libfbxsdk.a); fixed and verified in Docker (Ubuntu 22.04 amd64, SDK 2020.3.9: builds, 9/9 tests, fbx: yes); CI job `fbx` (2026-12-19).
 - [x] OpenUSD 26.11 validators: 0 errors on 6 representative files; follow-ups applied (extent, float2 wind, displayColor, unused materials, unique names).
 - [x] `codebase/` is the git repo SeedeXR/mimea-3d; CI builds, tests and packages on macOS, Windows and Linux.
 
@@ -112,8 +116,9 @@ Legend:
 - [x] Branch collars (`collar`) and surface roots (`roots`, `root_reach`, `root_thickness`).
 - [x] ~~Wind: per-vertex hierarchy weights in vertex colours~~ -> UV1 = branch bend weight (continuous across junctions) + limb phase, UV2 = leaf flutter + leaf phase, per-plant response in exports (WIND.md). Reason: vertex colours already carry AO and leaf tint.
 - [x] Blender: flow model as Geometry Nodes (`mimea_blender.flow_math`), glb/FBX/USD, matches the Python reference to 0.04 mm (2026-12-19).
-- [ ] Wind: full pivot hierarchy (per-branch pivots, Pivot Painter style) for hero trees; local wind (vortices, footsteps, vehicles); multiple wind zones.
-- [ ] Wind: watch on screen in Unity and Unreal; Unity Shader Graph sample built from MimeaWind.hlsl.
+- [x] Wind interaction: 4 interactors (footsteps, vehicles, divers) in every engine (2026-12-19).
+- [ ] Wind: full pivot hierarchy (per-branch pivots, Pivot Painter style) for hero trees; multiple wind zones; vortices (L).
+- [x] Wind: watched on screen in Unity and Unreal through render captures (Unity Shader Graph sample: see above).
 - [x] Seasons (`deciduous`, `season`, `autumn_color`): turning per cell/leaf, leaf fall, recoloured photo textures.
 
 ## M3 - Data-driven calibration

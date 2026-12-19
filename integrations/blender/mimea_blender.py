@@ -63,7 +63,7 @@ def import_plant(path, wind=False):
 import math
 
 WIND_GROUP = "Mimea Wind"
-GROUP_VERSION = 3  # bump when the graph changes: old groups are rebuilt
+GROUP_VERSION = 4  # bump when the graph changes: old groups are rebuilt
 TAU = 6.2831853
 BEAUFORT_MID = (0.1, 0.9, 2.5, 4.4, 6.7, 9.4, 12.3, 15.5, 19.0, 22.6, 26.5, 30.6, 35.0)  # m/s (src/flow.cpp)
 SEA_STATES = {  # wave height m, period s, depth m, current m/s (East African coast, WIND.md)
@@ -222,11 +222,30 @@ def flow_math(P, p, n, uv1, uv2, pivot, t, M):
     return qx, qy, qz
 
 
+def flow_push(q, p0, pivot3, H, it, M):
+    """MimeaFlowCore::push on scalars: interactor it = (x, y, z, radius) in Mimea world metres (radius 0 = off) pushes
+    the moved vertex q aside; p0 = rest position, pivot3 = plant base (x, y, z) in Mimea world."""
+    wx, wz = pivot3[0] + p0[0], pivot3[2] + p0[2]
+    dx, dz = wx - it[0], wz - it[2]
+    dist = M.sqrt(dx * dx + dz * dz)
+    f = M.clamp(1.0 - dist / M.max(it[3], 1e-4), 0.0, 1.0) * M.gt(it[3], 0.0)
+    f = f * f * M.clamp(1.0 - M.abs(pivot3[1] - it[1]) / (it[3] + H), 0.0, 1.0)
+    a = 0.8 * it[3] * f * M.clamp(p0[1] / M.max(H, 0.01), 0.0, 1.0)
+    inv = 1.0 / M.max(dist, 1e-4)
+    qx, qy, qz = q[0] + dx * inv * a, q[1], q[2] + dz * inv * a
+    low = M.sqrt(M.max(qy * qy - a * a, 0.0225 * qy * qy))
+    return qx, M.mix(qy, low, M.gt(qy, 0.0)), qz
+
+
 class _NodeMath:  # flow_math on node sockets
     sin, cos, max, min, pow, exp, abs, fract = (staticmethod(_sin), staticmethod(_cos), staticmethod(_max),
                                                 staticmethod(_min), staticmethod(_pow), staticmethod(_exp),
                                                 staticmethod(_abs), staticmethod(_fract))
     clamp, mix, smoothstep, gt = staticmethod(_clamp), staticmethod(_mix), staticmethod(_smoothstep), staticmethod(_gt)
+
+    @staticmethod
+    def sqrt(x):
+        return _f("SQRT", x)
 
     @staticmethod
     def log(x):
@@ -241,7 +260,8 @@ INPUTS = (("Wind UV", "NodeSocketString", None), ("Flutter UV", "NodeSocketStrin
           ("Stem Bend", "NodeSocketFloat", 1.0), ("Flow Dir X", "NodeSocketFloat", 1.0),
           ("Flow Dir Z", "NodeSocketFloat", 0.0), ("Wind Speed", "NodeSocketFloat", beaufort_speed(4)),
           ("Gustiness", "NodeSocketFloat", 0.3), ("Current", "NodeSocketFloat", 0.15),
-          ("Orbital", "NodeSocketFloat", 0.37), ("Period", "NodeSocketFloat", 8.0), ("Wavelength", "NodeSocketFloat", 30.0))
+          ("Orbital", "NodeSocketFloat", 0.37), ("Period", "NodeSocketFloat", 8.0), ("Wavelength", "NodeSocketFloat", 30.0),
+          *[x for k in range(1, 5) for x in ((f"Interactor {k}", "NodeSocketObject", None), (f"Radius {k}", "NodeSocketFloat", 0.0))])
 
 
 def _wind_group():
@@ -300,6 +320,12 @@ def _wind_group():
          ("gustiness", "Gustiness"), ("current", "Current"), ("orbital", "Orbital"), ("period", "Period"),
          ("wavelength", "Wavelength"))}
     qx, qy, qz = flow_math(P, p, n, uv1, uv2, pivot, t, _NodeMath)
+    pivot3 = (ox, oz, -oy)
+    for j in range(1, 5):  # interactors: objects push plants aside (footsteps, vehicles)
+        inf = N("GeometryNodeObjectInfo")
+        link(gi.outputs[f"Interactor {j}"], inf.inputs["Object"])
+        ix, iy, iz = sep(inf.outputs["Location"])
+        qx, qy, qz = flow_push((qx, qy, qz), p, pivot3, P["height"], (ix, iz, -iy, I(f"Radius {j}")), _NodeMath)
     qx, qy, qz = qx * k, qy * k, qz * k
     out = N("ShaderNodeCombineXYZ")  # back to the mesh frame: Y-up as is; Z-up (x, -z, y)
     for idx, val in enumerate((qx, _mix(-qz, qy, yup), _mix(qy, qz, yup))):
@@ -386,6 +412,21 @@ def set_weather(beaufort=4, direction_deg=0.0, gustiness=0.3, sea="Reef flat", o
     return ub, L
 
 
+def set_interactors(objects_and_radii, objects=None):
+    """Up to 4 (object, radius in metres) pairs that push plants aside, for every Mimea Wind modifier (or
+    `objects`). The objects are followed live (animate them: a character, a ball, a boat)."""
+    pairs = list(objects_and_radii)[:4]
+    for o in objects or bpy.data.objects:
+        mod = o.modifiers.get(WIND_GROUP) if o.type == "MESH" else None
+        if mod is None or mod.node_group is None:
+            continue
+        for k in range(4):
+            ob, r = pairs[k] if k < len(pairs) else (None, 0.0)
+            wind_input(mod, f"Interactor {k + 1}", ob)
+            wind_input(mod, f"Radius {k + 1}", float(r))
+        o.update_tag()
+
+
 def wind_input(mod, name, value=None):
     """Get (value None) or set a Mimea Wind modifier input by name. Blender 5 moved them to mod.properties."""
     ident = mod.node_group.interface.items_tree[name].identifier
@@ -398,6 +439,36 @@ def wind_input(mod, name, value=None):
     if value is not None:  # Blender 4.x: ID properties on the modifier
         mod[ident] = value
     return mod[ident]
+
+
+def import_meadow(path, wind=True, **weather):
+    """Place a `mimea scatter` meadow (<name>_meadow.json): each variant's .glb is imported once, then every instance is
+    a linked duplicate of its LOD0 mesh (shared mesh data, own wind modifier: gusts and waves roll across the meadow).
+    Returns the new collection."""
+    meta = json.load(open(path))
+    folder = os.path.dirname(os.path.abspath(path))
+    coll = bpy.data.collections.new(meta["name"] + "_meadow")
+    bpy.context.scene.collection.children.link(coll)
+    sources = []
+    for v in meta["variants"]:
+        root = import_plant(os.path.join(folder, v + ".glb"), wind=wind)
+        meshes = [o for o in (root.children_recursive if root else []) if o.type == "MESH" and "_LOD0" in o.name]
+        for o in (root.children_recursive if root else []):
+            o.hide_viewport = o.hide_render = True  # the imported plant stays as a hidden source
+        sources.append(meshes)
+    from mathutils import Matrix
+    for k, (vi, x, z, yaw, s) in enumerate(meta["instances"]):
+        m = Matrix.Translation((x, -z, 0.0)) @ Matrix.Rotation(-yaw, 4, "Z") @ Matrix.Scale(s, 4)  # Mimea x, z -> Blender x, -y
+        for src in sources[vi]:
+            o = src.copy()  # linked duplicate: same mesh data, copied modifiers
+            o.parent = None
+            o.matrix_world = m
+            o.hide_viewport = o.hide_render = False
+            o.name = f"{meta['name']}_{k:04d}"
+            coll.objects.link(o)
+    if wind:
+        set_weather(objects=list(coll.objects), **weather)
+    return coll
 
 
 def generate(mimea_bin, preset, out_dir, seed=-1, lods=4, wind=False):

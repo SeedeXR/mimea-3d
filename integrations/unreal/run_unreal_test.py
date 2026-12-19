@@ -85,6 +85,7 @@ def main():
     ap.add_argument("--keep", action="store_true", help="keep the project, its DDC and exports")
     ap.add_argument("--timeout", type=int, default=7200, help="editor timeout in seconds")
     ap.add_argument("--nullrhi", action="store_true", help="no renderer: skip the wind material compile")
+    ap.add_argument("--capture", help="also render wind frames (Scene Capture, Metal) into this folder")
     ap.add_argument("--min-free-gb", type=float, default=8.0, help="refuse to start below this much free disk")
     a = ap.parse_args()
 
@@ -127,6 +128,7 @@ def main():
         log = proj / "editor.log"
         env = dict(os.environ, MIMEA_TEST_EXPECTED=str(proj / "expected.json"), MIMEA_UNREAL_DIR=str(HERE),
                    MIMEA_TEST_NO_RENDER="1" if a.nullrhi else "0",
+                   **({"MIMEA_CAPTURE_DIR": str(Path(a.capture).absolute())} if a.capture else {}),
                    **{"UE-LocalDataCachePath": str(proj / "DerivedDataCache")})
         # Full editor, not -run=pythonscript: editor subsystems (StaticMeshEditorSubsystem) are None in commandlets.
         cmd = [str(editor), str(proj / "MimeaTest.uproject"), "-ExecutePythonScript=" + str(HERE / "test_unreal_import.py"),

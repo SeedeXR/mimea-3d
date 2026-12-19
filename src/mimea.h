@@ -140,6 +140,7 @@ struct Species {
     float prop_root_height = 0.3f; // highest root origin as a fraction of trunk length
     float elevation = 0.0f;    // lift the whole plant, metres (epiphytes, hanging Spanish moss)
     int medium = 0;            // what moves it: 0 air (wind), 1 water (waves and currents: seagrass, seaweed)
+    float scatter_density = 0; // plants per m2 for `mimea scatter` (meadows); 0 = from height (~half a height apart)
     float basal_spread = 0.0f; // scatter radius of basal leaves, metres (leaf litter)
     float bark_color[3] = {0.30f, 0.22f, 0.16f};
     float leaf_color[3] = {0.22f, 0.40f, 0.12f};
@@ -312,7 +313,12 @@ const char* beaufort_text(int beaufort);        // what plants do at that force 
 struct SeaState { const char* name; float wave_height, period, depth, current; };  // m, s, m, m/s
 const SeaState* sea_states(int& count);         // East African coast scenarios
 // Linear (Airy) waves: near-bed orbital velocity amplitude (m/s) and wavelength (m) for a wave height, period, depth.
-void wave_at_bed(float wave_height, float period, float depth, float& orbital, float& wavelength);  // {"medium":"air",...}: shared by glTF extras and the sidecar
+void wave_at_bed(float wave_height, float period, float depth, float& orbital, float& wavelength);
+
+// Scatter (src/scatter.cpp): blue-noise placements over a side x side square centred on the origin.
+struct Placement { float x = 0, z = 0, yaw = 0, scale = 1; int variant = 0; };
+float default_density(const Species& sp, float height);  // plants per m2
+std::vector<Placement> scatter_points(float side, float density, int variants, uint64_t seed, size_t max_count);  // {"medium":"air",...}: shared by glTF extras and the sidecar
 bool write_glb(const Model& m, const std::string& path, std::string& err);
 bool write_usda(const Model& m, const std::string& path, std::string& err);
 // FBX via the Autodesk FBX SDK (build option MIMEA_WITH_FBXSDK). LODs become an FbxLODGroup,

@@ -29,6 +29,20 @@ void MimeaFlow_float(float3 PositionOS, float3 NormalOS, float2 UV1, float2 UV2,
     Out = float3(-q.x, q.y, q.z);
 }
 
+// Interactors (footsteps, vehicles): up to 4 spheres, world xyz + radius in metres (Unity frame; w = 0 = off), after
+// MimeaFlow. In Shader Graph: a second Custom Function MimeaPush with the Out of MimeaFlow as Moved.
+void MimeaPush_float(float3 PositionOS, float3 Moved, float4 Plant, float3 PivotWS, float4 I0, float4 I1, float4 I2, float4 I3,
+                     out float3 Out)
+{
+    MimeaFlowCore F;
+    float3 pm = float3(-PositionOS.x, PositionOS.y, PositionOS.z);
+    float3 q = float3(-Moved.x, Moved.y, Moved.z);
+    float3 piv = float3(-PivotWS.x, PivotWS.y, PivotWS.z);
+    float4 its[4] = { I0, I1, I2, I3 };
+    for (int k = 0; k < 4; ++k) q = F.push(q, pm, piv, Plant.y, float4(-its[k].x, its[k].y, its[k].z, its[k].w));
+    Out = float3(-q.x, q.y, q.z);
+}
+
 void MimeaFlow_half(half3 PositionOS, half3 NormalOS, half2 UV1, half2 UV2, half4 Plant, half4 Plant2, half3 PivotWS,
                     half3 FlowDirOS, half4 Wind, half4 Water, half4 Water2, half Time, out half3 Out)
 {

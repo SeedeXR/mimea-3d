@@ -25,6 +25,8 @@ def outside(mimea, blender):
     for name, _ in CASES:
         subprocess.run([mimea, os.path.join(ROOT, "presets", name + ".species"), "-o", out, "-f", "glb", "-l", "1"],
                        check=True, capture_output=True)
+    subprocess.run([mimea, "scatter", os.path.join(ROOT, "presets", "marine", "thalassia_hemprichii.species"), "-o", out,
+                    "-f", "glb", "-l", "1", "--area", "1", "--max", "6", "--variants", "2"], check=True, capture_output=True)
     res = subprocess.run([blender, "-b", "--factory-startup", "--python-exit-code", "1",
                           "--python", os.path.abspath(__file__), "--", out], capture_output=True, text=True)
     print("\n".join(l for l in res.stdout.splitlines() if l.startswith(("wind", "FAIL", "PASS"))))
@@ -35,7 +37,7 @@ def outside(mimea, blender):
 
 
 class PyMath:  # flow_math on plain floats
-    sin, cos, exp, log = math.sin, math.cos, math.exp, math.log
+    sin, cos, exp, log, sqrt = math.sin, math.cos, math.exp, math.log, math.sqrt
     max, min, abs = staticmethod(max), staticmethod(min), staticmethod(abs)
 
     @staticmethod
@@ -109,6 +111,48 @@ def inside(out):
         assert err < 1e-4 * max(1.0, H), f"{name}: node graph differs from flow_math"
         assert ground and max(ground) < 1e-5 * max(1.0, H), f"{name}: ground-level vertices move"
         assert tips and moved > 0.9, f"{name}: leaf tips do not move"
+        if P["medium"]:  # interactor: an empty beside the shoot pushes the blades away (and matches flow_push)
+            em = bpy.data.objects.new("diver", None)
+            bpy.context.scene.collection.objects.link(em)
+            em.location = (loc.x + 0.12, loc.y, loc.z + 0.05)
+            mb.set_interactors([(em, 0.4)], objects=[obj])
+            pushed = evaluated(40)
+            it = (em.location.x, em.location.z, -em.location.y, 0.4)
+            pivot3 = (loc.x, loc.z, -loc.y)
+            err = away = 0.0
+            for i, v in enumerate(me.vertices):
+                p = (v.co.x / k, v.co.z / k, -v.co.y / k)
+                n = (v.normal.x, v.normal.z, -v.normal.y)
+                q = mb.flow_math(P, p, n, (uv1[i][0], 1.0 - uv1[i][1]), (uv2[i][0], 1.0 - uv2[i][1]), pivot, t, PyMath)
+                q = mb.flow_push(q, p, pivot3, P["height"], it, PyMath)
+                want = (q[0] * k, -q[2] * k, q[1] * k)
+                err = max(err, max(abs(want[j] - pushed[i][j]) for j in range(3)))
+                # every vertex moves away from the diver, never toward it (horizontal plane)
+                ex, ey = em.location.x - loc.x, em.location.y - loc.y  # the diver in the plant's local frame
+                away = min(away, (pushed[i].x - b[i].x) * (v.co.x - ex) + (pushed[i].y - b[i].y) * (v.co.y - ey))
+            shift = max(b[i].x - pushed[i].x for i in range(len(b)))
+            print(f"wind: {name} interactor: max deviation from flow_push {err:.1e} m, blades pushed up to {shift:.3f} m away")
+            assert err < 1e-4 and shift > 0.02 and away > -1e-6, f"{name}: interactor push wrong"
+
+    # Meadow: every placement becomes an object; clumps sharing a mesh move differently (own place in the waves).
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    meadow = os.path.join(out, "thalassia_hemprichii_meadow.json")
+    coll = mb.import_meadow(meadow, sea="Reef flat")
+    import json
+    n = len(json.load(open(meadow))["instances"])
+    objs = sorted(coll.objects, key=lambda o: o.name)
+    by_mesh = {}
+    for o in objs:
+        by_mesh.setdefault(o.data.name, []).append(o)
+    pair = next((v for v in by_mesh.values() if len(v) >= 2), None)
+    bpy.context.scene.frame_set(40)
+    dg = bpy.context.evaluated_depsgraph_get()
+    diff = 0.0
+    if pair:
+        a_, b_ = (o.evaluated_get(dg).data.vertices for o in pair[:2])
+        diff = max((a_[i].co - b_[i].co).length for i in range(len(a_)))
+    print(f"wind: meadow {len(objs)} of {n} plants, {len(by_mesh)} shared meshes, same-mesh clumps differ by {diff:.4f}")
+    assert len(objs) == n and pair and diff > 1e-4, "meadow import or per-plant motion failed"
     print("PASS")
 
 

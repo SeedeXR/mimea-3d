@@ -37,7 +37,7 @@ FetchContent_Declare(stb URL https://github.com/nothings/stb/archive/21866938dc8
 FetchContent_MakeAvailable(stb)
 
 add_library(mimea_core STATIC
-  src/species.cpp src/generator.cpp src/flow.cpp src/export_gltf.cpp src/export_text.cpp src/export_fbx.cpp src/impostor.cpp src/log.cpp src/params.cpp
+  src/species.cpp src/generator.cpp src/flow.cpp src/scatter.cpp src/export_gltf.cpp src/export_text.cpp src/export_fbx.cpp src/impostor.cpp src/log.cpp src/params.cpp
   src/leaftex.cpp src/barktex.cpp src/png_stb.cpp)
 target_include_directories(mimea_core PUBLIC src "${CMAKE_BINARY_DIR}/generated")
 target_include_directories(mimea_core SYSTEM PRIVATE "${stb_SOURCE_DIR}")
@@ -72,9 +72,17 @@ if(MIMEA_WITH_FBXSDK)
   endif()
   # Static library: one self-contained mimea binary, no SDK dylib to ship.
   if(WIN32)
-    file(GLOB_RECURSE _fbx_lib "${FBXSDK_ROOT}/lib/*/x64/release/libfbxsdk-md.lib")
+    # SDK 2020.3.9 (vs2022 installer, listed with 7-Zip): lib/x64/release and lib/arm64/release; older SDKs had
+    # lib/vs20xx/x64/release.
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|arm64|aarch64")
+      set(_fbx_arch arm64)
+    else()
+      set(_fbx_arch x64)
+    endif()
+    file(GLOB_RECURSE _fbx_lib "${FBXSDK_ROOT}/lib/${_fbx_arch}/release/libfbxsdk-md.lib" "${FBXSDK_ROOT}/lib/*/${_fbx_arch}/release/libfbxsdk-md.lib")
   else()
-    file(GLOB_RECURSE _fbx_lib "${FBXSDK_ROOT}/lib/*/release/libfbxsdk.a")
+    # macOS: lib/clang/release/libfbxsdk.a; Linux: lib/release/libfbxsdk.a (verified with SDK 2020.3.9 in Docker)
+    file(GLOB_RECURSE _fbx_lib "${FBXSDK_ROOT}/lib/*/release/libfbxsdk.a" "${FBXSDK_ROOT}/lib/release/libfbxsdk.a")
     list(FILTER _fbx_lib EXCLUDE REGEX "/legacy/")
   endif()
   if(NOT EXISTS "${FBXSDK_ROOT}/include/fbxsdk.h" OR NOT _fbx_lib)

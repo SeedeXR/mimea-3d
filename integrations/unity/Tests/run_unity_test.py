@@ -26,8 +26,8 @@ UNITY = "/Applications/Unity/Hub/Editor/6000.4.8f1/Unity.app/Contents/MacOS/Unit
 PREFIX = "../datasets/"
 
 
-def unity(exe, log, *args):
-    cmd = [exe, "-batchmode", "-nographics", "-quit", "-logFile", str(log), *map(str, args)]
+def unity(exe, log, *args, graphics=False):
+    cmd = [exe, "-batchmode", *([] if graphics else ["-nographics"]), "-quit", "-logFile", str(log), *map(str, args)]
     print("$", " ".join(cmd), flush=True)
     return subprocess.run(cmd).returncode
 
@@ -51,6 +51,7 @@ def main():
     ap.add_argument("--datasets", default=str(REPO / "datasets"))
     ap.add_argument("--presets", default="oak,monstera,mpingo")
     ap.add_argument("--keep", action="store_true", help="keep the project (and logs) afterwards")
+    ap.add_argument("--capture", help="also render wind frames with Metal into this folder (needs a GPU session)")
     a = ap.parse_args()
 
     proj = Path(a.project).resolve()
@@ -73,6 +74,7 @@ def main():
         shutil.rmtree(dst, ignore_errors=True)
         shutil.copytree(UNITY_DIR / "Editor", dst / "Editor")
         shutil.copy2(HERE / "MimeaImportTest.cs", dst / "Editor")
+        shutil.copy2(HERE / "MimeaRenderCapture.cs", dst / "Editor")
         shutil.copytree(UNITY_DIR / "Shaders", dst / "Shaders")
         shutil.copytree(UNITY_DIR / "Runtime", dst / "Runtime")
         plants = dst / "Plants"
@@ -104,6 +106,19 @@ def main():
         if ver.exists():
             print(ver.read_text().splitlines()[0])
         ok = rc == 0 and bool(lines) and not any(l.startswith("[mimea] FAIL") for l in lines)
+        if a.capture and ok:  # second run with a renderer: real frames of the wind (MimeaRenderCapture.cs)
+            cap_log = proj / "capture.log"
+            out = Path(a.capture).absolute()
+            out.mkdir(parents=True, exist_ok=True)
+            rc = unity(a.unity, cap_log, "-projectPath", proj, "-executeMethod", "MimeaRenderCapture.Capture",
+                       "-mimeaOut", out, graphics=True)
+            text = cap_log.read_text(errors="replace") if cap_log.exists() else ""
+            cap = [l for l in text.splitlines() if l.startswith("[mimea] ")]
+            print(*cap, sep="\n")
+            if not cap:
+                print(*([l for l in text.splitlines() if "error" in l.lower()][-20:] or text.splitlines()[-40:]), sep="\n")
+            ok = rc == 0 and any("CAPTURE PASS" in l for l in cap)
+            print("captures in", out)
         print("RESULT:", "PASS" if ok else "FAIL")
     finally:
         if not a.keep:

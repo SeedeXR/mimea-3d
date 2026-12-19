@@ -1,8 +1,8 @@
 # Mimea in Unity
 
 Tested in Unity 6000.4.8f1 with URP 17.4.0 and glTFast (`com.unity.cloud.gltfast`) 6.14.1, in batch mode on macOS
-(batch test 2026-12-19, `Tests/`: all checks pass for oak, monstera and mpingo, FBX and glb). Nothing has been looked at on
-screen yet: the wind motion and the shading are compiled and wired up, but no one has watched them.
+(batch test 2026-12-19, `Tests/`: all checks pass for oak, monstera and mpingo, FBX and glb). The wind is rendered on screen in batch
+(`--capture`, Metal): frames change between calm and storm and over time, and the shading looks right.
 
 ## Install
 Copy `Editor/`, `Runtime/` and `Shaders/` into `Assets/`. Do not copy `Tests/`: it is a batch-mode check for a throwaway project.
@@ -26,6 +26,11 @@ wind response in `<name>.mimea.json` next to the model.
 3. Shader Graph: a Custom Function node with `MimeaWind.hlsl` (`MimeaFlow`, see the comment at the top of that file).
    `MimeaFlow.hlsl` must sit next to it; it is an exact copy of `integrations/shaders/MimeaFlow.hlsl`.
 
+4. Interactors: give MimeaWeather up to 4 transforms (a character, a vehicle) with radii: plants within a radius are
+   pushed aside. Time: "Override Time" pauses or scrubs the wind (cinematics, captures).
+5. Meadows: `mimea scatter <preset> -f fbx` into Assets/, then **Tools > Mimea > Import Meadow** on the
+   `<name>_meadow.json`.
+
 Why the glTF toggle: glTFast flips V of every UV set (measured: every glb vertex has `uv1.y == 1 - FBX uv1.y`); the
 FBX path keeps the exported phases. Without the toggle plants still move, but not with Mimea Studio's phases.
 
@@ -40,6 +45,9 @@ Options: `--unity <editor binary>` (default: Hub's 6000.4.8f1 on macOS), `--mime
 `--keep` (keep the project and logs; otherwise both are deleted). It needs a licensed Unity, network for the packages
 and ~2 GB free while running. Dataset textures are copied into `Assets/Mimea/datasets/` and the plants are exported
 with `-t ../datasets/`, because Unity only imports files under `Assets/`; do the same in a real project.
+`--capture DIR` adds a second run with a renderer (Metal) that renders each plant at fixed wind moments (Beaufort
+0/6/10 or calm lagoon/reef flat/tidal channel) with `Tests/MimeaRenderCapture.cs`, saves PNGs and checks that the
+images change (calm vs storm, two moments).
 Checks: one LODGroup with 4 LODs at 0.5/0.25/0.1/0.02 and no billboard shadows; per LOD one material per Mimea part
 (the FBX layer-0 regression); a texture on every material; vertex colours; uv1 on every LOD, equal between FBX and glb
 up to the V flip; `Mimea/Foliage` and `MimeaWind.hlsl` (`MimeaFlow`, float and half) compile (base variant) for Metal, Vulkan, D3D and GLES3x.

@@ -59,7 +59,9 @@ int usage(int code) {
         "subcommands:\n"
         "  mimea render <preset> -o out.png [--view front|side|top|iso] [--lod N|all] [--size PX]\n"
         "  mimea verify <preset> [-o DIR] [-f formats] [-t texture-root] [--max-tris N] [--max-glb-mb X]\n"
-        "               [--max-ms X] [--max-rss-mb X] [--json]   exit 0 = all checks pass, 3 = a check failed\n",
+        "               [--max-ms X] [--max-rss-mb X] [--json]   exit 0 = all checks pass, 3 = a check failed\n"
+        "  mimea batch <dir|preset...> [-o out] [-f formats] [-j threads] [-r] [--json]\n"
+        "  mimea scatter <preset> [-o out] [-f formats] [--area m] [--density per_m2] [--variants K]   meadows, stands\n",
         kVersion);
     return code;
 }
@@ -484,8 +486,81 @@ int cmd_batch(int argc, char** argv) {
     return failed ? 1 : 0;
 }
 
+// mimea scatter <preset> [-o out] [-f formats] [--area SIDE] [--density PER_M2] [--variants K] [--max N] [-t root]
+// [--json]: K seed variants of the plant (exported like single plants, named <name>_v<i>) and <name>_meadow.json with
+// blue-noise placements over a SIDE x SIDE m square centred on the origin. Engine scripts turn the placements into
+// instances (integrations/*: import_meadow).
+int cmd_scatter(int argc, char** argv) {
+    std::string preset, out_dir = "out", formats = "glb", texture_root;
+    float area = 4.0f, density = 0;
+    int variants = 3, lods = 4;
+    size_t max_count = 20000;
+    bool json = false, have_root = false;
+    for (int i = 2; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto value = [&]() -> const char* { return i + 1 < argc ? argv[++i] : nullptr; };
+        const char* v = nullptr;
+        if (a == "--json") json = true;
+        else if ((a == "-o" || a == "--out") && (v = value())) out_dir = v;
+        else if ((a == "-f" || a == "--formats") && (v = value())) formats = v;
+        else if ((a == "-t" || a == "--texture-root") && (v = value())) texture_root = v, have_root = true;
+        else if (a == "--area" && (v = value())) area = std::strtof(v, nullptr);
+        else if (a == "--density" && (v = value())) density = std::strtof(v, nullptr);
+        else if (a == "--variants" && (v = value())) variants = std::atoi(v);
+        else if (a == "--max" && (v = value())) max_count = size_t(std::max(1, std::atoi(v)));
+        else if ((a == "-l" || a == "--lods") && (v = value())) lods = std::atoi(v);
+        else if (!a.empty() && a[0] != '-' && preset.empty()) preset = a;
+        else return std::fprintf(stderr, "error: bad scatter argument %s\n", a.c_str()), 2;
+    }
+    if (preset.empty() || !(area > 0) || area > 10000 || variants < 1 || variants > 16 || density < 0 || lods < 1 || lods > 4)
+        return std::fprintf(stderr, "usage: mimea scatter <preset> [-o out] [-f formats] [--area m] [--density per_m2] "
+                                    "[--variants 1-16] [--max N] [-l lods] [-t root] [--json]\n"), 2;
+    mimea::Species sp;
+    std::string err;
+    if (!mimea::load_species(preset, sp, err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), 1;
+    if (!have_root) texture_root = auto_texture_root(preset, out_dir);
+    apply_texture_root(sp, texture_root);
+    std::vector<std::string> files, names;
+    float height = 1;
+    for (int k = 0; k < variants; ++k) {
+        mimea::Species v = sp;
+        v.seed = sp.seed + uint64_t(k) * 7919u;
+        v.name = sp.name + "_v" + std::to_string(k);
+        const mimea::Model model = mimea::build_model(v, lods, texture_root);
+        if (k == 0) height = model.wind.height;
+        if (const int rc = export_model(model, out_dir, formats, files, err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), rc;
+        names.push_back(v.name);
+    }
+    if (density <= 0) density = mimea::default_density(sp, height);
+    const std::vector<mimea::Placement> pts = mimea::scatter_points(area, density, variants, sp.seed, max_count);
+    const std::string path = (fs::path(out_dir) / (sp.name + "_meadow.json")).string();
+    FILE* o = std::fopen(path.c_str(), "w");
+    if (!o) return std::fprintf(stderr, "error: cannot write %s\n", path.c_str()), 1;
+    std::fprintf(o, "{\"name\":\"%s\",\"generator\":\"mimea %s\",\"area\":%g,\"density\":%g,\"variants\":[", sp.name.c_str(), kVersion,
+                 double(area), double(density));
+    for (size_t k = 0; k < names.size(); ++k) std::fprintf(o, "%s\"%s\"", k ? "," : "", names[k].c_str());
+    std::fprintf(o, "],\"instances\":[");  // [variant, x, z, yaw radians, scale]: Mimea frame, Y up, metres
+    for (size_t k = 0; k < pts.size(); ++k)
+        std::fprintf(o, "%s[%d,%.4f,%.4f,%.4f,%.4f]", k ? "," : "", pts[k].variant, double(pts[k].x), double(pts[k].z),
+                     double(pts[k].yaw), double(pts[k].scale));
+    std::fprintf(o, "]}\n");
+    if (std::fclose(o) != 0) return std::fprintf(stderr, "error: cannot write %s\n", path.c_str()), 1;
+    files.push_back(path);
+    if (json) {
+        std::printf("{\"name\":\"%s\",\"instances\":%zu,\"density\":%g,\"area\":%g,\"files\":[", sp.name.c_str(), pts.size(),
+                    double(density), double(area));
+        for (size_t k = 0; k < files.size(); ++k) std::printf("%s\"%s\"", k ? "," : "", files[k].c_str());
+        std::printf("]}\n");
+    } else {
+        std::printf("%s: %zu plants (%d variants) on %g x %g m at %g per m2 -> %s\n", sp.name.c_str(), pts.size(), variants,
+                    double(area), double(area), double(density), path.c_str());
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "batch") == 0) return cmd_batch(argc, argv);
+    if (argc > 1 && std::strcmp(argv[1], "scatter") == 0) return cmd_scatter(argc, argv);
     if (argc > 1 && (std::strcmp(argv[1], "render") == 0 || std::strcmp(argv[1], "verify") == 0)) {
         for (int i = 2; i + 1 < argc; ++i)  // shared logging flags
             if (std::strcmp(argv[i], "--log-level") == 0) {

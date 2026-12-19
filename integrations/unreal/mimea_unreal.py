@@ -107,6 +107,9 @@ float3 piv = float3(Pivot.x, Pivot.z, Pivot.y) * 0.01;
 float2 d = float2(FlowDir.x, FlowDir.y);
 float3 q = F.run(pm, nm, float2(UV1.x, 1.0 - UV1.y), float2(UV2.x, 1.0 - UV2.y), Plant, Plant2, piv,
                  float4(d, Wind.x, Wind.y), float4(d, Water.x, Water.y), float4(Water.z, Water.w, 0.0, 0.0), Time);
+float4 its[4] = { I0, I1, I2, I3 };
+for (int k = 0; k < 4; ++k)  // interactors: Unreal world cm (X, Y, Z, radius) -> Mimea frame metres
+    q = F.push(q, pm, piv, Plant.y, float4(its[k].x, its[k].z, its[k].y, its[k].w) * 0.01);
 float3 o = (q - pm) * 100.0;
 return float3(o.x, o.z, o.y);
 """
@@ -121,14 +124,20 @@ def _load_or_create(name, path, cls, factory):
 
 def ensure_collection(path=FLOW_DIR):
     """MPC_MimeaFlow: FlowDirection (world x, y), Wind (speed m/s, gustiness), Water (current, orbital velocity,
-    period, wavelength). Blueprints change these at runtime (Set Vector Parameter Value on the collection)."""
+    period, wavelength), TimeControl (1 = use the time in G instead of the engine clock: pause, scrub, captures),
+    Interactor0-3 (world position cm in RGB, radius cm in A, 0 = off: footsteps, vehicles push plants aside; update
+    them every frame from Blueprint).
+    Blueprints change these at runtime (Set Vector Parameter Value on the collection)."""
     mpc = _load_or_create(MPC, path, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
     have = {str(v.get_editor_property("parameter_name")) for v in mpc.get_editor_property("vector_parameters")}
-    if have != {"FlowDirection", "Wind", "Water"}:
+    if have != {"FlowDirection", "Wind", "Water", "TimeControl", "Interactor0", "Interactor1", "Interactor2", "Interactor3"}:
         ub, L = wave_at_bed(*SEA_STATES["Reef flat"][:3])
         vs = []
         for n, c in (("FlowDirection", (1, 0, 0, 0)), ("Wind", (beaufort_speed(4), 0.3, 0, 0)),
-                     ("Water", (SEA_STATES["Reef flat"][3], ub, SEA_STATES["Reef flat"][1], L))):
+                     ("Water", (SEA_STATES["Reef flat"][3], ub, SEA_STATES["Reef flat"][1], L)),
+                     ("TimeControl", (0, 0, 0, 0)),
+                     ("Interactor0", (0, 0, 0, 0)), ("Interactor1", (0, 0, 0, 0)),
+                     ("Interactor2", (0, 0, 0, 0)), ("Interactor3", (0, 0, 0, 0))):
             v = unreal.CollectionVectorParameter()
             v.set_editor_property("parameter_name", n)
             v.set_editor_property("default_value", unreal.LinearColor(*c))
@@ -155,6 +164,19 @@ def set_wind(beaufort=4, direction_deg=0.0, gustiness=0.3):
     _set_mpc("Wind", (beaufort_speed(beaufort), gustiness, 0, 0))
 
 
+def set_time(seconds=None):
+    """Wind time: None = the engine clock; a number = a fixed moment (pause, scrub, captures)."""
+    _set_mpc("TimeControl", (0, 0, 0, 0) if seconds is None else (1, float(seconds), 0, 0))
+
+
+def set_interactors(spheres=()):
+    """Up to 4 interactors that push plants aside: [(x, y, z, radius)] in Unreal world centimetres. Editor helper;
+    at runtime set the MPC vectors Interactor0-3 from Blueprint each frame (footsteps, vehicles, divers)."""
+    spheres = list(spheres)[:4]
+    for k in range(4):
+        _set_mpc("Interactor%d" % k, tuple(spheres[k]) if k < len(spheres) else (0, 0, 0, 0))
+
+
 def set_sea(state="Reef flat", wave_height=None, period=None, depth=None, current=None):
     """Underwater plants: a named East African scenario, or your own wave height/period/depth/current."""
     h, T, d, c = SEA_STATES[state]
@@ -171,11 +193,24 @@ def _expr(mat, cls, x, y, **props):
     return e
 
 
+def _wire(a, a_out, b, b_in):
+    """connect_material_expressions returns False on a bad pin name instead of raising: never let that pass."""
+    if not _MEL.connect_material_expressions(a, a_out, b, b_in):
+        raise RuntimeError("cannot connect %s.%s -> %s.%s" % (a.get_name(), a_out, b.get_name(), b_in))
+
+
+def _mask(mat, src, channel, x, y):  # one channel of a vector output (Component Mask)
+    m = _expr(mat, unreal.MaterialExpressionComponentMask, x, y, **{c: c == channel for c in "rgba"})
+    _wire(src, "", m, "")
+    return m
+
+
 def _flow_graph(mat, mpc, code=None):
     """Custom node with the flow core -> local-to-world -> World Position Offset. Returns the Custom node."""
     c = _expr(mat, unreal.MaterialExpressionCustom, -700, 600, code=code or flow_code(),
               output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    names = ("Position", "Normal", "UV1", "UV2", "Pivot", "FlowDir", "Wind", "Water", "Plant", "Plant2", "Time")
+    names = ("Position", "Normal", "UV1", "UV2", "Pivot", "FlowDir", "Wind", "Water", "Plant", "Plant2", "Time",
+             "I0", "I1", "I2", "I3")
     ins = []
     for n in names:
         ci = unreal.CustomInput()
@@ -187,7 +222,7 @@ def _flow_graph(mat, mpc, code=None):
     nws = _expr(mat, unreal.MaterialExpressionVertexNormalWS, -1500, 480)
     nloc = _expr(mat, unreal.MaterialExpressionTransform, -1300, 480, transform_source_type=LOCAL.TRANSFORMSOURCE_WORLD,
                  transform_type=WORLD.TRANSFORM_LOCAL)
-    _MEL.connect_material_expressions(nws, "", nloc, "")
+    _wire(nws, "", nloc, "")
     uv1 = _expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 560, coordinate_index=1)
     uv2 = _expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 640, coordinate_index=2)
     piv = _expr(mat, unreal.MaterialExpressionObjectPositionWS, -1300, 720)
@@ -197,31 +232,37 @@ def _flow_graph(mat, mpc, code=None):
 
     fd = coll("FlowDirection", 800)
     fd3 = _expr(mat, unreal.MaterialExpressionComponentMask, -1400, 800, r=True, g=True, b=True, a=False)
-    _MEL.connect_material_expressions(fd, "", fd3, "")
+    _wire(fd, "", fd3, "")
     fdl = _expr(mat, unreal.MaterialExpressionTransform, -1300, 800, transform_source_type=LOCAL.TRANSFORMSOURCE_WORLD,
                 transform_type=WORLD.TRANSFORM_LOCAL)
-    _MEL.connect_material_expressions(fd3, "", fdl, "")
+    _wire(fd3, "", fdl, "")
     wind, water = coll("Wind", 880), coll("Water", 960)
     plant = _expr(mat, unreal.MaterialExpressionVectorParameter, -1300, 1040, parameter_name="MimeaPlant",
                   default_value=unreal.LinearColor(0, 10, 0.5, 30))
     plant2 = _expr(mat, unreal.MaterialExpressionVectorParameter, -1300, 1120, parameter_name="MimeaPlant2",
                    default_value=unreal.LinearColor(0.25, 0.1, 6, 1))
-    tm = _expr(mat, unreal.MaterialExpressionTime, -1300, 1200)
+    clock = _expr(mat, unreal.MaterialExpressionTime, -1500, 1200)
+    tc = coll("TimeControl", 1280)
+    tm = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -1300, 1200)  # engine clock or a fixed moment
+    _wire(clock, "", tm, "A")
+    _wire(_mask(mat, tc, "g", -1400, 1300), "", tm, "B")
+    _wire(_mask(mat, tc, "r", -1400, 1340), "", tm, "Alpha")
 
     def rgba(param, y):  # a Vector Parameter's default output is RGB (3 values): append A for the float4 input
         a = _expr(mat, unreal.MaterialExpressionAppendVector, -1150, y)
-        _MEL.connect_material_expressions(param, "", a, "A")
-        _MEL.connect_material_expressions(param, "A", a, "B")
+        _wire(param, "", a, "A")
+        _wire(param, "A", a, "B")
         return a
 
     plant, plant2 = rgba(plant, 1040), rgba(plant2, 1120)
     for node, pin in ((pos, "Position"), (nloc, "Normal"), (uv1, "UV1"), (uv2, "UV2"), (piv, "Pivot"), (fdl, "FlowDir"),
-                      (wind, "Wind"), (water, "Water"), (plant, "Plant"), (plant2, "Plant2"), (tm, "Time")):
-        if not _MEL.connect_material_expressions(node, "", c, pin):
-            raise RuntimeError("cannot wire %s" % pin)
+                      (wind, "Wind"), (water, "Water"), (plant, "Plant"), (plant2, "Plant2"), (tm, "Time"),
+                      (coll("Interactor0", 1360), "I0"), (coll("Interactor1", 1440), "I1"),
+                      (coll("Interactor2", 1520), "I2"), (coll("Interactor3", 1600), "I3")):
+        _wire(node, "", c, pin)
     tr = _expr(mat, unreal.MaterialExpressionTransform, -400, 600, transform_source_type=LOCAL.TRANSFORMSOURCE_LOCAL,
                transform_type=WORLD.TRANSFORM_WORLD)
-    _MEL.connect_material_expressions(c, "", tr, "")
+    _wire(c, "", tr, "")
     _MEL.connect_material_property(tr, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     return c
 
@@ -251,11 +292,11 @@ def ensure_masters(path=FLOW_DIR, rebuild=False):
                      default_value=unreal.LinearColor(1, 1, 1, 1))
         vc = _expr(mat, unreal.MaterialExpressionVertexColor, -900, -450)
         m1 = _expr(mat, unreal.MaterialExpressionMultiply, -600, -300)
-        _MEL.connect_material_expressions(base, "RGB", m1, "A")
-        _MEL.connect_material_expressions(tint, "", m1, "B")
+        _wire(base, "RGB", m1, "A")
+        _wire(tint, "", m1, "B")
         m2 = _expr(mat, unreal.MaterialExpressionMultiply, -400, -300)
-        _MEL.connect_material_expressions(m1, "", m2, "A")
-        _MEL.connect_material_expressions(vc, "", m2, "B")
+        _wire(m1, "", m2, "A")
+        _wire(vc, "", m2, "B")
         _MEL.connect_material_property(m2, "", unreal.MaterialProperty.MP_BASE_COLOR)
         _MEL.connect_material_property(nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
         rough = _expr(mat, unreal.MaterialExpressionScalarParameter, -600, 250, parameter_name="Roughness", default_value=0.8)
@@ -340,3 +381,30 @@ def import_plant(path, dest="/Game/Mimea", screen_sizes=SCREEN_SIZES):
         if isinstance(sm, unreal.StaticMesh):
             apply_flow(sm, meta, os.path.dirname(os.path.abspath(path)), dest)
     return paths
+
+
+def import_meadow(path, dest="/Game/Mimea", folder=None):
+    """Place a `mimea scatter` meadow (<name>_meadow.json, FBX variants next to it) in the open level: each variant
+    is imported once with import_plant, then one StaticMeshActor per instance (Mimea x, z metres -> Unreal X, Y cm)
+    in the World Outliner folder `folder`. Every actor has its own world position, so gusts and waves roll across.
+    ponytail: one actor per plant (fine for hundreds); use Foliage / HISM for tens of thousands."""
+    meta = json.load(open(path))
+    base = os.path.dirname(os.path.abspath(path))
+    meshes = []
+    for v in meta["variants"]:
+        sm = next((_EAL.load_asset(str(p)) for p in import_plant(os.path.join(base, v + ".fbx"), dest + "/" + meta["name"])
+                   if isinstance(_EAL.load_asset(str(p)), unreal.StaticMesh)), None)
+        meshes.append(sm)
+    actors = []
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    for k, (vi, x, z, yaw, s) in enumerate(meta["instances"]):
+        if meshes[vi] is None:
+            continue
+        a = sub.spawn_actor_from_object(meshes[vi], unreal.Vector(x * 100.0, z * 100.0, 0.0),
+                                        unreal.Rotator(0.0, 0.0, math.degrees(yaw)))
+        a.set_actor_scale3d(unreal.Vector(s, s, s))
+        a.set_actor_label("%s_%04d" % (meta["name"], k))
+        a.set_folder_path(folder or (meta["name"] + "_meadow"))
+        actors.append(a)
+    unreal.log("mimea: meadow %s: %d plants" % (meta["name"], len(actors)))
+    return actors

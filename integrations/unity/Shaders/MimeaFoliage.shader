@@ -46,6 +46,8 @@ Shader "Mimea/Foliage"
         // World weather (MimeaWeather.cs sets these globals): flow direction (world), wind (speed, gustiness),
         // water (current, orbital velocity), water2 (wave period, wavelength).
         float4 _MimeaFlowDir, _MimeaWind, _MimeaWater, _MimeaWater2;
+        float _MimeaUseTime, _MimeaTime;  // MimeaWeather "Override Time": scrub or pause the wind (cinematics, captures)
+        float4 _MimeaInteractor0, _MimeaInteractor1, _MimeaInteractor2, _MimeaInteractor3;  // world xyz, radius (0 = off)
 
         float3 WindOS(float3 positionOS, float3 normalOS, float2 uv1, float2 uv2)
         {
@@ -55,7 +57,9 @@ Shader "Mimea/Foliage"
             float3 dirOS = TransformWorldToObjectDir(float3(_MimeaFlowDir.x, 0.0, _MimeaFlowDir.y), false);
             float3 pivot = TransformObjectToWorld(float3(0.0, 0.0, 0.0));
             MimeaFlow_float(positionOS, normalOS, uv1, uv2, _MimeaPlant, _MimeaPlant2, pivot, dirOS, _MimeaWind, _MimeaWater,
-                            _MimeaWater2, _Time.y, p);
+                            _MimeaWater2, _MimeaUseTime > 0.5 ? _MimeaTime : _Time.y, p);
+            MimeaPush_float(positionOS, p, _MimeaPlant, pivot, _MimeaInteractor0, _MimeaInteractor1, _MimeaInteractor2,
+                            _MimeaInteractor3, p);
             return p;
         }
 

@@ -109,6 +109,18 @@ vec3 flow(vec3 p, vec3 n, vec2 uv1, vec2 uv2, vec4 plant, vec4 plant2, vec3 pivo
     r.y = max(r.y, min(p0.y, 0.0));  // never through the ground
     return r;
 }
+vec3 push(vec3 q, vec3 p0, vec3 pivot, float H, vec4 it) {  // MimeaFlowCore::push
+    vec3 wp = pivot + p0;
+    vec2 d = wp.xz - it.xz;
+    float dist = length(d);
+    float f = it.w > 0.0 ? clamp(1.0 - dist / max(it.w, 1e-4), 0.0, 1.0) : 0.0;
+    f = f * f * clamp(1.0 - abs(pivot.y - it.y) / (it.w + H), 0.0, 1.0);
+    float a = 0.8 * it.w * f * clamp(p0.y / max(H, 0.01), 0.0, 1.0);
+    vec2 dir = dist > 1e-4 ? d / dist : vec2(1.0, 0.0);
+    q.xz += dir * a;
+    if (q.y > 0.0) q.y = sqrt(max(q.y * q.y - a * a, 0.0225 * q.y * q.y));
+    return q;
+}
 void main() {
     vec3 p = aPos;
     vCol = aCol;

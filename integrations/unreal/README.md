@@ -23,6 +23,9 @@ Model, data and sources: `../WIND.md`.
     mimea_unreal.import_plant(r"C:/.../oak.fbx")        # FBX + its oak.mimea.json: materials with wind
     mimea_unreal.set_wind(beaufort=6, direction_deg=30)  # editor default weather
     mimea_unreal.set_sea("Reef flat")                    # underwater plants (or wave_height=, period=, depth=, current=)
+    mimea_unreal.set_time(2.0)                           # a fixed moment (None = engine clock)
+    mimea_unreal.set_interactors([(0, 0, 0, 150)])       # push plants aside: x, y, z, radius in cm (Blueprint: MPC Interactor0-3)
+    mimea_unreal.import_meadow(r"C:/.../thalassia_hemprichii_meadow.json")  # `mimea scatter -f fbx` output
 
 `import_plant` builds once, in `/Game/Mimea/Flow`:
 - `MPC_MimeaFlow`, a Material Parameter Collection with `FlowDirection` (world x, y), `Wind` (speed m/s, gustiness)

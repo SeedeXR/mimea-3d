@@ -8,7 +8,7 @@ Unreal X,Z,Y centimetres with mimea_wind in UV channel 1 (V flipped) and mimea_f
 mimea_unreal.flow_code() converts. Then the flow master materials compile (Metal) and import_plant gives every slot a
 flow instance with the sidecar's wind response.
 """
-import json, os, sys, traceback
+import json, math, os, sys, traceback
 import unreal
 
 HERE = os.environ.get("MIMEA_UNREAL_DIR") or os.path.dirname(os.path.abspath(__file__))
@@ -19,6 +19,8 @@ FAILS = []
 SMES = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
 MEL = unreal.MaterialEditingLibrary
 NO_RENDER = os.environ.get("MIMEA_TEST_NO_RENDER") == "1"
+CAPTURE = os.environ.get("MIMEA_CAPTURE_DIR")  # render wind frames into this folder (needs the renderer)
+FLOW_MESHES = {}  # name -> StaticMesh imported by import_plant in check_flow
 
 
 def say(msg):
@@ -164,6 +166,7 @@ def check_flow(expected, dest):
         check(sm is not None, "%s import_plant made a StaticMesh" % e["name"])
         if not sm:
             continue
+        FLOW_MESHES[e["name"]] = sm
         w = meta["wind"]
         for s in sm.get_editor_property("static_materials"):
             mi = s.get_editor_property("material_interface")
@@ -176,6 +179,90 @@ def check_flow(expected, dest):
                 got = (p.r, p.g, p.b, p.a)
                 check(all(abs(a - b) < 1e-3 * max(1, abs(b)) for a, b in zip(got, want)),
                       "%s %s MimeaPlant %s == sidecar %s" % (e["name"], mi.get_name(), got, want))
+
+
+def capture_steps():
+    """Generator (run to the end synchronously): renders each flow-material plant with a Scene Capture at fixed wind
+    moments (MPC TimeControl) and checks that calm/storm and two moments differ. Writes PNGs to CAPTURE."""
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    les.new_level("/Game/MimeaCapture/L_Capture")
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    for rot, power in ((unreal.Rotator(0, -45, 30), 6.0), (unreal.Rotator(0, -20, 210), 2.0)):  # key and fill
+        light = eas.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 1000), rot)
+        light.get_component_by_class(unreal.DirectionalLightComponent).set_intensity(power)
+    sky = eas.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 500))  # soft daylight fill
+    sc = sky.get_component_by_class(unreal.SkyLightComponent)
+    cube = unreal.load_asset("/Engine/MapTemplates/Sky/DaylightAmbientCubemap")
+    if cube:
+        sc.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
+        sc.set_editor_property("cubemap", cube)
+    sc.set_editor_property("intensity", 1.5)
+    sc.recapture_sky()
+    rt = unreal.RenderingLibrary.create_render_target2d(world, 800, 600, unreal.TextureRenderTargetFormat.RTF_RGBA8)
+    cam = eas.spawn_actor_from_class(unreal.SceneCapture2D, unreal.Vector(0, -1000, 200), unreal.Rotator(0, 0, 90))
+    comp = cam.get_component_by_class(unreal.SceneCaptureComponent2D)
+    comp.set_editor_property("texture_target", rt)
+    comp.set_editor_property("capture_source", unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR)
+    comp.set_editor_property("capture_every_frame", False)
+    comp.set_editor_property("capture_on_movement", False)
+    pp = comp.get_editor_property("post_process_settings")
+    for k, v in (("override_auto_exposure_min_brightness", True), ("auto_exposure_min_brightness", 1.0),
+                 ("override_auto_exposure_max_brightness", True), ("auto_exposure_max_brightness", 1.0),
+                 ("override_auto_exposure_bias", True), ("auto_exposure_bias", 1.0),
+                 ("override_auto_exposure_method", True), ("auto_exposure_method", unreal.AutoExposureMethod.AEM_MANUAL),
+                 ("override_auto_exposure_apply_physical_camera_exposure", True),
+                 ("auto_exposure_apply_physical_camera_exposure", False)):  # same exposure in every frame
+        pp.set_editor_property(k, v)
+    comp.set_editor_property("post_process_settings", pp)
+    os.makedirs(CAPTURE, exist_ok=True)
+
+    def pixels():
+        return [(c.r, c.g, c.b) for c in unreal.RenderingLibrary.read_render_target_raw(world, rt)]
+
+    def diff(a, b):
+        return sum(abs(x[0] - y[0]) + abs(x[1] - y[1]) + abs(x[2] - y[2]) for x, y in zip(a, b)) / (3.0 * max(1, len(a)))
+
+    for name, sm in sorted(FLOW_MESHES.items()):
+        if name not in ("oak", "zostera_marina"):
+            continue
+        actor = eas.spawn_actor_from_object(sm, unreal.Vector(0, 0, 0))
+        box = sm.get_bounding_box()
+        h = max(box.max.z - box.min.z, box.max.x - box.min.x)
+        d = h / (2.0 * math.tan(math.radians(45.0))) * 2.0
+        cam.set_actor_location(unreal.Vector((box.min.x + box.max.x) / 2, -d, (box.min.z + box.max.z) / 2), False, False)
+        cam.set_actor_rotation(unreal.Rotator(0, 0, 90), False)
+        water = name == "zostera_marina"
+        shots = ([("calm_lagoon", "Calm lagoon", 2.0), ("reef_flat_a", "Reef flat", 2.0), ("reef_flat_b", "Reef flat", 6.0),
+                  ("tidal_channel", "Tidal channel", 2.0)] if water else
+                 [("bft0", 0, 2.0), ("bft6_a", 6, 2.0), ("bft6_b", 6, 2.4), ("bft10", 10, 2.0)])
+        imgs = []
+        for label, weather, t in shots:
+            if water:
+                mimea_unreal.set_sea(weather)
+            else:
+                mimea_unreal.set_wind(beaufort=weather)
+            mimea_unreal.set_time(t)
+            unreal.AutomationLibrary.finish_loading_before_screenshot()
+            for _ in range(8):
+                yield
+            comp.capture_scene()
+            for _ in range(3):
+                yield
+            imgs.append(pixels())
+            unreal.RenderingLibrary.export_render_target(world, rt, CAPTURE, "%s_%s.png" % (name, label))
+        lit = sum(1 for p in imgs[0] if p[0] + p[1] + p[2] > 0.05) / max(1, len(imgs[0]))
+        check(lit > 0.01, "%s: the plant is visible in the capture (%.1f%% of pixels lit)" % (name, 100 * lit))
+        a, b = diff(imgs[0], imgs[3]), diff(imgs[1], imgs[2])
+        check(a > 0.002, "%s: %s vs %s differ by %.4f per channel (wind/water moves the mesh)" % (name, shots[0][0], shots[3][0], a))
+        check(b > 0.0005, "%s: two moments differ by %.4f per channel (motion)" % (name, b))
+        actor.destroy_actor()
+    mimea_unreal.set_time(None)
+
+
+def finish():
+    say("PASS" if not FAILS else "FAIL %d check(s)" % len(FAILS))
+    unreal.SystemLibrary.quit_editor()
 
 
 def main():
@@ -196,10 +283,17 @@ def main():
     except Exception:
         say(traceback.format_exc())
         check(False, "flow materials raised %s" % traceback.format_exc().splitlines()[-1])
-    say("PASS" if not FAILS else "FAIL %d check(s)" % len(FAILS))
 
 
 try:
     main()
+    if CAPTURE and not NO_RENDER and FLOW_MESHES:
+        # Synchronous: UnrealEditor-Cmd exits when the script returns (no ticks). finish_loading_before_screenshot
+        # waits for shaders; read_render_target_raw flushes the render commands of each capture_scene().
+        for _ in capture_steps():
+            pass
+except Exception:
+    say(traceback.format_exc())
+    check(False, "raised %s" % traceback.format_exc().splitlines()[-1])
 finally:
-    unreal.SystemLibrary.quit_editor()
+    finish()

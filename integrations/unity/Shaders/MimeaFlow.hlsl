@@ -123,6 +123,23 @@ struct MimeaFlowCore {
         r.y = max(r.y, min(p0.y, 0.0));  // never through the ground
         return r;
     }
+
+    // Interaction (footsteps, vehicles, a boat or diver in a seagrass bed): an interactor at it.xyz (world, Mimea
+    // frame, metres) with radius it.w (0 = off) pushes plants aside: outward, more toward the tips, up to 80% of the
+    // radius, sinking to keep their length. q = the moved vertex from run(), p0 = its rest position, H = plant height.
+    // Uses pivot + p0 as the world position (the plant's own rotation is ignored: exact for grass and small plants).
+    float3 push(float3 q, float3 p0, float3 pivot, float H, float4 it) {
+        float3 wp = pivot + p0;
+        float2 d = wp.xz - it.xz;
+        float dist = length(d);
+        float f = it.w > 0.0 ? saturate(1.0 - dist / max(it.w, 1e-4)) : 0.0;
+        f = f * f * saturate(1.0 - abs(pivot.y - it.y) / (it.w + H));
+        float a = 0.8 * it.w * f * saturate(p0.y / max(H, 0.01));
+        float2 dir = dist > 1e-4 ? d / dist : float2(1.0, 0.0);
+        q.xz += dir * a;
+        if (q.y > 0.0) q.y = sqrt(max(q.y * q.y - a * a, 0.0225 * q.y * q.y));
+        return q;
+    }
 };
 
 #endif

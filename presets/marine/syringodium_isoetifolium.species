@@ -25,6 +25,7 @@ leaf_color = 0.20 0.36 0.12
 leaf_thickness = 0.0015
 seed = 105
 medium = 1
+scatter_density = 435.1
 bark_gen = 1
 bark_pattern = 1
 bark_color2 = 0.144 0.135 0.09

@@ -60,6 +60,7 @@
 | prop_roots, prop_root_height | 0, 0.3 | count, trunk fraction | stilt roots arching to the ground (mangrove) |
 | elevation | 0 | m | lift the plant (epiphytes, hanging Spanish moss) |
 | medium | 0 | 0 air, 1 water | what moves the plant: wind, or waves and currents (all marine presets). See integrations/WIND.md |
+| scatter_density | 0 | plants per m2 | meadow density for `mimea scatter` (measured for five seagrasses); 0 = about half a height apart |
 | basal_spread | 0 | m | scatter radius of basal leaves (leaf litter) |
 | bark_normal | – | path relative to `datasets/` | OpenGL-convention bark normal map (exported with tangents in glTF) |
 | bark_roughness | – | path relative to `datasets/` | greyscale roughness map (glTF metallicRoughness, USD roughness) |

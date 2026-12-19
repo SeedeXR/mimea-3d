@@ -64,6 +64,7 @@ std::vector<ParamInfo> build() {
         I("planar", "Crown", "Wall climber", "Confine growth to the wall plane z = 0", &S::planar, 0, 1, 1),
         F("elevation", "Crown", "Elevation", "Lift the plant, metres (epiphytes, hanging moss)", &S::elevation, -kAny, kAny, 0, 10),
         I("medium", "Crown", "Under water", "What moves it: 0 air (wind), 1 water (waves, currents)", &S::medium, 0, 1, 1),
+        F("scatter_density", "Crown", "Scatter density", "Plants per m2 for meadows (mimea scatter); 0 = from height", &S::scatter_density, 0, 10000, 0, 100),
         I("prop_roots", "Crown", "Prop roots", "Stilt roots arching to the ground (mangrove)", &S::prop_roots, 0, 64, 32),
         F("prop_root_height", "Crown", "Root height", "Highest root origin, fraction of trunk", &S::prop_root_height, -kAny, kAny, 0, 1),
         I("ribs", "Crown", "Ribs", "Ribbed stems (cacti)", &S::ribs, 0, 64, 32),

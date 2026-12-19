@@ -1,6 +1,57 @@
 name: ci
 on: [push, pull_request]
 jobs:
+  # Build and test with the Autodesk FBX SDK 2020.3.9 (FBX export + SDK readback tests). The SDK is downloaded from
+  # Autodesk at build time (the repository owner accepts its licence), cached, and never committed or packaged.
+  # Layouts verified: Linux lib/release/libfbxsdk.a, Windows lib/x64/release/libfbxsdk-md.lib.
+  fbx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: fbxsdk
+          key: fbxsdk-2020.3.9-${{ runner.os }}
+      - name: Autodesk FBX SDK
+        shell: bash
+        run: |
+          set -e
+          if [ -f fbxsdk/include/fbxsdk.h ]; then exit 0; fi
+          base=https://damassets.autodesk.net/content/dam/autodesk/www/files
+          if [ "$RUNNER_OS" = Windows ]; then
+            curl -fsSL --retry 3 -o sdk.exe "$base/fbx202039_fbxsdk_vs2022_win.exe"
+            7z x -y -ofbxsdk sdk.exe > /dev/null
+          else
+            curl -fsSL --retry 3 -o sdk.tgz "$base/fbx202039_fbxsdk_gcc_linux.tar.gz"
+            mkdir -p sdkx fbxsdk
+            tar xzf sdk.tgz -C sdkx
+            yes yes | sdkx/fbx202039_fbxsdk_linux "$PWD/fbxsdk" > /dev/null || true
+          fi
+          test -f fbxsdk/include/fbxsdk.h
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxml2-dev zlib1g-dev
+      - name: Configure (FBX on; core, CLI, tests)
+        shell: bash
+        run: cmake -S . -B build -DMIMEA_WITH_FBXSDK=ON -DFBXSDK_ROOT="$PWD/fbxsdk" -DMIMEA_BUILD_STUDIO=OFF -DCMAKE_BUILD_TYPE=Release -DMIMEA_DEV_PATHS=OFF
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: FBX is in the binary
+        shell: bash
+        run: |
+          set -e
+          exe=$(ls build/mimea build/Release/mimea.exe build/mimea.exe 2>/dev/null | head -1)
+          "$exe" --version | tee v.txt
+          grep -q "fbx: yes" v.txt
+          "$exe" presets/oak.species -o out -f fbx,fbx-ascii
+          ls -la out/*.fbx
+
   build:
     strategy:
       fail-fast: false
@@ -16,8 +67,7 @@ jobs:
       - name: Windows packages (NSIS for the installer)
         if: runner.os == 'Windows'
         run: choco install nsis -y --no-progress
-      # The Autodesk FBX SDK cannot be downloaded in public CI (licence click-through): FBX is tested locally,
-      # where the SDK readback test runs. Release binaries are built where the SDK is installed.
+      # Installers stay FBX-free here; the `fbx` job below builds and tests with the Autodesk SDK on Linux and Windows.
       - name: Configure
         run: cmake -S . -B build -DMIMEA_WITH_FBXSDK=OFF -DCMAKE_BUILD_TYPE=Release -DMIMEA_DEV_PATHS=OFF
       - name: Build
