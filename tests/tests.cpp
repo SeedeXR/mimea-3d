@@ -28,11 +28,6 @@
 #ifdef MIMEA_WITH_FBXSDK
 #include <fbxsdk.h>
 #endif
-#ifdef _WIN32
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#endif
 
 namespace fs = std::filesystem;
 using namespace mimea;
@@ -582,18 +577,6 @@ static void test_exporters(const fs::path& out) {
     }
 #else
     CHECK(!fbx_available() && !write_fbx(m, (out / "x.fbx").string(), true, err));
-#endif
-}
-
-// This process's CPU time: tests running side by side do not disturb the budget. (Windows' clock() is wall time.)
-static double cpu_ms() {
-#ifdef _WIN32
-    FILETIME created, ended, kernel, user;
-    GetProcessTimes(GetCurrentProcess(), &created, &ended, &kernel, &user);
-    auto ms = [](const FILETIME& f) { return double((uint64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime) / 1e4; };
-    return ms(kernel) + ms(user);
-#else
-    return 1000.0 * double(std::clock()) / CLOCKS_PER_SEC;
 #endif
 }
 

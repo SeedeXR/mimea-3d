@@ -3,12 +3,31 @@
 #include <atomic>
 #include <chrono>
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
 #include <ctime>
 #include <map>
 #include <mutex>
 
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 namespace mimea {
+
+double cpu_ms() {
+#ifdef _WIN32  // clock() is wall time there
+    FILETIME created, ended, kernel, user;
+    GetProcessTimes(GetCurrentProcess(), &created, &ended, &kernel, &user);
+    auto ms = [](const FILETIME& f) { return double((uint64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime) / 1e4; };
+    return ms(kernel) + ms(user);
+#else
+    return 1000.0 * double(std::clock()) / CLOCKS_PER_SEC;
+#endif
+}
+
 namespace {
 struct State {
     std::mutex mu;

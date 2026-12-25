@@ -305,16 +305,16 @@ int cmd_verify(int argc, char** argv) {
     const bool texture_check = have_root || !texture_root.empty();
     apply_texture_root(sp, texture_root);
 
-    const auto t0 = std::chrono::steady_clock::now();
+    const double t0 = mimea::cpu_ms();
     const mimea::Model model = mimea::build_model(sp, 4, out_dir);
-    double gen_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    // One sample is noisy on a busy machine: over budget, re-time and keep the best of up to 3 runs (benchmark
+    double gen_ms = mimea::cpu_ms() - t0;
+    // CPU time, not wall time; still noisy on a shared machine: over budget, re-time and keep the best of up to 3 runs (benchmark
     // practice). A real regression is still caught, because every run is slow. Retries reuse the leaf-texture
     // cache, so for leaf_gen presets they omit its cold cost (~50 ms at 512 px cells).
     for (int retry = 0; retry < 2 && gen_ms > max_ms; ++retry) {
-        const auto r0 = std::chrono::steady_clock::now();
+        const double r0 = mimea::cpu_ms();
         (void)mimea::build_model(sp, 4, out_dir);
-        gen_ms = std::min(gen_ms, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - r0).count());
+        gen_ms = std::min(gen_ms, mimea::cpu_ms() - r0);
     }
 
     const std::string base = (fs::path(out_dir) / sp.name).string();

@@ -18,6 +18,9 @@ void remove_log_sink(int id);
 const char* log_level_name(LogLevel level);
 bool parse_log_level(std::string_view name, LogLevel& out);      // trace|debug|info|warn|error|off
 
+// CPU time this process has used, in ms: time budgets measured with it do not fail because other programs are busy.
+double cpu_ms();
+
 #if defined(__GNUC__) || defined(__clang__)
 void log(LogLevel level, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 #else

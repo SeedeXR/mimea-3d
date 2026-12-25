@@ -29,7 +29,7 @@ Run everything: `ctest --test-dir build --output-on-failure`.
 | lod0_triangles | <= 150000 (`--max-tris`) |
 | mesh_valid | indices in range, finite positions, unit normals (±1e-3), uv count = 2 × vertices |
 | above_ground | lowest vertex >= -0.5 × trunk base radius (the trunk base ring may sink into the soil; nothing else may) |
-| generate_ms | <= 500 ms (`--max-ms`) |
+| generate_ms | <= 500 ms of CPU time (`--max-ms`) |
 | peak_rss_mb | <= 512 MB (`--max-rss-mb`) |
 | file_size:* | every exported file > 0 bytes; glb <= 16 MB (`--max-glb-mb`) |
 | glb_structure | re-read: magic, version 2, length field = file size, JSON chunk, meshes = LOD count |
