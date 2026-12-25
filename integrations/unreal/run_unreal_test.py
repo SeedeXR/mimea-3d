@@ -83,6 +83,7 @@ def main():
     ap.add_argument("--presets", default="oak,monstera,mpingo,marine/zostera_marina")
     ap.add_argument("--project", help="project dir to create (default: a new temp dir)")
     ap.add_argument("--keep", action="store_true", help="keep the project, its DDC and exports")
+    ap.add_argument("--ddc", help="keep Unreal's shader cache in this folder and reuse it: later runs take about a minute")
     ap.add_argument("--timeout", type=int, default=7200, help="editor timeout in seconds")
     ap.add_argument("--nullrhi", action="store_true", help="no renderer: skip the wind material compile")
     ap.add_argument("--capture", help="also render wind frames (Scene Capture, Metal) into this folder")
@@ -105,7 +106,7 @@ def main():
     if free < a.min_free_gb:
         sys.exit("only %.1f GB free (< %.1f): Unreal's shader cache needs several GB" % (free, a.min_free_gb))
 
-    ok = False
+    ok, ddc = False, str(Path(a.ddc).resolve() if a.ddc else proj / "DerivedDataCache")
     try:
         (proj / "Config").mkdir(parents=True, exist_ok=True)
         (proj / "MimeaTest.uproject").write_text(json.dumps(UPROJECT, indent=1))
@@ -115,13 +116,14 @@ def main():
         troot = os.path.relpath(datasets, exports) + "/"
         expected = []
         for name in a.presets.split(","):
-            preset = REPO / "presets" / (name + ".species")
+            preset = Path(name) if name.endswith(".species") else REPO / "presets" / (name + ".species")
             out = subprocess.run([a.mimea, str(preset), "-o", str(exports), "-f", "fbx,glb", "-t", troot, "--json"],
                                  check=True, capture_output=True, text=True).stdout
-            base = name.rsplit("/", 1)[-1]
+            base = json.loads(out)["name"]
             e = expectations(base, json.loads(out), exports / (base + ".glb"))
             e["fbx"] = str(exports / (base + ".fbx"))
             e["meta"] = str(exports / (base + ".mimea.json"))
+            e["sidecar_materials"] = json.loads(Path(e["meta"]).read_text())["materials"]
             expected.append(e)
         # A small meadow for import_meadow (HISM per variant, per-instance custom data).
         subprocess.run([a.mimea, "scatter", str(REPO / "presets" / "marine" / "thalassia_hemprichii.species"), "-o", str(exports / "meadow"),
@@ -133,11 +135,11 @@ def main():
         env = dict(os.environ, MIMEA_TEST_EXPECTED=str(proj / "expected.json"), MIMEA_UNREAL_DIR=str(HERE),
                    MIMEA_TEST_NO_RENDER="1" if a.nullrhi else "0",
                    **({"MIMEA_CAPTURE_DIR": str(Path(a.capture).absolute())} if a.capture else {}),
-                   **{"UE-LocalDataCachePath": str(proj / "DerivedDataCache")})
+                   **{"UE-LocalDataCachePath": ddc})
         # Full editor, not -run=pythonscript: editor subsystems (StaticMeshEditorSubsystem) are None in commandlets.
         cmd = [str(editor), str(proj / "MimeaTest.uproject"), "-ExecutePythonScript=" + str(HERE / "test_unreal_import.py"),
                "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput", "-ddc=MimeaTest",
-               "-LocalDataCachePath=" + str(proj / "DerivedDataCache")] + (["-nullrhi"] if a.nullrhi else [])
+               "-LocalDataCachePath=" + ddc] + (["-nullrhi"] if a.nullrhi else [])
         print("running:", " ".join(cmd), "\nlog:", log, flush=True)
         t0 = time.time()
         with open(log, "w") as f:

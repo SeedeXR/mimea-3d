@@ -6,7 +6,7 @@
 //           UV1 (Vector2, UV channel 1: wind weight, limb phase), UV2 (Vector2, UV channel 2: flutter, leaf phase),
 //           Plant (Vector4), Plant2 (Vector4): the plant's wind response, from <name>.mimea.json (Tools > Mimea >
 //             Apply Wind sets them on Mimea/Foliage materials),
-//           PivotWS (Vector3, Object node Position), FlowDirOS (Vector3: the world flow direction in object space),
+//           PivotWS (Vector3: the Object node Position through a MimeaPivot Custom Function), FlowDirOS (Vector3: the world flow direction in object space),
 //           Wind (Vector4), Water (Vector4), Water2 (Vector4): MimeaWeather's globals _MimeaWind, _MimeaWater,
 //             _MimeaWater2, Time (Float)
 //   Output  Out (Vector3) -> Vertex stage Position (Object space).
@@ -16,6 +16,15 @@
 #ifndef MIMEA_WIND_INCLUDED
 #define MIMEA_WIND_INCLUDED
 #include "MimeaFlow.hlsl"
+
+// A world position (the plant's base, an interactor) turned into the plant's own axes, for PivotWS and I0..I3 below.
+// Without it, rotated plants read their gusts at a wrong place and interactors push them the wrong way.
+void MimeaPivot_float(float3 PositionWS, float3 FlowDirWS, float3 FlowDirOS, out float3 Out)
+{
+    MimeaFlowCore F;
+    float2 q = F.turn(PositionWS.xz, FlowDirWS.xz, FlowDirOS.xz);
+    Out = float3(q.x, PositionWS.y, q.y);
+}
 
 // Local = this plant's conditions (wind factor, wind direction offset rad, water factor, water direction offset rad;
 // (1, 0, 1, 0) = the world weather; Jenga Dunia writes them per instance). WaterDirOS = the current's direction.
@@ -41,7 +50,7 @@ void MimeaFlow_float(float3 PositionOS, float3 NormalOS, float2 UV1, float2 UV2,
                          float4(1.0, 0.0, 1.0, 0.0), Time, Out);
 }
 
-// Interactors (footsteps, vehicles): up to 4 spheres, world xyz + radius in metres (Unity frame; w = 0 = off), after
+// Interactors (footsteps, vehicles): up to 4 spheres, xyz (world, through MimeaPivot) + radius in metres (w = 0 = off), after
 // MimeaFlow. In Shader Graph: a second Custom Function MimeaPush with the Out of MimeaFlow as Moved.
 void MimeaPush_float(float3 PositionOS, float3 Moved, float4 Plant, float3 PivotWS, float4 I0, float4 I1, float4 I2, float4 I3,
                      out float3 Out)

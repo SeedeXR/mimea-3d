@@ -147,7 +147,12 @@ def inside(out):
     _, fids = fn.getAssignedUVs("mimea_flutter")
     fl_of = {verts[j]: (fus[fids[j]], fvs[fids[j]]) for j in range(len(verts))}
     m = cmds.xform(lod0, query=True, matrix=True, worldSpace=True)
-    pivot = (m[12] / k, m[14] / k)
+    a30, dl = math.radians(30), (P["dir_x"], P["dir_z"])
+    pivot = mf.turn_pivot((m[12] / k, m[14] / k), (math.cos(a30), math.sin(a30)), dl)
+    check(abs(math.cos(a30) * dl[0] + math.sin(a30) * dl[1] - math.cos(math.radians(25))) < 1e-5, "the plant's yaw is in its flow direction")
+    again = mm.add_wind(lod0, fbx, beaufort=6, direction_deg=30)
+    check(len(cmds.ls(type=mm.DEFORMER)) == 1, "adding wind again replaces the deformer")
+    node = again
     err, ground, tips = 0.0, [], []
     for i in range(0, len(rest), 7):
         p = (rest[i].x / k, rest[i].y / k, rest[i].z / k)
@@ -184,6 +189,41 @@ def inside(out):
     s1.getDagPath(0, dp)
     count = omfx.MFnInstancer(dp).particleCount()
     check(count == n_rows, f"meadow instancer path: {count} of {n_rows} plants instanced, {len(cmds.ls(type=mm.DEFORMER))} band drivers")
+    # Every instance stands and faces as its row says, and leans down the current whatever its yaw.
+    rows = mm.read_instances(meadow)[1]
+    paths, mats, starts, idx = om1.MDagPathArray(), om1.MMatrixArray(), om1.MIntArray(), om1.MIntArray()
+    omfx.MFnInstancer(dp).allInstances(paths, mats, starts, idx)
+
+    def plants():
+        out = []
+        for i in range(count):
+            src = paths[idx[starts[i]]]
+            full = src.inclusiveMatrix() * mats[i]
+            sel2 = om2.MSelectionList()
+            sel2.add(src.fullPathName())
+            vs = om2.MFnMesh(sel2.getDagPath(0).extendToShape()).getPoints(om2.MSpace.kObject)
+            c = [sum(p[j] for p in vs) / len(vs) for j in range(3)]
+            w = om1.MPoint(*c) * full
+            out.append(((full(3, 0), full(3, 1), full(3, 2)), (full(0, 0), full(0, 2)), (w.x, w.z)))
+        return out
+
+    drivers = cmds.ls(type=mm.DEFORMER)
+    mm.set_weather(nodes=drivers, wave_height=0.0, current=0.0, direction_deg=25.0)
+    calm = plants()
+    mm.set_weather(nodes=drivers, wave_height=0.0, current=0.4, direction_deg=25.0)
+    strong = plants()
+    off = turn = 0.0
+    for r in rows:
+        at, x_axis, _ = min(calm, key=lambda q: abs(q[0][0] - r["x"] * 100) + abs(q[0][2] - r["z"] * 100))
+        off = max(off, abs(at[0] - r["x"] * 100), abs(at[2] - r["z"] * 100), abs(at[1] - r["y"] * 100))
+        d = math.atan2(x_axis[1], x_axis[0]) - r["yaw"]
+        turn = max(turn, abs(math.atan2(math.sin(d), math.cos(d))))
+    check(off < 0.01 and turn < 1e-3, f"meadow instancer: plants within {off:.1e} cm and {turn:.1e} rad of their rows")
+    lean = [math.degrees(math.atan2(b[2][1] - a[2][1], b[2][0] - a[2][0])) - 25.0 for a, b in zip(calm, strong)]
+    worst = max(abs((x + 180) % 360 - 180) for x in lean)
+    check(worst < 50, f"meadow instancer: every plant leans within {worst:.0f} degrees of the current")
+    mm.import_meadow(meadow, sea="Reef flat", exact_threshold=0)
+    check(len(cmds.ls(type="instancer")) == 1 and len(cmds.ls(type=mm.DEFORMER)) == len(drivers), "importing a meadow again replaces it")
     print("PASS" if not fails else f"FAIL {len(fails)}")
     maya.standalone.uninitialize()
     sys.exit(1 if fails else 0)

@@ -87,7 +87,7 @@ def main():
         src = os.path.join(ROOT, "datasets", rel)
         if not os.path.isdir(src):
             sys.exit(f"missing {src}: run the texture scripts first (see its LICENSE.md)")
-        shutil.copytree(src, os.path.join(stage, rel), ignore=shutil.ignore_patterns(".DS_Store", "*.blend1"))
+        shutil.copytree(src, os.path.join(stage, rel), dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store", "*.blend1"))
     card = open(os.path.join(ROOT, "scripts", "hf_dataset_card.md"), encoding="utf-8").read()
     card = card.replace("{{version}}", version).replace("{{core_count}}", str(counts["core"])).replace(
         "{{weber_penn_count}}", str(counts["weber_penn"])).replace("{{marine_count}}", str(counts["marine"]))

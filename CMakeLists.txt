@@ -173,6 +173,12 @@ if(BUILD_TESTING)
     # Crown radius / height vs Tallo genus p5-p95; skips (passes) without datasets/traits/Tallo.csv.
     add_test(NAME allometry_tallo COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/test_allometry.py
              $<TARGET_FILE:mimea> ${CMAKE_SOURCE_DIR}/datasets)
+    # Without the application or the data these print a line starting with SKIP: report skipped, not passed.
+    foreach(_t blender_wind blender_import maya_import maya_wind cli_portable allometry_tallo)
+      if(TEST ${_t})
+        set_tests_properties(${_t} PROPERTIES SKIP_REGULAR_EXPRESSION "(^|\n)SKIP")
+      endif()
+    endforeach()
   endif()
 endif()
 

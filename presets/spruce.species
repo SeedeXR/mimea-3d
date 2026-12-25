@@ -36,6 +36,7 @@ leaf_atlas_rows = 2
 bark_gen = 1
 bark_pattern = 0
 bark_color2 = 0.135 0.099 0.0765
+bark_height = textures/bark/Bark014_1K-JPG/Bark014_1K-JPG_Displacement.jpg
 
 [level0]
 whorl = 5

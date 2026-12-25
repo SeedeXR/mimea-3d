@@ -45,5 +45,23 @@ for water in (0.0, 1.0):
     for i in range(n):
         r = mf.flow_math(P, pts[i], nrm[i], uv1[i], uv2[i], (5.0, -2.0), 3.7, mf.PyMath)
         worst = max(worst, max(abs(r[k] - q[k][i]) for k in range(3)))
-print(f"copies equal; numpy vs float max difference {worst:.2e} m")
+# Yaw invariance: seagrass at one place 200 m from the origin leans the same way in the world whatever its yaw
+# (the wave phase comes from where it stands), and an interactor pushes it the same way.
+import math  # noqa: E402
+P.update(medium=1.0, height=0.3, dir_x=1.0, dir_z=0.0, local_dir=0.0, local_water_dir=0.0, stem_bend=0.0, leaf_size=0.3)
+world, base, it, ref = (0.6, 0.8), (200.0, -130.0), (200.1, 0.0, -130.05, 0.4), None
+for yaw in (0.0, 1.0, 2.5, 4.0):
+    c, s = math.cos(yaw), math.sin(yaw)
+    own = (c * world[0] + s * world[1], -s * world[0] + c * world[1])  # the world direction in the plant's axes
+    P.update(water_dir_x=own[0], water_dir_z=own[1])
+    piv = mf.turn_pivot(base, world, own)
+    tip = mf.flow_math(P, (0.0, 0.3, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0), (1.0, 0.2), piv, 3.7, mf.PyMath)
+    ti = mf.turn_pivot((it[0], it[2]), world, own)
+    q = mf.flow_push(tip, (0.0, 0.3, 0.0), (piv[0], 0.0, piv[1]), 0.3, (ti[0], it[1], ti[1], it[3]), mf.PyMath)
+    got = [f for v in (tip, q) for f in (c * v[0] - s * v[2], v[1], s * v[0] + c * v[2])]  # back in the world
+    ref = ref or got
+    if max(abs(a - b) for a, b in zip(got, ref)) > 1e-9 or math.hypot(got[0], got[2]) < 0.01:
+        print(f"FAIL: yaw {yaw}: tip {got} differs from the unrotated plant's {ref}")
+        sys.exit(1)
+print(f"copies equal; rotated plants move alike; numpy vs float max difference {worst:.2e} m")
 sys.exit(0 if worst < 1e-9 else 1)

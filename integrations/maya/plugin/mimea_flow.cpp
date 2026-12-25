@@ -232,7 +232,14 @@ MStatus MimeaFlow::deform(MDataBlock& block, MItGeometry& it, const MMatrix& m, 
                    v[16], v[17], v[18], v[19], v[20], v[21]};
     const double k = std::max(v[22], 1e-6);
     const Plant plant = plant_of(P);
-    const double pvx = m(3, 0) / k, pvz = m(3, 2) / k;  // the plant's base in the world, Mimea frame (x, z)
+    // The plant's base in the world, Mimea frame (x, z), turned into the plant's own axes (turn_pivot): the wind's
+    // world direction is flowDir (which is in those axes) taken back through the plant's matrix.
+    const double lx = v[10], lz = v[11];
+    double wx = m(2, 2) * lx - m(0, 2) * lz, wz = m(0, 0) * lz - m(2, 0) * lx;
+    const double ln = std::hypot(wx, wz);
+    if (ln > 0.0) wx /= ln, wz /= ln;
+    const double cs = wx * lx + wz * lz, sn = wx * lz - wz * lx, wpx = m(3, 0) / k, wpz = m(3, 2) / k;
+    const double pvx = cs * wpx - sn * wpz, pvz = sn * wpx + cs * wpz;
     for (unsigned i = 0; i < n; ++i) {
         const double p[3] = {pts[i].x / k, pts[i].y / k, pts[i].z / k};
         double q[3];

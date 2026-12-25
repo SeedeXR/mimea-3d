@@ -14,6 +14,7 @@ bl_info = {
 
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 
@@ -52,7 +53,98 @@ def import_plant(path, wind=False):
             o.hide_viewport = o.hide_render = True  # Blender has no LOD system: keep LOD0 visible
         if wind and o.type == "MESH":
             add_wind(o, path)
+    apply_materials(new, path)
     return roots[0] if roots else None
+
+
+def sidecar(path):
+    """<name>.mimea.json beside an exported file, or None."""
+    base = os.path.splitext(path)[0]
+    meta = (base[:-6] if base.endswith("_ascii") else base) + ".mimea.json"
+    if not os.path.exists(meta):
+        return None
+    with open(meta) as f:
+        return json.load(f)
+
+
+def apply_materials(objects, path):
+    """What Blender's importers leave out, from the sidecar: light through leaves (Translucent BSDF) or scattered in
+    thick flesh (Subsurface), relief from height maps (Displacement, bump by default), and for FBX and USD the
+    roughness maps and emission. The nodes stay ordinary and editable. For a glow around emissive parts add a Glare
+    node (Bloom) in the compositor."""
+    meta = sidecar(path)
+    if not meta:
+        return
+    by_name = {m["name"]: m for m in meta["materials"]}
+    folder = os.path.dirname(os.path.abspath(path))
+    for mat in {s.material for o in objects if o.type == "MESH" for s in o.material_slots if s.material}:
+        name, dot, num = mat.name.rpartition(".")  # Blender appends .001 to names already in the file
+        m = by_name.get(name if dot and num.isdigit() else mat.name)
+        if m is None or mat.node_tree is None or "mimea_material" in mat:
+            continue
+        nt = mat.node_tree
+        bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output), None)
+        if bsdf is None or out is None:
+            continue
+        mat["mimea_material"] = True
+        link, inp = nt.links.new, bsdf.inputs
+
+        def image(key, data):
+            f = os.path.normpath(os.path.join(folder, m[key])) if m.get(key) else ""
+            if not os.path.exists(f):
+                return None
+            n = nt.nodes.new("ShaderNodeTexImage")
+            n.image = bpy.data.images.load(f, check_existing=True)
+            if data:
+                n.image.colorspace_settings.name = "Non-Color"
+            return n
+
+        if not inp["Roughness"].is_linked:
+            t = image("roughness_texture", True)
+            if t:
+                link(t.outputs["Color"], inp["Roughness"])
+        glow = max(m.get("emissive") or [0])
+        if glow > 0 and not inp["Emission Color"].is_linked and inp["Emission Strength"].default_value == 0:
+            inp["Emission Strength"].default_value = glow
+            inp["Emission Color"].default_value = [c / glow for c in m["emissive"]] + [1.0]
+            t = image("emissive_texture", False)
+            if t:
+                link(t.outputs["Color"], inp["Emission Color"])
+        t = image("height_texture", True) if m.get("height_m", 0) > 0 else None
+        if t:
+            d = nt.nodes.new("ShaderNodeDisplacement")
+            d.space = "WORLD"  # metres, whatever the mesh's own unit
+            d.inputs["Midlevel"].default_value, d.inputs["Scale"].default_value = 0.5, m["height_m"]
+            link(t.outputs["Color"], d.inputs["Height"])
+            link(d.outputs[0], out.inputs["Displacement"])
+        tr = m.get("translucency", 0)
+        if tr > 0 and m.get("solid"):
+            inp["Subsurface Weight"].default_value = tr
+            inp["Subsurface Radius"].default_value = (0.5, 1.0, 0.3)  # green flesh lets green through furthest
+            inp["Subsurface Scale"].default_value = 0.02
+        elif tr > 0:  # (surface <-> light from behind), then the cut-out
+            leaf, mix = nt.nodes.new("ShaderNodeBsdfTranslucent"), nt.nodes.new("ShaderNodeMixShader")
+            if inp["Base Color"].is_linked:
+                link(inp["Base Color"].links[0].from_socket, leaf.inputs["Color"])
+            else:
+                leaf.inputs["Color"].default_value = inp["Base Color"].default_value
+            if inp["Normal"].is_linked:
+                link(inp["Normal"].links[0].from_socket, leaf.inputs["Normal"])
+            mix.inputs[0].default_value = tr
+            link(bsdf.outputs[0], mix.inputs[1])
+            link(leaf.outputs[0], mix.inputs[2])
+            top = mix
+            if inp["Alpha"].is_linked:
+                alpha = inp["Alpha"].links[0]
+                cut, clear = nt.nodes.new("ShaderNodeMixShader"), nt.nodes.new("ShaderNodeBsdfTransparent")
+                link(alpha.from_socket, cut.inputs[0])
+                link(clear.outputs[0], cut.inputs[1])
+                link(mix.outputs[0], cut.inputs[2])
+                nt.links.remove(alpha)
+                inp["Alpha"].default_value = 1.0
+                top = cut
+            link(top.outputs[0], out.inputs["Surface"])
 
 
 # --- Wind and water ----------------------------------------------------------------------------------------
@@ -64,7 +156,7 @@ def import_plant(path, wind=False):
 import math
 
 WIND_GROUP = "Mimea Wind"
-GROUP_VERSION = 6  # bump when the graph changes: old groups are rebuilt
+GROUP_VERSION = 7  # bump when the graph changes: old groups are rebuilt
 BEAUFORT_MID = (0.1, 0.9, 2.5, 4.4, 6.7, 9.4, 12.3, 15.5, 19.0, 22.6, 26.5, 30.6, 35.0)  # m/s (src/flow.cpp)
 SEA_STATES = {  # wave height m, period s, depth m, current m/s (East African coast, WIND.md)
     "Calm lagoon": (0.1, 3.0, 2.0, 0.05),
@@ -90,7 +182,7 @@ def wave_at_bed(height, period, depth):
     k = w / math.sqrt(g * h)
     for _ in range(40):
         k = 0.5 * (k + w * w / (g * math.tanh(k * h)))
-    return math.pi * max(0.0, height) / (T * math.sinh(k * h)), 2 * math.pi / k
+    return math.pi * max(0.0, height) / (T * math.sinh(min(k * h, 700.0))), 2 * math.pi / k  # deep water: 0, no overflow
 
 
 class _Ex:
@@ -147,7 +239,7 @@ TAU = 6.2831853
 
 def flow_math(P, p, n, uv1, uv2, pivot, t, M):
     """The flow model on scalars (M = _Ex for the node graph; tests pass a plain-float namespace). p, n: Mimea-frame
-    (x, y, z); uv1/uv2: (x, y) as exported; pivot: Mimea-frame world (x, z); P: plant + weather values by name."""
+    (x, y, z); uv1/uv2: (x, y) as exported; pivot: plant base, metres (x, z), through turn_pivot; P: plant + weather values by name."""
     W, H = P["medium"], M.max(P["height"], 0.01)
     sway, ls, ml = P["sway_hz"], P["lean_speed"], P["max_lean"]
     leaf, ffz, sb = P["leaf_size"], P["flutter_hz"], P["stem_bend"]
@@ -233,9 +325,16 @@ def flow_math(P, p, n, uv1, uv2, pivot, t, M):
     return qx, qy, qz
 
 
+def turn_pivot(pivot, dw, dl):
+    """MimeaFlowCore::turn: a world position (x, z) in the axes of a rotated plant. dw, dl: the flow direction in the
+    world and in the plant's frame, unit (x, z); the angle between them is the plant's yaw."""
+    c, s = dw[0] * dl[0] + dw[1] * dl[1], dw[0] * dl[1] - dw[1] * dl[0]
+    return c * pivot[0] - s * pivot[1], s * pivot[0] + c * pivot[1]
+
+
 def flow_push(q, p0, pivot3, H, it, M):
-    """MimeaFlowCore::push on scalars: interactor it = (x, y, z, radius) in Mimea world metres (radius 0 = off) pushes
-    the moved vertex q aside; p0 = rest position, pivot3 = plant base (x, y, z) in Mimea world."""
+    """MimeaFlowCore::push on scalars: interactor it = (x, y, z, radius) in metres (radius 0 = off) pushes the moved
+    vertex q aside; p0 = rest position, pivot3 = plant base (x, y, z). Turn the x, z of both with turn_pivot."""
     wx, wz = pivot3[0] + p0[0], pivot3[2] + p0[2]
     dx, dz = wx - it[0], wz - it[2]
     dist = M.sqrt(dx * dx + dz * dz)
@@ -271,7 +370,8 @@ INPUTS = (("Wind UV", "NodeSocketString", None), ("Flutter UV", "NodeSocketStrin
           ("Leaf Size", "NodeSocketFloat", 0.1), ("Flutter Hz", "NodeSocketFloat", 6.0),
           ("Stem Bend", "NodeSocketFloat", 1.0), ("Flow Dir X", "NodeSocketFloat", 1.0),
           ("Flow Dir Z", "NodeSocketFloat", 0.0), ("Water Dir X", "NodeSocketFloat", 1.0),
-          ("Water Dir Z", "NodeSocketFloat", 0.0), ("Local Wind", "NodeSocketFloat", 1.0),
+          ("Water Dir Z", "NodeSocketFloat", 0.0), ("World Dir X", "NodeSocketFloat", 1.0),
+          ("World Dir Z", "NodeSocketFloat", 0.0), ("Local Wind", "NodeSocketFloat", 1.0),
           ("Local Wind Dir", "NodeSocketFloat", 0.0), ("Local Water", "NodeSocketFloat", 1.0),
           ("Local Water Dir", "NodeSocketFloat", 0.0), ("Wind Speed", "NodeSocketFloat", beaufort_speed(4)),
           ("Gustiness", "NodeSocketFloat", 0.3), ("Current", "NodeSocketFloat", 0.15),
@@ -327,7 +427,9 @@ def _wind_group():
     info = N("GeometryNodeObjectInfo")
     link(N("GeometryNodeSelfObject").outputs[0], info.inputs["Object"])
     ox, oy, oz = sep(info.outputs["Location"])
-    pivot = (ox, -oy)  # Mimea world (x, z) = Blender (x, -y), the glTF convention
+    # Mimea world (x, z) = Blender (x, -y), the glTF convention; turned into the plant's own axes (rotated plants)
+    dw, dl = (I("World Dir X"), I("World Dir Z")), (I("Flow Dir X"), I("Flow Dir Z"))
+    pivot = turn_pivot((ox, -oy), dw, dl)
     t = _Ex(N("GeometryNodeInputSceneTime").outputs["Seconds"])
     P = {key: I(label) for key, label in (("medium", "Medium"), ("height", "Height"), ("sway_hz", "Sway Hz"),
          ("lean_speed", "Lean Speed"), ("max_lean", "Max Lean"), ("leaf_size", "Leaf Size"), ("flutter_hz", "Flutter Hz"),
@@ -337,12 +439,13 @@ def _wind_group():
          ("local_wind", "Local Wind"), ("local_dir", "Local Wind Dir"), ("local_water", "Local Water"),
          ("local_water_dir", "Local Water Dir"))}
     qx, qy, qz = flow_math(P, p, n, uv1, uv2, pivot, t, _NodeMath)
-    pivot3 = (ox, oz, -oy)
+    pivot3 = (pivot[0], oz, pivot[1])
     for j in range(1, 5):  # interactors: objects push plants aside (footsteps, vehicles)
         inf = N("GeometryNodeObjectInfo")
         link(gi.outputs[f"Interactor {j}"], inf.inputs["Object"])
         ix, iy, iz = sep(inf.outputs["Location"])
-        qx, qy, qz = flow_push((qx, qy, qz), p, pivot3, P["height"], (ix, iz, -iy, I(f"Radius {j}")), _NodeMath)
+        jx, jz = turn_pivot((ix, -iy), dw, dl)
+        qx, qy, qz = flow_push((qx, qy, qz), p, pivot3, P["height"], (jx, iz, jz, I(f"Radius {j}")), _NodeMath)
     qx, qy, qz = qx * k, qy * k, qz * k
     out = N("ShaderNodeCombineXYZ")  # back to the mesh frame: Y-up as is; Z-up (x, -z, y)
     for idx, val in enumerate((qx, _mix(-qz, qy, yup), _mix(qy, qz, yup))):
@@ -358,13 +461,11 @@ def _wind_group():
 def plant_wind(obj, path=None):
     """The plant's wind response: <name>.mimea.json next to `path`, else glTF extras / FBX properties on the object
     or its parents, else defaults (a 10 m tree)."""
-    if path:
-        base = os.path.splitext(path)[0]
-        meta = (base[:-6] if base.endswith("_ascii") else base) + ".mimea.json"
-        if os.path.exists(meta):
-            w = json.load(open(meta))["wind"]
-            return {k: (1.0 if w[k] == "water" else 0.0) if k == "medium" else float(w.get(k, PLANT_DEFAULTS[k]))
-                    for k in PLANT_KEYS}
+    meta = sidecar(path) if path else None
+    if meta:
+        w = meta["wind"]
+        return {k: (1.0 if w[k] == "water" else 0.0) if k == "medium" else float(w.get(k, PLANT_DEFAULTS[k]))
+                for k in PLANT_KEYS}
     o = obj
     while o is not None:
         if "mimea_wind" in o:  # glTF extras on the root node
@@ -388,7 +489,11 @@ def add_wind(obj, path=None, beaufort=4, direction_deg=0.0, gustiness=0.3, sea="
     up = obj.matrix_world.to_3x3().inverted() @ Vector((0, 0, 1))  # world up in mesh space
     y_up = abs(up.y) > abs(up.z)
     P = plant_wind(obj, path)
-    local_h = max(c[1 if y_up else 2] for c in obj.bound_box)
+    root = obj
+    while root.parent:
+        root = root.parent
+    # The whole plant's height, not this mesh's: USD imports have one mesh per part (a trunk is shorter than the plant).
+    local_h = max(c[1 if y_up else 2] for o in (root, *root.children_recursive) if o.type == "MESH" for c in o.bound_box)
     mod = obj.modifiers.get(WIND_GROUP) or obj.modifiers.new(WIND_GROUP, "NODES")
     mod.node_group = _wind_group()
     for k, v in (("Wind UV", wind), ("Flutter UV", flutter or ""), ("Y Up", y_up), ("glTF UV", wind != "mimea_wind"),
@@ -425,7 +530,8 @@ def set_weather(beaufort=4, direction_deg=0.0, gustiness=0.3, sea="Reef flat", o
             ln = math.hypot(fx, fz) or 1.0
             return fx / ln, fz / ln
         (fx, fz), (cx, cz) = mesh_dir(world), mesh_dir(world_c)
-        for k, v in (("Flow Dir X", fx), ("Flow Dir Z", fz), ("Water Dir X", cx), ("Water Dir Z", cz), ("Wind Speed", speed),
+        for k, v in (("Flow Dir X", fx), ("Flow Dir Z", fz), ("Water Dir X", cx), ("Water Dir Z", cz),
+                     ("World Dir X", world.x), ("World Dir Z", -world.y), ("Wind Speed", speed),
                      ("Gustiness", float(gustiness)), ("Current", float(c)), ("Orbital", ub), ("Period", float(T)),
                      ("Wavelength", L)):
             wind_input(mod, k, float(v))
@@ -462,25 +568,36 @@ def wind_input(mod, name, value=None):
     return mod[ident]
 
 
-def read_instances(path):
+def read_instances(path, ext=".glb"):
     """A `mimea-instances` v1 file (Jenga Dunia, `mimea scatter`) or a legacy meadow file ([variant, x, z, yaw,
     scale] rows) as (meta, rows): every row a dict with variant, x, y, z, yaw, scale, wind, wind_dir, water and,
     when present, the ground normal nx, ny, nz (Mimea frame: Y up, metres; yaw radians)."""
-    meta = json.load(open(path))
+    with open(path) as f:
+        meta = json.load(f)
+    if meta.get("format", "mimea-instances") != "mimea-instances" or meta.get("version", 1) > 1:
+        raise ValueError("%s is %s v%s; this importer reads mimea-instances v1" % (path, meta.get("format"), meta.get("version")))
     cols = meta.get("columns") or ["variant", "x", "z", "yaw", "scale"]
-    defaults = {"y": 0.0, "wind": 1.0, "wind_dir": 0.0, "water": 1.0, "water_dir": 0.0}
+    defaults = {"y": 0.0, "yaw": 0.0, "scale": 1.0, "wind": 1.0, "wind_dir": 0.0, "water": 1.0, "water_dir": 0.0}
     rows = []
     for r in meta["instances"]:
         d = dict(defaults, **dict(zip(cols, r)))
         d["variant"] = int(d["variant"])
         rows.append(d)
+    n = len(meta["variants"])
+    if any(not 0 <= d["variant"] < n for d in rows):
+        raise ValueError("%s: a plant uses a variant that is not listed (%d variants)" % (path, n))
+    folder = os.path.join(os.path.dirname(os.path.abspath(path)), meta.get("assets_dir", "."))
+    lost = [v for v in (meta["variants"][k] + ext for k in sorted({d["variant"] for d in rows})) if not os.path.exists(os.path.join(folder, v))]
+    if lost:
+        raise FileNotFoundError("the meadow's plants are missing from %s: %s" % (folder, ", ".join(lost)))
     return meta, rows
 
 
 def load_weather(path, objects=None):
     """Apply a `mimea-weather` v1 file (Jenga Dunia's world weather; directions in the Mimea frame, degrees from +x
     toward +z, converted here to Blender's from +X toward +Y = -angle)."""
-    w = json.load(open(path))
+    with open(path) as f:
+        w = json.load(f)
     wind, sea = w.get("wind", {}), w.get("sea", {})
     toward = float(wind.get("toward_deg", 0.0))
     return set_weather(speed_mps=float(wind.get("speed_mps", beaufort_speed(4))), direction_deg=-toward,
@@ -491,7 +608,9 @@ def load_weather(path, objects=None):
 
 
 INSTANCE_GROUP = "Mimea Instances"
-BANDS, BAND_M = 16, 2.0  # instanced meadows: 16 bands of 2 m along the flow share one wind-driven source each
+# Instanced meadows: plants in the same 4 m band along the flow (repeating every 8 bands) and turned the same way within
+# 30 degrees share one wind-driven source. The turn matters: an instance's own rotation also turns its lean.
+BANDS, BAND_M, YAWS = 8, 4.0, 6
 
 
 def _instances_group():
@@ -508,7 +627,7 @@ def _instances_group():
     N, link = ng.nodes.new, ng.links.new
     gi, go = N("NodeGroupInput"), N("NodeGroupOutput")
     info = N("GeometryNodeObjectInfo")
-    info.transform_space = "RELATIVE"
+    info.transform_space = "ORIGINAL"  # the source's place and turn feed its wind only, not the instances
     info.inputs["As Instance"].default_value = True
     link(gi.outputs["Instance"], info.inputs["Object"])
     rot = N("GeometryNodeInputNamedAttribute")
@@ -533,28 +652,28 @@ def _instances_group():
 
 
 def _instanced_meadow(coll, meta, rows, sources, wind):
-    """Large meadows: one wind-driven source per variant and band (bands of BAND_M metres along the flow, repeating
-    every BANDS), placed at the band's position so the gust phase rolls across; every plant is an instance of its
-    band's source on a points mesh (shared geometry: memory stays flat). Local wind/water factors are averaged per
-    band. ponytail: per-plant exact wind needs realised meshes; above ~10^5 plants use the engines' GPU path."""
+    """Large meadows: one wind-driven source per variant, band and turn (see BANDS), standing at the band's position with
+    the group's yaw, so gusts roll across and every plant leans downwind; every plant is an instance of its source on
+    a points mesh (shared geometry: memory stays flat). Local wind/water factors are averaged per group.
+    ponytail: per-plant exact wind needs realised meshes; above ~10^5 plants use the engines' GPU path."""
     from mathutils import Matrix
-    d = Vector((1.0, 0.0))
-    if sources and sources[0]:
-        mod = sources[0][0].modifiers.get(WIND_GROUP)
-        if mod is not None:
-            d = Vector((wind_input(mod, "Flow Dir X"), wind_input(mod, "Flow Dir Z")))
-    groups = {}
+    axis = []  # per variant: the direction its motion travels (the wind; the current for sea plants)
+    for src in sources:
+        mod = src[0].modifiers.get(WIND_GROUP) if src else None
+        k = "Water" if mod is not None and wind_input(mod, "Medium") > 0.5 else "Flow"
+        axis.append(Vector((wind_input(mod, k + " Dir X"), wind_input(mod, k + " Dir Z"))) if mod is not None else Vector((1.0, 0.0)))
+    groups, turn = {}, 2 * math.pi / YAWS
     for r in rows:
-        s = r["x"] * d.x + r["z"] * d.y
-        band = int(math.floor(s / BAND_M)) % BANDS
-        groups.setdefault((r["variant"], band), []).append(r)
-    for (vi, band), members in sorted(groups.items()):
+        d = axis[r["variant"]]
+        band = int(math.floor((r["x"] * d.x + r["z"] * d.y) / BAND_M)) % BANDS
+        groups.setdefault((r["variant"], band, round(r["yaw"] / turn) % YAWS), []).append(r)
+    for (vi, band, yaw), members in sorted(groups.items()):
         for src in sources[vi]:
-            drv = src.copy()  # the band's driver: same mesh, own wind modifier, pivot at the band
+            drv = src.copy()  # the group's driver: same mesh, own wind modifier, pivot at the band
             drv.parent = None
-            drv.name = f"{meta['name']}_v{vi}_band{band:02d}_{src.name}"
-            pos = (band + 0.5) * BAND_M
-            drv.matrix_world = Matrix.Translation((d.x * pos, -d.y * pos, 0.0))
+            drv.name = f"{meta['name']}_v{vi}_band{band:02d}_{yaw}_{src.name}"
+            pos, d = (band + 0.5) * BAND_M, axis[vi]
+            drv.matrix_world = Matrix.Translation((d.x * pos, -d.y * pos, 0.0)) @ Matrix.Rotation(-yaw * turn, 4, "Z")
             drv.hide_viewport = drv.hide_render = True
             coll.objects.link(drv)
             m = drv.modifiers.get(WIND_GROUP)
@@ -595,18 +714,43 @@ def import_meadow(path, wind=True, instance_threshold=1500, **weather):
     meta, rows = read_instances(path)
     folder = os.path.join(os.path.dirname(os.path.abspath(path)), meta.get("assets_dir", "."))
     instanced = len(rows) > instance_threshold
+    old = bpy.data.collections.get(meta["name"] + "_meadow")
+    if old and "mimea_meadow" in old:  # importing again replaces the earlier meadow
+        for o in list(old.all_objects):
+            bpy.data.objects.remove(o)
+        for c in list(old.children):
+            bpy.data.collections.remove(c)
+        bpy.data.collections.remove(old)
     coll = bpy.data.collections.new(meta["name"] + "_meadow")
+    coll["mimea_meadow"] = True
     bpy.context.scene.collection.children.link(coll)
+    hidden = bpy.data.collections.new(meta["name"] + "_sources")  # the imported plants, kept as hidden sources
+    coll.children.link(hidden)
     sources = []
-    for v in meta["variants"]:
-        root = import_plant(os.path.join(folder, v + ".glb"), wind=wind)
-        meshes = [o for o in (root.children_recursive if root else []) if o.type == "MESH" and "_LOD0" in o.name]
-        for o in (root.children_recursive if root else []):
-            o.hide_viewport = o.hide_render = True  # the imported plant stays as a hidden source
-        sources.append(meshes)
+    used = {r["variant"] for r in rows}
+    for vi, v in enumerate(meta["variants"]):
+        root = import_plant(os.path.join(folder, v + ".glb"), wind=wind) if vi in used else None
+        parts = [root, *root.children_recursive] if root else []
+        for o in parts:
+            o.hide_viewport = o.hide_render = True
+            for c in list(o.users_collection):
+                c.objects.unlink(o)
+            hidden.objects.link(o)
+        sources.append([o for o in parts if o.type == "MESH" and "_LOD0" in o.name])
+        if vi in used and not sources[-1]:
+            raise RuntimeError(f"{v}.glb has no LOD0 mesh")
     from mathutils import Matrix
+    base = os.path.dirname(os.path.abspath(path))
+    wfile = next((f for f in (os.path.join(base, meta["name"] + "_weather.json"), os.path.join(base, "weather.json"))
+                  if os.path.exists(f)), None)
+
+    def apply_weather(objects):
+        if wfile and not weather:
+            load_weather(wfile, objects=objects)
+        else:
+            set_weather(objects=objects, **weather)
     if wind and instanced:  # weather first: the bands follow the flow direction
-        set_weather(objects=[o for s in sources for o in s], **weather)
+        apply_weather([o for s in sources for o in s])
     for k, r in enumerate([] if instanced else rows):
         m = Matrix.Translation((r["x"], -r["z"], r["y"]))  # Mimea x, y, z -> Blender x, -z, y
         if "ny" in r:  # tilt the plant's up axis to the ground normal
@@ -629,13 +773,7 @@ def import_meadow(path, wind=True, instance_threshold=1500, **weather):
     if instanced:
         _instanced_meadow(coll, meta, rows, sources, wind)
     if wind:
-        base = os.path.dirname(os.path.abspath(path))
-        wfile = next((f for f in (os.path.join(base, meta["name"] + "_weather.json"), os.path.join(base, "weather.json"))
-                     if os.path.exists(f)), None)
-        if wfile and not weather:
-            load_weather(wfile, objects=list(coll.objects))
-        else:
-            set_weather(objects=list(coll.objects), **weather)
+        apply_weather(list(coll.objects))
     return coll
 
 
@@ -681,9 +819,14 @@ class MIMEA_OT_generate(bpy.types.Operator):
         try:
             _, report = generate(bpy.path.abspath(prefs.mimea_bin), self.filepath, out, self.seed, self.lods,
                                  self.wind, bpy.path.abspath(prefs.datasets_dir) or None)
+            for img in bpy.data.images:  # the plant's own maps are in the temp folder: keep them in the .blend
+                if img.source == "FILE" and os.path.realpath(bpy.path.abspath(img.filepath)).startswith(os.path.realpath(out)):
+                    img.pack()
         except Exception as e:  # report to the user, never fail silently
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
         self.report({"INFO"}, f"{report['name']}: {report['lods'][0]['triangles']} tris LOD0, {report['generate_ms']:.1f} ms")
         return {"FINISHED"}
 

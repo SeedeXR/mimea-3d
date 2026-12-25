@@ -100,7 +100,8 @@ uv_scaled.inputs["Scale"].default_value = REPEAT
 
 
 def bombed_layer(shift):
-    """Photo sampled with a per-Voronoi-cell random offset and small rotation. Returns colour, normal colour,
+    """Photo sampled with a per-Voronoi-cell random offset (no rotation: a turned tile no longer meets itself at the
+    texture's border). Returns colour, normal colour,
     roughness, height and the cell's distance to its edge."""
     vec, w = torus(4, 3, shift)  # ~4 cells around, 3 along the UV square: cells taller than wide
     vor = node("ShaderNodeTexVoronoi", voronoi_dimensions="4D", feature="F1")
@@ -109,13 +110,8 @@ def bombed_layer(shift):
     edge = node("ShaderNodeTexVoronoi", voronoi_dimensions="4D", feature="DISTANCE_TO_EDGE")
     edge.inputs["Scale"].default_value = 1.0
     L.new(vec, edge.inputs["Vector"]), L.new(w, edge.inputs["W"])
-    rnd = node("ShaderNodeSeparateColor")
-    link(vor, "Color", rnd, 0)
-    rot = node("ShaderNodeVectorRotate", rotation_type="Z_AXIS")
-    link(uv_scaled, 0, rot, "Vector")
-    L.new(math_node("MULTIPLY", math_node("SUBTRACT", rnd.outputs[1], vb=0.5), vb=math.radians(20)), rot.inputs["Angle"])
     off = node("ShaderNodeVectorMath", operation="ADD")
-    link(rot, 0, off, 0)
+    link(uv_scaled, 0, off, 0)
     link(vor, "Color", off, 1)  # random offset in [0,1) per cell: any offset works, the photo tile is seamless
     layer = {}
     for key, path, colour in (("col", col_path, True), ("nrm", nrm_path, False), ("rgh", rgh_path, False)):

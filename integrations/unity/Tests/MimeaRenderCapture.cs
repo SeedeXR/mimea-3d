@@ -62,6 +62,16 @@ public static class MimeaRenderCapture
         MimeaMeadow.GameObjectLimit = 1000;
         var a = MimeaMeadow.Import(json);
         Check(a.transform.childCount == n, $"meadow GameObject path: {a.transform.childCount} of {n} plants placed");
+        var plant = a.GetComponentInChildren<MimeaLocal>();
+        var block = new MaterialPropertyBlock();
+        plant.GetComponentInChildren<Renderer>().GetPropertyBlock(block);
+        Check(block.GetVector("_MimeaLocal").x == plant.wind && plant.wind > 0, "meadow plants carry their local wind");
+        a = MimeaMeadow.Import(json);
+        Check(Object.FindObjectsByType<MimeaLocal>(FindObjectsSortMode.None).Length == n, "importing a meadow again replaces it");
+        string bad = json.Replace("_meadow.json", "_bad.json");
+        File.WriteAllText(bad, "{\"name\":\"bad\",\"variants\":[\"nowhere\"],\"columns\":[\"variant\",\"x\",\"z\"],\"instances\":[\n[0,\n1,2e+0]]}");
+        try { MimeaMeadow.Import(bad); Check(false, "a meadow without its models is refused"); }
+        catch (FileNotFoundException e) { Check(e.Message.Contains("nowhere.fbx"), "a meadow without its models is refused: " + e.Message); }
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
         MimeaMeadow.GameObjectLimit = 0;
         var root = MimeaMeadow.Import(json);
@@ -117,6 +127,11 @@ public static class MimeaRenderCapture
             var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(model));
             bool ok = MimeaApplyWind.Apply(go, model);
             Check(ok, $"{name}: Mimea/Foliage materials with the sidecar's wind response");
+            var mats = go.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials).Distinct().ToArray();
+            Debug.Log($"[mimea] {name}: " + string.Join("; ", mats.Select(m => $"{m.name} cull {m.GetFloat("_Cull")} cut {m.GetFloat("_Cutoff")} " +
+                $"translucency {m.GetFloat("_Translucency")} relief {m.GetFloat("_HeightM")} rough {(m.GetTexture("_RoughnessMap") ? "map" : "-")} glow {m.GetColor("_EmissionColor").maxColorComponent}")));
+            Check(mats.All(m => m.GetFloat("_Cutoff") == 0 || (AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(m.GetTexture("_BaseMap"))) as TextureImporter)?.mipMapsPreserveCoverage == true),
+                $"{name}: cut-out textures keep their coverage in the mips");
             var lod = go.GetComponentInChildren<LODGroup>();
             if (lod) lod.ForceLOD(0);
             bool water = File.ReadAllText(Path.ChangeExtension(model, null) + ".mimea.json").Contains("\"medium\":\"water\"");

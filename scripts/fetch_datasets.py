@@ -146,8 +146,10 @@ def main():
     ap.add_argument("--files", nargs="*", help="only items whose file name is listed (e.g. one catalog archive)")
     ap.add_argument("--plantfactory-library", help="PlantFactory content folder (contains Bitmaps/); default: the macOS install")
     a = ap.parse_args()
-    if a.only == ["plantfactory"]:
+    if "plantfactory" in (a.only or []):
         link_plantfactory(a.plantfactory_library)
+        a.only.remove("plantfactory")
+    if a.only == []:
         return 0
     groups = a.only or ["textures", "traits", "presets", *a.extra]
     os.makedirs(ROOT, exist_ok=True)

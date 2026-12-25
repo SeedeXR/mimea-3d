@@ -12,7 +12,7 @@ using UnityEngine.Rendering;
 [ExecuteAlways]
 public class MimeaMeadowRenderer : MonoBehaviour
 {
-    [System.Serializable] public class Lod { public Mesh mesh; public Material[] materials; }
+    [System.Serializable] public class Lod { public Mesh mesh; public Material[] materials; public bool castShadows = true; }
     [System.Serializable] public class Variant { public string name; public float height = 1; public Lod[] lods = new Lod[0]; }
 
     public Variant[] variants = new Variant[0];
@@ -100,7 +100,7 @@ public class MimeaMeadowRenderer : MonoBehaviour
                         if (!lod.materials[sm]) continue;
                         var rp = new RenderParams(lod.materials[sm])
                         {
-                            camera = cam, matProps = mpb, shadowCastingMode = l == variants[v].lods.Length - 1 ? ShadowCastingMode.Off : shadows,
+                            camera = cam, matProps = mpb, shadowCastingMode = lod.castShadows ? shadows : ShadowCastingMode.Off,
                             receiveShadows = true, layer = gameObject.layer,
                             worldBounds = new Bounds(transform.position, Vector3.one * 1e6f),
                         };

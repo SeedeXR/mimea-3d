@@ -14,7 +14,7 @@ TAU = 6.2831853
 
 def flow_math(P, p, n, uv1, uv2, pivot, t, M):
     """The flow model on scalars (M = _Ex for the node graph; tests pass a plain-float namespace). p, n: Mimea-frame
-    (x, y, z); uv1/uv2: (x, y) as exported; pivot: Mimea-frame world (x, z); P: plant + weather values by name."""
+    (x, y, z); uv1/uv2: (x, y) as exported; pivot: plant base, metres (x, z), through turn_pivot; P: plant + weather values by name."""
     W, H = P["medium"], M.max(P["height"], 0.01)
     sway, ls, ml = P["sway_hz"], P["lean_speed"], P["max_lean"]
     leaf, ffz, sb = P["leaf_size"], P["flutter_hz"], P["stem_bend"]
@@ -100,9 +100,16 @@ def flow_math(P, p, n, uv1, uv2, pivot, t, M):
     return qx, qy, qz
 
 
+def turn_pivot(pivot, dw, dl):
+    """MimeaFlowCore::turn: a world position (x, z) in the axes of a rotated plant. dw, dl: the flow direction in the
+    world and in the plant's frame, unit (x, z); the angle between them is the plant's yaw."""
+    c, s = dw[0] * dl[0] + dw[1] * dl[1], dw[0] * dl[1] - dw[1] * dl[0]
+    return c * pivot[0] - s * pivot[1], s * pivot[0] + c * pivot[1]
+
+
 def flow_push(q, p0, pivot3, H, it, M):
-    """MimeaFlowCore::push on scalars: interactor it = (x, y, z, radius) in Mimea world metres (radius 0 = off) pushes
-    the moved vertex q aside; p0 = rest position, pivot3 = plant base (x, y, z) in Mimea world."""
+    """MimeaFlowCore::push on scalars: interactor it = (x, y, z, radius) in metres (radius 0 = off) pushes the moved
+    vertex q aside; p0 = rest position, pivot3 = plant base (x, y, z). Turn the x, z of both with turn_pivot."""
     wx, wz = pivot3[0] + p0[0], pivot3[2] + p0[2]
     dx, dz = wx - it[0], wz - it[2]
     dist = M.sqrt(dx * dx + dz * dz)

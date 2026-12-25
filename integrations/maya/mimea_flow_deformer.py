@@ -95,7 +95,12 @@ class MimeaFlow(ompx.MPxDeformerNode):
         P0 = np.array([[pts[i].x, pts[i].y, pts[i].z] for i in range(n)])
         p = P0 / k
         P = {KEYS[name]: v[name] for name in KEYS}
-        pivot = (matrix(3, 0) / k, matrix(3, 2) / k)  # the plant's base in the world, Mimea frame (x, z)
+        # The plant's base in the world, Mimea frame (x, z), turned into the plant's own axes: the wind's world
+        # direction is flowDir (which is in those axes) taken back through the plant's matrix.
+        dl = (v["flowDirX"], v["flowDirZ"])
+        wx, wz = matrix(2, 2) * dl[0] - matrix(0, 2) * dl[1], matrix(0, 0) * dl[1] - matrix(2, 0) * dl[0]
+        ln = math.hypot(wx, wz) or 1.0
+        pivot = mimea_flow.turn_pivot((matrix(3, 0) / k, matrix(3, 2) / k), (wx / ln, wz / ln), dl)
         q = mimea_flow.flow_math(P, (p[:, 0], p[:, 1], p[:, 2]), (nrm[:, 0], nrm[:, 1], nrm[:, 2]), (uv1[:, 0], uv1[:, 1]),
                                  (uv2[:, 0], uv2[:, 1]), pivot, t, mimea_flow.numpy_math())
         Q = np.stack([np.broadcast_to(c, (n,)) for c in q], axis=1) * k

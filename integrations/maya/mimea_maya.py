@@ -5,10 +5,10 @@ per part, UV set mimea_wind and colour set colorSet0. USD (.usda) also works thr
 (File > Import or a stage/proxy); its "lod" variant set switches LODs.
 """
 import json
+import math
 import os
 import subprocess
 import sys
-import tempfile
 
 import maya.cmds as cmds
 
@@ -37,12 +37,110 @@ def import_fbx(path):
         p = cmds.getAttr(f + ".fileTextureName")
         if p and not os.path.isabs(p):
             cmds.setAttr(f + ".fileTextureName", os.path.normpath(os.path.join(base, p)), type="string")
-    return nodes
+    apply_materials(nodes, path)
+    return [n for n in nodes if cmds.objExists(n)]
+
+
+def sidecar(path):
+    """<name>.mimea.json beside an exported file, or None."""
+    base = os.path.splitext(path)[0]
+    meta = (base[:-6] if base.endswith("_ascii") else base) + ".mimea.json"
+    if not os.path.exists(meta):
+        return None
+    with open(meta) as f:
+        return json.load(f)
+
+
+def apply_materials(nodes, path):
+    """The FBX carries Lambert materials only. With the sidecar each becomes a Standard Surface of the same name:
+    roughness map, light through thin leaves (thin walled subsurface) or scattered in thick flesh, emission, and relief
+    from height maps as displacement. Colour, cut-out and normal map keep the importer's own connections. Bloom around
+    emissive parts is the renderer's (Arnold: a bloom imager)."""
+    meta = sidecar(path)
+    if not meta:
+        return
+    base = os.path.dirname(os.path.abspath(path))
+    by_name = {m["name"]: m for m in meta["materials"]}
+    for old in cmds.ls(nodes, materials=True) or []:
+        m = by_name.get(old.split(":")[-1]) or by_name.get(old.split(":")[-1].rstrip("0123456789"))
+        if m is None or cmds.nodeType(old) == "standardSurface":
+            continue
+        new = cmds.shadingNode("standardSurface", asShader=True)
+        cmds.setAttr(new + ".base", 1.0)
+
+        def source(attr):
+            return (cmds.connectionInfo(old + "." + attr, sourceFromDestination=True) or None)
+
+        color = source("color")
+        colour_file = color.split(".")[0] if color and cmds.nodeType(color.split(".")[0]) == "file" else None
+
+        def image(key, data):
+            f = os.path.normpath(os.path.join(base, m[key])) if m.get(key) else ""
+            if not os.path.exists(f):
+                return None
+            n = cmds.shadingNode("file", asTexture=True, isColorManaged=True)
+            cmds.setAttr(n + ".fileTextureName", f, type="string")
+            if data:
+                cmds.setAttr(n + ".ignoreColorSpaceFileRules", True)
+                cmds.setAttr(n + ".colorSpace", "Raw", type="string")
+            uv = cmds.connectionInfo(colour_file + ".uvCoord", sourceFromDestination=True) if colour_file else ""
+            if uv:
+                cmds.connectAttr(uv, n + ".uvCoord")
+            return n
+
+        if color:
+            cmds.connectAttr(color, new + ".baseColor")
+        else:
+            cmds.setAttr(new + ".baseColor", *m["color"], type="double3")
+        if m["alpha_mask"] and colour_file:
+            for ch in "RGB":
+                cmds.connectAttr(colour_file + ".outAlpha", new + ".opacity" + ch)
+        if source("normalCamera"):
+            cmds.connectAttr(source("normalCamera"), new + ".normalCamera")
+        rough = image("roughness_texture", True)
+        if rough:
+            cmds.connectAttr(rough + ".outColorR", new + ".specularRoughness")
+        else:
+            cmds.setAttr(new + ".specularRoughness", 0.8)
+        glow = max(m.get("emissive") or [0])
+        if glow > 0:
+            cmds.setAttr(new + ".emission", glow)
+            cmds.setAttr(new + ".emissionColor", *[c / glow for c in m["emissive"]], type="double3")
+            tex = image("emissive_texture", False)
+            if tex:
+                cmds.connectAttr(tex + ".outColor", new + ".emissionColor")
+        if m.get("translucency", 0) > 0:
+            cmds.setAttr(new + ".subsurface", m["translucency"])
+            if color:
+                cmds.connectAttr(color, new + ".subsurfaceColor")
+            else:
+                cmds.setAttr(new + ".subsurfaceColor", *m["color"], type="double3")
+            if m.get("solid"):
+                cmds.setAttr(new + ".subsurfaceRadius", 0.5, 1.0, 0.3, type="double3")  # green flesh: green goes furthest
+                cmds.setAttr(new + ".subsurfaceScale", 2.0)  # cm
+            else:
+                cmds.setAttr(new + ".thinWalled", True)
+        height = image("height_texture", True) if m.get("height_m", 0) > 0 else None
+        disp = None
+        if height:  # 0.5 = the mesh surface; Maya works in centimetres
+            cmds.setAttr(height + ".alphaIsLuminance", True)
+            cmds.setAttr(height + ".alphaGain", m["height_m"] * 100.0)
+            cmds.setAttr(height + ".alphaOffset", m["height_m"] * -50.0)
+            disp = cmds.shadingNode("displacementShader", asShader=True)
+            cmds.connectAttr(height + ".outAlpha", disp + ".displacement")
+        for sg in set(cmds.listConnections(old + ".outColor", type="shadingEngine") or []):
+            cmds.connectAttr(new + ".outColor", sg + ".surfaceShader", force=True)
+            if disp:
+                cmds.connectAttr(disp + ".displacement", sg + ".displacementShader", force=True)
+        cmds.delete(old)
+        cmds.rename(new, old.split(":")[-1])
 
 
 def generate(preset, seed=None, lods=4):
     """Run the mimea CLI on presets/<preset>.species and import the FBX."""
-    out = tempfile.mkdtemp(prefix="mimea_")
+    # In the project's sourceimages, not a temp folder: the scene keeps using the plant's texture files.
+    out = os.path.join(cmds.workspace(query=True, rootDirectory=True), "sourceimages", "mimea", os.path.basename(preset))
+    os.makedirs(out, exist_ok=True)
     cmd = [EXE, os.path.join(ROOT, "presets", preset + ".species"), "-o", out, "-f", "fbx", "-l", str(lods),
            "-t", texture_root(out), "--json"]
     if seed is not None:
@@ -59,7 +157,6 @@ def generate(preset, seed=None, lods=4):
 # Wind and water (integrations/WIND.md) and meadows / Jenga Dunia worlds (integrations/JENGA_DUNIA.md).
 # Maya is Y up in centimetres: the Mimea frame x 100, no rotation. The mimeaFlow deformer (mimea_flow_deformer.py)
 # runs the shared flow model with numpy on every vertex, driven by time1.
-import math
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFORMER = "mimeaFlow"
@@ -85,7 +182,7 @@ def wave_at_bed(height, period, depth):
     k = w / math.sqrt(g * h)
     for _ in range(40):
         k = 0.5 * (k + w * w / (g * math.tanh(k * h)))
-    return math.pi * max(0.0, height) / (T * math.sinh(k * h)), 2 * math.pi / k
+    return math.pi * max(0.0, height) / (T * math.sinh(min(k * h, 700.0))), 2 * math.pi / k  # deep water: 0, no overflow
 
 
 def compiled_plugin():
@@ -123,12 +220,10 @@ def plant_wind(path=None):
     """The plant's wind response from <name>.mimea.json next to `path` (defaults: a 10 m tree)."""
     w = {"medium": 0.0, "height": 10.0, "sway_hz": 0.5, "lean_speed": 30.0, "max_lean": 0.25, "leaf_size": 0.1,
          "flutter_hz": 6.0, "stem_bend": 1.0}
-    if path:
-        base = os.path.splitext(path)[0]
-        meta = (base[:-6] if base.endswith("_ascii") else base) + ".mimea.json"
-        if os.path.exists(meta):
-            s = json.load(open(meta))["wind"]
-            w.update({k: (1.0 if s[k] == "water" else 0.0) if k == "medium" else float(s.get(k, w[k])) for k in w})
+    meta = sidecar(path) if path else None
+    if meta:
+        s = meta["wind"]
+        w.update({k: (1.0 if s[k] == "water" else 0.0) if k == "medium" else float(s.get(k, w[k])) for k in w})
     return w
 
 
@@ -138,9 +233,12 @@ def _mesh_height(shape):
 
 def add_wind(mesh, path=None, flip_v=FBX_FLIPS_V, **weather):
     """Add a mimeaFlow deformer to a Mimea mesh (transform or shape) with its wind response (from `path`'s sidecar).
-    Returns the deformer node. Weather: set_weather() for all plants."""
+    Returns the deformer node. Adding it again replaces the earlier one. Weather: set_weather() for all plants."""
     load_plugin()
     shapes = cmds.listRelatives(mesh, shapes=True, fullPath=True, noIntermediate=True) or [mesh]
+    earlier = cmds.ls(cmds.listHistory(shapes[0]) or [], type=DEFORMER)
+    if earlier:
+        cmds.delete(earlier)
     w = plant_wind(path)
     local_h = max(_mesh_height(shapes[0]), 1e-6)
     node = cmds.deformer(mesh, type=DEFORMER)[0]
@@ -186,73 +284,105 @@ def set_weather(beaufort=4, direction_deg=0.0, gustiness=0.3, sea="Reef flat", n
     return ub, L
 
 
+def _weather_file(path):
+    """A `mimea-weather` v1 file as set_weather arguments."""
+    with open(path) as f:
+        w = json.load(f)
+    if w.get("format", "mimea-weather") != "mimea-weather" or w.get("version", 1) > 1:
+        raise ValueError("%s is %s v%s; this importer reads mimea-weather v1" % (path, w.get("format"), w.get("version")))
+    wind, sea = w.get("wind", {}), w.get("sea", {})
+    return dict(speed_mps=float(wind.get("speed_mps", beaufort_speed(4))), direction_deg=float(wind.get("toward_deg", 0.0)),
+                gustiness=float(wind.get("gustiness", 0.3)), wave_height=sea.get("wave_height_m"),
+                period=sea.get("period_s"), depth=sea.get("depth_m"), current=sea.get("current_mps"),
+                current_direction_deg=sea.get("current_toward_deg"))
+
+
 def load_weather(path, nodes=None):
     """Apply a `mimea-weather` v1 file (Jenga Dunia). Its directions are in the Mimea frame (from +x toward +z), which
     is Maya's world frame, so angles carry over unchanged."""
-    w = json.load(open(path))
-    wind, sea = w.get("wind", {}), w.get("sea", {})
-    return set_weather(speed_mps=float(wind.get("speed_mps", beaufort_speed(4))), direction_deg=float(wind.get("toward_deg", 0.0)),
-                       gustiness=float(wind.get("gustiness", 0.3)), nodes=nodes, wave_height=sea.get("wave_height_m"),
-                       period=sea.get("period_s"), depth=sea.get("depth_m"), current=sea.get("current_mps"),
-                       current_direction_deg=sea.get("current_toward_deg"))
+    return set_weather(nodes=nodes, **_weather_file(path))
 
 
-def read_instances(path):
+def read_instances(path, ext=".fbx"):
     """A `mimea-instances` v1 file (Jenga Dunia, `mimea scatter`) or a legacy meadow file as (meta, rows): every row
     a dict by column name with defaults wind 1, wind_dir 0, water 1, water_dir 0, y 0 (Mimea frame, metres)."""
-    meta = json.load(open(path))
+    with open(path) as f:
+        meta = json.load(f)
+    if meta.get("format", "mimea-instances") != "mimea-instances" or meta.get("version", 1) > 1:
+        raise ValueError("%s is %s v%s; this importer reads mimea-instances v1" % (path, meta.get("format"), meta.get("version")))
     cols = meta.get("columns") or ["variant", "x", "z", "yaw", "scale"]
-    defaults = {"y": 0.0, "wind": 1.0, "wind_dir": 0.0, "water": 1.0, "water_dir": 0.0}
+    defaults = {"y": 0.0, "yaw": 0.0, "scale": 1.0, "wind": 1.0, "wind_dir": 0.0, "water": 1.0, "water_dir": 0.0}
     rows = []
     for r in meta["instances"]:
         d = dict(defaults, **dict(zip(cols, r)))
         d["variant"] = int(d["variant"])
         rows.append(d)
+    n = len(meta["variants"])
+    if any(not 0 <= d["variant"] < n for d in rows):
+        raise ValueError("%s: a plant uses a variant that is not listed (%d variants)" % (path, n))
+    folder = os.path.join(os.path.dirname(os.path.abspath(path)), meta.get("assets_dir", "."))
+    lost = [v for v in (meta["variants"][k] + ext for k in sorted({d["variant"] for d in rows})) if not os.path.exists(os.path.join(folder, v))]
+    if lost:
+        raise FileNotFoundError("the meadow's plants are missing from %s: %s" % (folder, ", ".join(lost)))
     return meta, rows
 
 
-def _rotation_deg(r):
+def _rotation_deg(r, turned=0.0):
     """Maya Euler XYZ degrees for a row: yaw (radians, turning +x toward +z = Maya rotateY negative) then the tilt to
-    the ground normal when the row has one."""
+    the ground normal when the row has one. `turned`: yaw the plant already has."""
     import maya.api.OpenMaya as om2
-    q = om2.MQuaternion(-r["yaw"], om2.MVector(0, 1, 0))
+    q = om2.MQuaternion(turned - r["yaw"], om2.MVector(0, 1, 0))
     if "ny" in r:
         q = q * om2.MVector(0, 1, 0).rotateTo(om2.MVector(r["nx"], r["ny"], r["nz"]).normal())
     e = q.asEulerRotation()
     return [math.degrees(e.x), math.degrees(e.y), math.degrees(e.z)]
 
 
-BANDS, BAND_M = 16, 2.0
+# Instanced meadows: plants in the same 4 m band along the flow (repeating every 8 bands) and turned the same way within
+# 30 degrees share one deformed source. The turn matters: an instance's own rotation also turns its lean.
+BANDS, BAND_M, YAWS = 8, 4.0, 6
 
 
 def import_meadow(path, wind=True, exact_threshold=200, **weather):
     """Place a `mimea-instances` file (Jenga Dunia world vegetation, `mimea scatter`) in the scene: each variant
     (<assets_dir>/<v>.fbx) is imported once (LOD0 kept, the rest deleted). Up to `exact_threshold` plants: one
     deformed copy per plant (exact local wind and water). Above: a Maya instancer fed by wind drivers, one per
-    variant and band (BANDS bands of BAND_M metres along the flow, local factors averaged per band), so gusts and
-    waves roll across while memory stays flat. A `mimea-weather` file beside it (<name>_weather.json or weather.json)
+    variant, band and turn (see BANDS; local factors averaged), so gusts and waves roll across and every plant leans
+    downwind while memory stays flat. Importing again replaces the earlier meadow. A `mimea-weather` file beside it (<name>_weather.json or weather.json)
     sets the weather. Returns the group node."""
     load_plugin()
     meta, rows = read_instances(path)
     folder = os.path.join(os.path.dirname(os.path.abspath(path)), meta.get("assets_dir", "."))
+    for attr in cmds.ls("*.mimeaMeadow", recursive=True, long=True) or []:
+        if cmds.objExists(attr) and cmds.getAttr(attr) == meta["name"]:
+            cmds.delete(attr.rsplit(".", 1)[0])
     group = cmds.group(empty=True, name=meta["name"] + "_meadow")
-    sources = []
-    for v in meta["variants"]:
+    cmds.addAttr(group, longName="mimeaMeadow", dataType="string")
+    cmds.setAttr(group + ".mimeaMeadow", meta["name"], type="string")
+    sources, used = [], {r["variant"] for r in rows}
+    for vi, v in enumerate(meta["variants"]):
         fbx = os.path.join(folder, v + ".fbx")
+        if vi not in used:
+            sources.append((None, fbx))
+            continue
         nodes = import_fbx(fbx)
         meshes = [m for m in cmds.ls(nodes, type="transform", long=True) if m.endswith("_LOD0") or "_LOD0" in m.split("|")[-1]]
-        lod0 = meshes[0] if meshes else None
-        if lod0:
+        if not meshes:
+            raise RuntimeError("%s has no LOD0 mesh" % fbx)
+        lod0 = meshes[0]
+        if cmds.listRelatives(lod0, parent=True):
             lod0 = cmds.parent(lod0, world=True)[0]
-            roots = [n for n in cmds.ls(nodes, type="transform", long=True) if cmds.objExists(n) and not cmds.listRelatives(n, parent=True)]
-            for r in roots:
-                if r != lod0 and cmds.objExists(r):
-                    cmds.delete(r)
-            cmds.setAttr(lod0 + ".visibility", False)
+        lod0 = cmds.ls(lod0, long=True)[0]
+        for r in [n for n in cmds.ls(nodes, type="transform", long=True) if n.count("|") == 1 and n != lod0]:
+            if cmds.objExists(r):
+                cmds.delete(r)
+        cmds.setAttr(lod0 + ".visibility", False)
         sources.append((lod0, fbx))
     cast = meta.get("cast_shadows", True) is not False
     weather_file = next((f for f in (os.path.join(os.path.dirname(os.path.abspath(path)), meta["name"] + "_weather.json"),
                                      os.path.join(os.path.dirname(os.path.abspath(path)), "weather.json")) if os.path.exists(f)), None)
+    if weather_file and not weather:
+        weather = _weather_file(weather_file)
 
     def place(xf, r):
         cmds.xform(xf, worldSpace=True, translation=(r["x"] * 100.0, r["y"] * 100.0, r["z"] * 100.0),
@@ -262,8 +392,6 @@ def import_meadow(path, wind=True, exact_threshold=200, **weather):
     if len(rows) <= exact_threshold:
         for k, r in enumerate(rows):
             src, fbx = sources[r["variant"]]
-            if not src:
-                continue
             xf = cmds.duplicate(src, name="%s_%04d" % (meta["name"], k))[0]
             cmds.setAttr(xf + ".visibility", True)
             xf = cmds.parent(xf, group)[0]
@@ -276,26 +404,28 @@ def import_meadow(path, wind=True, exact_threshold=200, **weather):
             for s in cmds.listRelatives(xf, shapes=True, fullPath=True) or []:
                 cmds.setAttr(s + ".castsShadows", cast)
     else:
-        a = math.radians(0.0)
-        if weather_file:
-            a = math.radians(float(json.load(open(weather_file)).get("wind", {}).get("toward_deg", 0.0)))
-        elif "direction_deg" in weather:
-            a = math.radians(float(weather["direction_deg"]))
-        dx, dz = math.cos(a), math.sin(a)
-        bands = {}
+        wind_deg = float(weather.get("direction_deg", 0.0))
+        water_deg = weather.get("current_direction_deg")
+        axes = []  # per variant: the direction its motion travels (the wind; the current for sea plants)
+        for _, fbx in sources:
+            deg = math.radians(wind_deg if water_deg is None or plant_wind(fbx)["medium"] < 0.5 else float(water_deg))
+            axes.append((math.cos(deg), math.sin(deg)))
+        bands, turn = {}, 2 * math.pi / YAWS
         for r in rows:
+            dx, dz = axes[r["variant"]]
             b = int(math.floor((r["x"] * dx + r["z"] * dz) / BAND_M)) % BANDS
-            bands.setdefault((r["variant"], b), []).append(r)
+            bands.setdefault((r["variant"], b, int(round(r["yaw"] / turn)) % YAWS), []).append(r)
         drivers, points, rot, scl, idx = [], [], [], [], []
         import maya.api.OpenMaya as om2
-        for (vi, b), members in sorted(bands.items()):
+        for (vi, b, yaw), members in sorted(bands.items()):
             src, fbx = sources[vi]
-            if not src:
-                continue
-            drv = cmds.duplicate(src, name="%s_v%d_band%02d" % (meta["name"], vi, b))[0]
+            dx, dz = axes[vi]
+            drv = cmds.duplicate(src, name="%s_v%d_band%02d_%d" % (meta["name"], vi, b, yaw))[0]
             drv = cmds.parent(drv, group)[0]
             pos = (b + 0.5) * BAND_M * 100.0
-            cmds.xform(drv, worldSpace=True, translation=(dx * pos, 0.0, dz * pos))  # the band's pivot for the gust phase
+            # The band's place and the group's turn, for the wind. The instancer drops a source's position but keeps its
+            # rotation (measured), so the plants' own rotations below leave that turn out.
+            cmds.xform(drv, worldSpace=True, translation=(dx * pos, 0.0, dz * pos), rotation=(0.0, -math.degrees(yaw * turn), 0.0))
             cmds.setAttr(drv + ".visibility", False)
             if wind:
                 node = add_wind(drv, fbx)
@@ -306,7 +436,7 @@ def import_meadow(path, wind=True, exact_threshold=200, **weather):
                 cmds.setAttr(s + ".castsShadows", cast)
             for r in members:
                 points.append(om2.MVector(r["x"] * 100.0, r["y"] * 100.0, r["z"] * 100.0))
-                rot.append(om2.MVector(*_rotation_deg(r)))
+                rot.append(om2.MVector(*_rotation_deg(r, yaw * turn)))
                 scl.append(om2.MVector(r["scale"], r["scale"], r["scale"]))
                 idx.append(float(len(drivers)))
             drivers.append(drv)
@@ -333,11 +463,9 @@ def import_meadow(path, wind=True, exact_threshold=200, **weather):
             da.append(x)
         plug.setMObject(data)
         inst = cmds.parent(inst, group)[0] if cmds.listRelatives(inst, parent=True) is None else inst
+    cmds.delete([src for src, _ in sources if src])  # every plant or driver is its own copy
     if wind:
-        if weather_file and not weather:
-            load_weather(weather_file, nodes=deformers)
-        else:
-            set_weather(nodes=deformers, **weather)
+        set_weather(nodes=deformers, **weather)
     return group
 
 

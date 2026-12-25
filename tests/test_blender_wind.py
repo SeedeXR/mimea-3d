@@ -66,7 +66,9 @@ def inside(out):
         glb = os.path.join(out, name.rsplit("/", 1)[-1] + ".glb")
         mb.import_plant(glb, wind=True)
         obj = next(o for o in bpy.data.objects if o.type == "MESH" and o.modifiers.get(mb.WIND_GROUP))
-        obj.parent.location = (3.0, -2.0, 0.0) if obj.parent else obj.location  # off the origin: pivot term matters
+        obj.parent.location = (3.0, -2.0, 0.0)  # off the origin and turned: the pivot term matters
+        obj.parent.rotation_mode = "XYZ"
+        obj.parent.rotation_euler = (0.0, 0.0, 0.9)
         bpy.context.view_layer.update()
         mb.set_weather(**weather)
         mod = obj.modifiers[mb.WIND_GROUP]
@@ -91,7 +93,9 @@ def inside(out):
             uv1[loop.vertex_index] = tuple(me.uv_layers[g("Wind UV")].data[loop.index].uv)
             uv2[loop.vertex_index] = tuple(me.uv_layers[g("Flutter UV")].data[loop.index].uv)
         loc = obj.matrix_world.translation
-        pivot = (loc.x, -loc.y)
+        dw, dl = (g("World Dir X"), g("World Dir Z")), (g("Flow Dir X"), g("Flow Dir Z"))
+        pivot = mb.turn_pivot((loc.x, -loc.y), dw, dl)
+        assert abs(dw[0] * dl[0] + dw[1] * dl[1] - math.cos(0.9)) < 1e-5, "the plant's yaw is not in its flow direction"
         fps = bpy.context.scene.render.fps
 
         def evaluated(frame):
@@ -123,8 +127,9 @@ def inside(out):
             em.location = (loc.x + 0.12, loc.y, loc.z + 0.05)
             mb.set_interactors([(em, 0.4)], objects=[obj])
             pushed = evaluated(40)
-            it = (em.location.x, em.location.z, -em.location.y, 0.4)
-            pivot3 = (loc.x, loc.z, -loc.y)
+            jx, jz = mb.turn_pivot((em.location.x, -em.location.y), dw, dl)
+            it = (jx, em.location.z, jz, 0.4)
+            pivot3 = (pivot[0], loc.z, pivot[1])
             err = away = 0.0
             for i, v in enumerate(me.vertices):
                 p = (v.co.x / k, v.co.z / k, -v.co.y / k)
@@ -134,9 +139,9 @@ def inside(out):
                 want = (q[0] * k, -q[2] * k, q[1] * k)
                 err = max(err, max(abs(want[j] - pushed[i][j]) for j in range(3)))
                 # every vertex moves away from the diver, never toward it (horizontal plane)
-                ex, ey = em.location.x - loc.x, em.location.y - loc.y  # the diver in the plant's local frame
+                ex, ey = jx - pivot[0], -(jz - pivot[1])  # the diver in the plant's local frame
                 away = min(away, (pushed[i].x - b[i].x) * (v.co.x - ex) + (pushed[i].y - b[i].y) * (v.co.y - ey))
-            shift = max(b[i].x - pushed[i].x for i in range(len(b)))
+            shift = max((b[i] - pushed[i]).length for i in range(len(b)))
             print(f"wind: {name} interactor: max deviation from flow_push {err:.1e} m, blades pushed up to {shift:.3f} m away")
             assert err < 1e-4 and shift > 0.02 and away > -1e-6, f"{name}: interactor push wrong"
 
@@ -171,6 +176,28 @@ def inside(out):
     bands = {o.name.split("_band")[1][:2] for o in drivers}
     print(f"wind: instanced meadow {count} instances of {n} plants, {len(drivers)} band drivers in {len(bands)} bands")
     assert count == n and drivers, "instanced meadow does not place every plant once"
+    rows = mb.read_instances(meadow)[1]
+    places = [inst.matrix_world.translation.copy() for inst in dg.object_instances if inst.is_instance and inst.parent and inst.parent.original in holders]
+    off = max(min((p - mb.Vector((r["x"], -r["z"], r["y"]))).length for p in places) for r in rows)
+    print(f"wind: instanced plants stand within {off:.1e} m of their rows")
+    assert off < 1e-4, "instanced plants are displaced"
+    # Every plant leans down the current, whatever its yaw: compare the mean tip shift of calm and strong current.
+    def lean(current):
+        mb.set_weather(objects=drivers, wave_height=0.0, current=current, direction_deg=25.0)
+        bpy.context.view_layer.update()
+        out = []
+        for inst in bpy.context.evaluated_depsgraph_get().object_instances:
+            if inst.is_instance and inst.parent and inst.parent.original in holders:
+                vs = inst.object.data.vertices
+                c = sum((v.co for v in vs), mb.Vector()) / len(vs)
+                out.append((inst.matrix_world.to_3x3() @ c).copy())
+        return out
+    want = mb.Vector((math.cos(math.radians(25)), math.sin(math.radians(25)), 0))
+    worst = min((b_ - a_).normalized().dot(want) for a_, b_ in zip(lean(0.0), lean(0.4)))
+    print(f"wind: every instanced plant leans within {math.degrees(math.acos(min(1, worst))):.0f} degrees of the current")
+    assert worst > math.cos(math.radians(50)), "instanced plants lean in their own directions"
+    again = mb.import_meadow(meadow, sea="Reef flat", instance_threshold=0)
+    assert len([c for c in bpy.data.collections if "mimea_meadow" in c]) == 1 and len(again.objects) == len(holders) + len(drivers), "re-import duplicates the meadow"
     print("PASS")
 
 

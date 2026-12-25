@@ -890,6 +890,27 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
     }
     mesh.erase(std::remove_if(mesh.begin(), mesh.end(), [](const Part& p) { return p.idx.empty(); }), mesh.end());
     for (Part& p : mesh) p.uv3.resize(2 * p.pos.size(), 0.0f);  // wood, fruit, impostor: no flutter
+    // Keep only the vertices a triangle uses (dropped triangles and hidden faces leave some behind), in their order.
+    for (Part& p : mesh) {
+        std::vector<uint32_t> to(p.pos.size(), 0);
+        for (uint32_t i : p.idx) to[i] = 1;
+        uint32_t n = 0;
+        auto move = [&](std::vector<float>& a, size_t k, size_t from) {
+            for (size_t c = 0; c < k && !a.empty(); ++c) a[n * k + c] = a[from * k + c];
+        };
+        for (size_t v = 0; v < to.size(); ++v) {
+            if (!to[v]) continue;
+            p.pos[n] = p.pos[v], p.nrm[n] = p.nrm[v];
+            move(p.uv, 2, v), move(p.uv2, 2, v), move(p.uv3, 2, v), move(p.col, 3, v);
+            to[v] = n++;
+        }
+        if (n == to.size()) continue;
+        for (uint32_t& i : p.idx) i = to[i];
+        p.pos.resize(n), p.nrm.resize(n);
+        for (auto* a : {&p.uv, &p.uv2, &p.uv3})
+            if (!a->empty()) a->resize(2 * size_t(n));
+        if (!p.col.empty()) p.col.resize(3 * size_t(n));
+    }
     return mesh;
 }
 

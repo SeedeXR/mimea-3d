@@ -55,7 +55,7 @@ public class MimeaWeather : MonoBehaviour
     void OnValidate() => Apply();
     void Update()
     {
-        if (transform.hasChanged) { Apply(); transform.hasChanged = false; }
+        Apply();  // fields can be animated or set by scripts
         for (int k = 0; k < 4; ++k)  // interactors move every frame: world position (Unity), radius in metres
         {
             var t = k < interactors.Length ? interactors[k] : null;

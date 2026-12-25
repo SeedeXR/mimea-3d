@@ -86,7 +86,7 @@ def wave_at_bed(height, period, depth):
     k = w / math.sqrt(g * h)
     for _ in range(40):
         k = 0.5 * (k + w * w / (g * math.tanh(k * h)))
-    return math.pi * max(0.0, height) / (T * math.sinh(k * h)), 2 * math.pi / k
+    return math.pi * max(0.0, height) / (T * math.sinh(min(k * h, 700.0))), 2 * math.pi / k  # deep water: 0, no overflow
 
 
 def flow_code():
@@ -105,14 +105,17 @@ float3 pm = float3(Position.x, Position.z, Position.y) * 0.01;
 float3 nm = normalize(float3(Normal.x, Normal.z, Normal.y) + 1e-6);
 float3 piv = float3(Pivot.x, Pivot.z, Pivot.y) * 0.01;
 float2 d = float2(FlowDir.x, FlowDir.y);
+piv.xz = F.turn(piv.xz, FlowDirW.xy, d);  // into the plant's own axes: HISM plants are all rotated
 float2 dw = dot(WaterDir.xy, WaterDir.xy) > 0.0 ? WaterDir.xy : d;  // the current's direction (default: with the wind)
 float4 wv = float4(d, Wind.x, Wind.y), wa = float4(dw, Water.x, Water.y);
 F.localize(wv, wa, Local);  // per-instance terrain/water conditions (HISM custom data 0-3; (1, 0, 1, 0) when absent)
 float3 q = F.run(pm, nm, float2(UV1.x, 1.0 - UV1.y), float2(UV2.x, 1.0 - UV2.y), Plant, Plant2, piv,
                  wv, wa, float4(Water.z, Water.w, 0.0, 0.0), Time);
 float4 its[4] = { I0, I1, I2, I3 };
-for (int k = 0; k < 4; ++k)  // interactors: Unreal world cm (X, Y, Z, radius) -> Mimea frame metres
-    q = F.push(q, pm, piv, Plant.y, float4(its[k].x, its[k].z, its[k].y, its[k].w) * 0.01);
+for (int k = 0; k < 4; ++k) {  // interactors: Unreal world cm (X, Y, Z, radius) -> the plant's axes, metres
+    float2 ip = F.turn(its[k].xy, FlowDirW.xy, d);
+    q = F.push(q, pm, piv, Plant.y, float4(ip.x, its[k].z, ip.y, its[k].w) * 0.01);
+}
 float3 o = (q - pm) * 100.0;
 return float3(o.x, o.z, o.y);
 """
@@ -133,15 +136,15 @@ def ensure_collection(path=FLOW_DIR):
     Blueprints change these at runtime (Set Vector Parameter Value on the collection)."""
     mpc = _load_or_create(MPC, path, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
     have = {str(v.get_editor_property("parameter_name")) for v in mpc.get_editor_property("vector_parameters")}
-    if have != {"FlowDirection", "WaterDirection", "Wind", "Water", "TimeControl", "Interactor0", "Interactor1", "Interactor2",
-                "Interactor3"}:
-        ub, L = wave_at_bed(*SEA_STATES["Reef flat"][:3])
-        vs = []
-        for n, c in (("FlowDirection", (1, 0, 0, 0)), ("WaterDirection", (0, 0, 0, 0)), ("Wind", (beaufort_speed(4), 0.3, 0, 0)),
-                     ("Water", (SEA_STATES["Reef flat"][3], ub, SEA_STATES["Reef flat"][1], L)),
-                     ("TimeControl", (0, 0, 0, 0)),
-                     ("Interactor0", (0, 0, 0, 0)), ("Interactor1", (0, 0, 0, 0)),
-                     ("Interactor2", (0, 0, 0, 0)), ("Interactor3", (0, 0, 0, 0))):
+    ub, L = wave_at_bed(*SEA_STATES["Reef flat"][:3])
+    want = (("FlowDirection", (1, 0, 0, 0)), ("WaterDirection", (0, 0, 0, 0)), ("Wind", (beaufort_speed(4), 0.3, 0, 0)),
+            ("Water", (SEA_STATES["Reef flat"][3], ub, SEA_STATES["Reef flat"][1], L)), ("TimeControl", (0, 0, 0, 0)),
+            *(("Interactor%d" % k, (0, 0, 0, 0)) for k in range(4)))
+    if not have >= {n for n, _ in want}:  # add what is missing; values and parameters already there stay
+        vs = list(mpc.get_editor_property("vector_parameters"))
+        for n, c in want:
+            if n in have:
+                continue
             v = unreal.CollectionVectorParameter()
             v.set_editor_property("parameter_name", n)
             v.set_editor_property("default_value", unreal.LinearColor(*c))
@@ -230,22 +233,28 @@ def _flow_graph(mat, mpc, code=None):
     c = _expr(mat, unreal.MaterialExpressionCustom, -700, 600, code=code or flow_code(),
               output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     names = ("Position", "Normal", "UV1", "UV2", "Pivot", "FlowDir", "Wind", "Water", "Plant", "Plant2", "Time",
-             "I0", "I1", "I2", "I3", "Local", "WaterDir")
+             "I0", "I1", "I2", "I3", "Local", "WaterDir", "FlowDirW")
     ins = []
     for n in names:
         ci = unreal.CustomInput()
         ci.set_editor_property("input_name", n)
         ins.append(ci)
     c.set_editor_property("inputs", ins)
+    # Instance space, not Local: World -> Local always means the component, but Local -> World means the instance
+    # (HLSLMaterialTranslator.cpp), so rotated HISM plants would lean in their own random directions.
     LOCAL, WORLD = unreal.MaterialVectorCoordTransformSource, unreal.MaterialVectorCoordTransform
     pos = _expr(mat, unreal.MaterialExpressionLocalPosition, -1300, 400)
     nws = _expr(mat, unreal.MaterialExpressionVertexNormalWS, -1500, 480)
     nloc = _expr(mat, unreal.MaterialExpressionTransform, -1300, 480, transform_source_type=LOCAL.TRANSFORMSOURCE_WORLD,
-                 transform_type=WORLD.TRANSFORM_LOCAL)
+                 transform_type=WORLD.TRANSFORM_INSTANCE)
     _wire(nws, "", nloc, "")
     uv1 = _expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 560, coordinate_index=1)
     uv2 = _expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 640, coordinate_index=2)
-    piv = _expr(mat, unreal.MaterialExpressionObjectPositionWS, -1300, 720)
+    zero = _expr(mat, unreal.MaterialExpressionConstant3Vector, -1500, 720)  # the plant's base (not its bounds' centre)
+    PS = unreal.MaterialPositionTransformSource
+    piv = _expr(mat, unreal.MaterialExpressionTransformPosition, -1300, 720, transform_source_type=PS.TRANSFORMPOSSOURCE_INSTANCE,
+                transform_type=PS.TRANSFORMPOSSOURCE_WORLD)
+    _wire(zero, "", piv, "")
 
     def coll(name, y):
         return _expr(mat, unreal.MaterialExpressionCollectionParameter, -1500, y, collection=mpc, parameter_name=name)
@@ -254,14 +263,14 @@ def _flow_graph(mat, mpc, code=None):
     fd3 = _expr(mat, unreal.MaterialExpressionComponentMask, -1400, 800, r=True, g=True, b=True, a=False)
     _wire(fd, "", fd3, "")
     fdl = _expr(mat, unreal.MaterialExpressionTransform, -1300, 800, transform_source_type=LOCAL.TRANSFORMSOURCE_WORLD,
-                transform_type=WORLD.TRANSFORM_LOCAL)
+                transform_type=WORLD.TRANSFORM_INSTANCE)
     _wire(fd3, "", fdl, "")
     wind, water = coll("Wind", 880), coll("Water", 960)
     wd = coll("WaterDirection", 840)
     wd3 = _expr(mat, unreal.MaterialExpressionComponentMask, -1400, 840, r=True, g=True, b=True, a=False)
     _wire(wd, "", wd3, "")
     wdl = _expr(mat, unreal.MaterialExpressionTransform, -1300, 840, transform_source_type=LOCAL.TRANSFORMSOURCE_WORLD,
-                transform_type=WORLD.TRANSFORM_LOCAL)
+                transform_type=WORLD.TRANSFORM_INSTANCE)
     _wire(wd3, "", wdl, "")
     plant = _expr(mat, unreal.MaterialExpressionVectorParameter, -1300, 1040, parameter_name="MimeaPlant",
                   default_value=unreal.LinearColor(0, 10, 0.5, 30))
@@ -299,59 +308,144 @@ def _flow_graph(mat, mpc, code=None):
     for node, pin in ((pos, "Position"), (nloc, "Normal"), (uv1, "UV1"), (uv2, "UV2"), (piv, "Pivot"), (fdl, "FlowDir"),
                       (wind, "Wind"), (water, "Water"), (plant, "Plant"), (plant2, "Plant2"), (tm, "Time"),
                       (coll("Interactor0", 1360), "I0"), (coll("Interactor1", 1440), "I1"),
-                      (coll("Interactor2", 1520), "I2"), (coll("Interactor3", 1600), "I3"), (local, "Local"), (wdl, "WaterDir")):
+                      (coll("Interactor2", 1520), "I2"), (coll("Interactor3", 1600), "I3"), (local, "Local"), (wdl, "WaterDir"), (fd3, "FlowDirW")):
         _wire(node, "", c, pin)
-    tr = _expr(mat, unreal.MaterialExpressionTransform, -400, 600, transform_source_type=LOCAL.TRANSFORMSOURCE_LOCAL,
+    tr = _expr(mat, unreal.MaterialExpressionTransform, -400, 600, transform_source_type=LOCAL.TRANSFORMSOURCE_INSTANCE,
                transform_type=WORLD.TRANSFORM_WORLD)
     _wire(c, "", tr, "")
     _MEL.connect_material_property(tr, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     return c
 
 
+GRAPH_VERSION = "2"  # bump when a master's graph changes: projects with older masters are rebuilt in place
+
+# Relief for bark: step along the view ray until it goes under the height map (0.5 = the mesh surface). Metres per UV
+# come from screen derivatives, so HeightM is real depth at any texture scale. Same maths as Mimea Studio.
+RELIEF = """
+float2 ux = ddx(UV), uy = ddy(UV);
+float3 dx = ddx(Pos), dy = ddy(Pos);
+float det = ux.x * uy.y - ux.y * uy.x;
+if (abs(det) < 1e-14 || HeightM <= 0.0) return UV;
+float3 T = (dx * uy.y - dy * ux.y) / det, B = (dy * ux.x - dx * uy.x) / det;
+float2 slide = -float2(dot(T, View) / max(dot(T, T), 1e-6), dot(B, View) / max(dot(B, B), 1e-6)) / max(dot(Nrm, View), 0.25) * HeightM * 100.0;
+float2 q = UV - slide * 0.5;
+float depth = 0.0, prev = 0.0, dprev = 0.0;
+LOOP
+for (int k = 0; k <= 14; ++k) {
+    depth = k / 14.0;
+    float d = 1.0 - Tex.SampleGrad(TexSampler, q + slide * depth, ux, uy).r;
+    if (d <= depth) { depth = lerp(prev, depth, (dprev - prev) / max((dprev - prev) + (depth - d), 1e-5)); break; }
+    prev = depth; dprev = d;
+}
+return q + slide * depth;
+"""
+
+
+def _white_mask(path):
+    """A white linear texture: the default of the roughness and height parameters (the engine's white one is sRGB,
+    which their sampler type refuses)."""
+    full = path + "/T_MimeaWhite"
+    if _EAL.does_asset_exist(full):
+        return _EAL.load_asset(full)
+    import struct
+    import tempfile
+    import zlib
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))  # noqa: E731
+    f = os.path.join(tempfile.mkdtemp(prefix="mimea_"), "T_MimeaWhite.png")
+    with open(f, "wb") as out:
+        out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 2, 0, 0, 0))
+                  + chunk(b"IDAT", zlib.compress((b"\0" + b"\xff" * 12) * 4)) + chunk(b"IEND", b""))
+    return _import_texture(f, path, "data")
+
+
+def _master(mat, mpc, masked, path):
+    """The material graph of one master."""
+    MP, E = unreal.MaterialProperty, unreal
+    white, flat = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture"), unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
+    mask = _white_mask(path)
+    ST = unreal.MaterialSamplerType
+    if masked:
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        mat.set_editor_property("two_sided", True)
+        mat.set_editor_property("opacity_mask_clip_value", 0.5)  # Mimea's cut-out threshold everywhere
+        mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+
+    def scalar(name, value, y):
+        return _expr(mat, E.MaterialExpressionScalarParameter, -900, y, parameter_name=name, default_value=value)
+
+    def tex(name, default, y, kind):
+        e = _expr(mat, E.MaterialExpressionTextureSampleParameter2D, -900, y, parameter_name=name, texture=default, sampler_type=kind)
+        if uv:
+            _wire(uv, "", e, "UVs")
+        return e
+
+    def mul(a, a_out, b, b_out, x, y):
+        m = _expr(mat, E.MaterialExpressionMultiply, x, y)
+        _wire(a, a_out, m, "A")
+        _wire(b, b_out, m, "B")
+        return m
+
+    uv = None
+    if not masked:  # bark relief: compiled only into instances that switch it on
+        c = _expr(mat, E.MaterialExpressionCustom, -1500, -900, code=RELIEF.replace("LOOP", "[loop]"),
+                  output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT2)
+        ins = []
+        for n in ("Tex", "UV", "Pos", "View", "Nrm", "HeightM"):
+            ci = unreal.CustomInput()
+            ci.set_editor_property("input_name", n)
+            ins.append(ci)
+        c.set_editor_property("inputs", ins)
+        uv0 = _expr(mat, E.MaterialExpressionTextureCoordinate, -1800, -900)
+        for node, pin in ((_expr(mat, E.MaterialExpressionTextureObjectParameter, -1800, -1000, parameter_name="HeightMap", texture=mask,
+                                 sampler_type=ST.SAMPLERTYPE_MASKS), "Tex"), (uv0, "UV"),
+                          (_expr(mat, E.MaterialExpressionWorldPosition, -1800, -820,
+                                 world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE), "Pos"),
+                          (_expr(mat, E.MaterialExpressionCameraVectorWS, -1800, -760), "View"),
+                          (_expr(mat, E.MaterialExpressionVertexNormalWS, -1800, -700), "Nrm"),
+                          (_expr(mat, E.MaterialExpressionScalarParameter, -1800, -640, parameter_name="HeightM", default_value=0.0), "HeightM")):
+            _wire(node, "", c, pin)
+        uv = _expr(mat, E.MaterialExpressionStaticSwitchParameter, -1200, -900, parameter_name="Relief", default_value=False)
+        _wire(c, "", uv, "True")
+        _wire(uv0, "", uv, "False")
+    base = tex("BaseColor", white, -200, ST.SAMPLERTYPE_COLOR)
+    tint = _expr(mat, E.MaterialExpressionVectorParameter, -900, -350, parameter_name="Tint", default_value=unreal.LinearColor(1, 1, 1, 1))
+    colour = mul(mul(base, "RGB", tint, "", -600, -300), "", _expr(mat, E.MaterialExpressionVertexColor, -900, -450), "", -400, -300)
+    _MEL.connect_material_property(colour, "", MP.MP_BASE_COLOR)
+    _MEL.connect_material_property(tex("Normal", flat, 100, ST.SAMPLERTYPE_NORMAL), "RGB", MP.MP_NORMAL)
+    _MEL.connect_material_property(mul(tex("RoughnessMap", mask, 250, ST.SAMPLERTYPE_MASKS), "R", scalar("Roughness", 0.8, 400), "", -400, 250),
+                                   "", MP.MP_ROUGHNESS)
+    glow = _expr(mat, E.MaterialExpressionVectorParameter, -900, -700, parameter_name="EmissiveColor", default_value=unreal.LinearColor(0, 0, 0, 1))
+    _MEL.connect_material_property(mul(tex("EmissiveMap", white, -600, ST.SAMPLERTYPE_COLOR), "RGB", glow, "", -400, -600), "", MP.MP_EMISSIVE_COLOR)
+    # Light through leaves (Two Sided Foliage) or inside thick flesh (Subsurface): instances pick the shading model.
+    _MEL.connect_material_property(mul(colour, "", scalar("Translucency", 0.0, -100), "", -200, -100), "", MP.MP_SUBSURFACE_COLOR)
+    _MEL.connect_material_property(scalar("Density", 0.4, 0), "", MP.MP_OPACITY)  # Subsurface only: lower = more scattering
+    if masked:
+        _MEL.connect_material_property(base, "A", MP.MP_OPACITY_MASK)
+    _flow_graph(mat, mpc)
+
+
 def ensure_masters(path=FLOW_DIR, rebuild=False):
     """M_MimeaPlant (opaque: bark, fruit) and M_MimeaPlantMasked (two-sided, alpha mask: leaves, flowers,
-    billboard). Parameters: BaseColor, Normal (textures), Tint (colour), MimeaPlant/MimeaPlant2 (wind response)."""
+    billboard). Parameters: BaseColor, Normal, RoughnessMap, EmissiveMap, HeightMap (textures), Tint, EmissiveColor
+    (colours), Roughness, Translucency, Density, HeightM (scalars), Relief (static switch: bark parallax, opaque only),
+    MimeaPlant/MimeaPlant2 (wind response). Masters made by an older version of this script are rebuilt in place, so
+    existing instances keep their parent and values."""
     mpc = ensure_collection(path)
     out = {}
     for name, masked in (("M_MimeaPlant", False), ("M_MimeaPlantMasked", True)):
-        full = "%s/%s" % (path, name)
-        if _EAL.does_asset_exist(full) and not rebuild:
-            out[masked] = _EAL.load_asset(full)
-            continue
-        if _EAL.does_asset_exist(full):
-            _EAL.delete_asset(full)
-        mat = _AT.create_asset(name, path, unreal.Material, unreal.MaterialFactoryNew())
-        if masked:
-            mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
-            mat.set_editor_property("two_sided", True)
-        white = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
-        flat = unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
-        base = _expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -900, -200, parameter_name="BaseColor", texture=white)
-        nrm = _expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -900, 100, parameter_name="Normal", texture=flat,
-                    sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
-        tint = _expr(mat, unreal.MaterialExpressionVectorParameter, -900, -350, parameter_name="Tint",
-                     default_value=unreal.LinearColor(1, 1, 1, 1))
-        vc = _expr(mat, unreal.MaterialExpressionVertexColor, -900, -450)
-        m1 = _expr(mat, unreal.MaterialExpressionMultiply, -600, -300)
-        _wire(base, "RGB", m1, "A")
-        _wire(tint, "", m1, "B")
-        m2 = _expr(mat, unreal.MaterialExpressionMultiply, -400, -300)
-        _wire(m1, "", m2, "A")
-        _wire(vc, "", m2, "B")
-        _MEL.connect_material_property(m2, "", unreal.MaterialProperty.MP_BASE_COLOR)
-        _MEL.connect_material_property(nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
-        rough = _expr(mat, unreal.MaterialExpressionScalarParameter, -600, 250, parameter_name="Roughness", default_value=0.8)
-        _MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-        if masked:
-            _MEL.connect_material_property(base, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
-        _flow_graph(mat, mpc)
-        _MEL.recompile_material(mat)
-        _EAL.save_loaded_asset(mat)
+        mat = _load_or_create(name, path, unreal.Material, unreal.MaterialFactoryNew())
+        if rebuild or _EAL.get_metadata_tag(mat, "MimeaGraph") != GRAPH_VERSION:
+            _MEL.delete_all_material_expressions(mat)
+            _master(mat, mpc, masked, path)
+            _MEL.recompile_material(mat)
+            _EAL.set_metadata_tag(mat, "MimeaGraph", GRAPH_VERSION)
+            _EAL.save_loaded_asset(mat)
         out[masked] = mat
     return out[False], out[True]
 
 
-def _import_texture(path, dest, normal=False):
+def _import_texture(path, dest, kind="color"):
+    """kind: color (sRGB), cutout (sRGB, alpha keeps its coverage in the mips), normal, or data (linear: roughness, height)."""
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", path)
     task.set_editor_property("destination_path", dest)
@@ -361,7 +455,13 @@ def _import_texture(path, dest, normal=False):
     _AT.import_asset_tasks([task])
     paths = task.get_editor_property("imported_object_paths")
     tex = _EAL.load_asset(str(paths[0])) if paths else None
-    if tex and normal:  # Mimea normal maps are OpenGL (+Y); Unreal expects DirectX (-Y)
+    if tex and kind == "cutout":  # without this, crowns thin out with distance
+        tex.set_editor_property("do_scale_mips_for_alpha_coverage", True)
+        tex.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0.0, 0.0, 0.0, 0.5))
+    if tex and kind == "data":
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+        tex.set_editor_property("srgb", False)
+    if tex and kind == "normal":  # Mimea normal maps are OpenGL (+Y); Unreal expects DirectX (-Y)
         tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
         tex.set_editor_property("srgb", False)
         tex.set_editor_property("flip_green_channel", True)
@@ -391,32 +491,54 @@ def apply_flow(static_mesh, meta, model_dir, dest):
         _MEL.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*m["color"], 1.0))
         _MEL.set_material_instance_vector_parameter_value(mi, "MimeaPlant", plant)
         _MEL.set_material_instance_vector_parameter_value(mi, "MimeaPlant2", plant2)
-        for key, pname, normal in (("texture", "BaseColor", False), ("normal_texture", "Normal", True)):
+        have = set()
+        for key, pname, kind in (("texture", "BaseColor", "cutout" if m["alpha_mask"] else "color"), ("normal_texture", "Normal", "normal"),
+                                 ("roughness_texture", "RoughnessMap", "data"), ("emissive_texture", "EmissiveMap", "color"),
+                                 ("height_texture", "HeightMap", "data")):
             rel = m.get(key)
-            if not rel:
+            if not rel or (key == "height_texture" and parent is masked):
                 continue
             p = rel if os.path.isabs(rel) else os.path.join(model_dir, rel)
             if not os.path.exists(p):
                 unreal.log_warning("mimea: texture missing %s" % p)
                 continue
-            tex = _import_texture(p, tex_dest, normal)
+            tex = _import_texture(p, tex_dest, kind)
             if tex:
                 _MEL.set_material_instance_texture_parameter_value(mi, pname, tex)
+                have.add(pname)
+        trans, solid = float(m.get("translucency", 0.0)), bool(m.get("solid"))
+        for pname, v in (("Roughness", 1.0 if "RoughnessMap" in have else 0.8), ("Translucency", trans),
+                         ("HeightM", float(m.get("height_m", 0.0)))):
+            if pname != "HeightM" or parent is opaque:
+                _MEL.set_material_instance_scalar_parameter_value(mi, pname, v)
+        _MEL.set_material_instance_vector_parameter_value(mi, "EmissiveColor", unreal.LinearColor(*m.get("emissive", (0, 0, 0)), 1.0))
+        if parent is opaque:
+            _MEL.set_material_instance_static_switch_parameter_value(mi, "Relief", "HeightMap" in have and m.get("height_m", 0) > 0)
+        SM = unreal.MaterialShadingModel
+        ov = unreal.MaterialInstanceBasePropertyOverrides()
+        for k, v in (("override_shading_model", True), ("shading_model", SM.MSM_DEFAULT_LIT if trans <= 0 else
+                      SM.MSM_SUBSURFACE if solid else SM.MSM_TWO_SIDED_FOLIAGE),
+                     ("override_two_sided", True), ("two_sided", bool(m["double_sided"]))):  # the billboard has a quad per side
+            ov.set_editor_property(k, v)
+        mi.set_editor_property("base_property_overrides", ov)
+        _MEL.update_material_instance(mi)
         _EAL.save_loaded_asset(mi)
         sm.set_editor_property("material_interface", mi)
     static_mesh.set_editor_property("static_materials", mats)
     _EAL.save_loaded_asset(static_mesh)
 
 
-def import_plant(path, dest="/Game/Mimea", screen_sizes=SCREEN_SIZES):
-    """import_fbx + wind: reads <name>.mimea.json next to the FBX and assigns flow material instances."""
-    paths = import_fbx(path, dest, screen_sizes)
+def import_plant(path, dest="/Game/Mimea", screen_sizes=None):
+    """import_fbx + materials and wind: reads <name>.mimea.json next to the FBX and assigns flow material instances.
+    screen_sizes: LOD switch sizes (default: the plant's own, from that file)."""
     base = os.path.splitext(path)[0]
     meta_path = (base[:-6] if base.endswith("_ascii") else base) + ".mimea.json"
     if not os.path.exists(meta_path):
         unreal.log_warning("mimea: %s missing; no wind materials (export with Mimea 0.4+)" % meta_path)
-        return paths
+        return import_fbx(path, dest, screen_sizes or SCREEN_SIZES)
     meta = json.load(open(meta_path))
+    sizes = meta.get("lod_screen_sizes")
+    paths = import_fbx(path, dest, screen_sizes or ((1.0, *sizes[:-1]) if sizes else SCREEN_SIZES))
     for p in paths:
         sm = _EAL.load_asset(str(p))
         if isinstance(sm, unreal.StaticMesh):
@@ -424,17 +546,27 @@ def import_plant(path, dest="/Game/Mimea", screen_sizes=SCREEN_SIZES):
     return paths
 
 
-def read_instances(path):
+def read_instances(path, ext=".fbx"):
     """A `mimea-instances` v1 file (Jenga Dunia, `mimea scatter`) or a legacy meadow file as (meta, rows): every row
     a dict by column name with defaults wind 1, wind_dir 0, water 1, water_dir 0, y 0 (Mimea frame, metres)."""
-    meta = json.load(open(path))
+    with open(path) as f:
+        meta = json.load(f)
+    if meta.get("format", "mimea-instances") != "mimea-instances" or meta.get("version", 1) > 1:
+        raise ValueError("%s is %s v%s; this importer reads mimea-instances v1" % (path, meta.get("format"), meta.get("version")))
     cols = meta.get("columns") or ["variant", "x", "z", "yaw", "scale"]
-    defaults = {"y": 0.0, "wind": 1.0, "wind_dir": 0.0, "water": 1.0, "water_dir": 0.0}
+    defaults = {"y": 0.0, "yaw": 0.0, "scale": 1.0, "wind": 1.0, "wind_dir": 0.0, "water": 1.0, "water_dir": 0.0}
     rows = []
     for r in meta["instances"]:
         d = dict(defaults, **dict(zip(cols, r)))
         d["variant"] = int(d["variant"])
         rows.append(d)
+    n = len(meta["variants"])
+    if any(not 0 <= d["variant"] < n for d in rows):
+        raise ValueError("%s: a plant uses a variant that is not listed (%d variants)" % (path, n))
+    folder = os.path.join(os.path.dirname(os.path.abspath(path)), meta.get("assets_dir", "."))
+    lost = [v for v in (meta["variants"][k] + ext for k in sorted({d["variant"] for d in rows})) if not os.path.exists(os.path.join(folder, v))]
+    if lost:
+        raise FileNotFoundError("the meadow's plants are missing from %s: %s" % (folder, ", ".join(lost)))
     return meta, rows
 
 
@@ -448,14 +580,23 @@ def import_meadow(path, dest="/Game/Mimea", label=None):
     meta, rows = read_instances(path)
     base = os.path.join(os.path.dirname(os.path.abspath(path)), meta.get("assets_dir", "."))
     meshes = []
-    for v in meta["variants"]:
+    used = {r["variant"] for r in rows}
+    for vi, v in enumerate(meta["variants"]):
         sm = None
+        if vi not in used:
+            meshes.append(None)
+            continue
         for p in import_plant(os.path.join(base, v + ".fbx"), dest + "/" + meta["name"]):
             a = _EAL.load_asset(str(p))
             if isinstance(a, unreal.StaticMesh):
                 sm = a
+        if sm is None:
+            raise RuntimeError("mimea: %s.fbx did not import as a static mesh" % v)
         meshes.append(sm)
     eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    tag = "MimeaMeadow:" + (label or meta["name"])  # importing again replaces the earlier meadow
+    for old in [a for a in eas.get_all_level_actors() if tag in [str(t) for t in a.tags]]:
+        eas.destroy_actor(old)
     subs = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
     lib = unreal.SubobjectDataBlueprintFunctionLibrary
     actors = []
@@ -465,6 +606,7 @@ def import_meadow(path, dest="/Game/Mimea", label=None):
             continue
         actor = eas.spawn_actor_from_class(unreal.Actor, unreal.Vector(0, 0, 0))
         actor.set_actor_label("%s_%s" % (label or meta["name"], meta["variants"][vi]))
+        actor.tags = [tag]
         root = subs.k2_gather_subobject_data_for_instance(actor)[0]
         handle, _ = subs.add_new_subobject(unreal.AddNewSubobjectParams(
             parent_handle=root, new_class=unreal.HierarchicalInstancedStaticMeshComponent))

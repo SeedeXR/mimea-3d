@@ -14,6 +14,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.Rendering;
 using UnityEngine;
@@ -52,6 +53,7 @@ public static class MimeaImportTest
     // The project starts on the Built-in pipeline: switch to URP, then reimport so FBX and glTFast make URP materials.
     static void UseUrp()
     {
+        PlayerSettings.colorSpace = ColorSpace.Linear;  // what URP projects use; -createProject starts in Gamma
         if (!(GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset))
         {
             var data = ScriptableObject.CreateInstance<UniversalRendererData>();
@@ -112,7 +114,10 @@ public static class MimeaImportTest
             Check(names.SequenceEqual(parts[i]) && submeshes,
                 $"{label} LOD{i}: {rs.Length} renderer(s), materials [{string.Join(", ", names)}], parts [{string.Join(", ", parts[i])}]");
 
-            var untextured = mats.Where(m => !m || !m.GetTexturePropertyNames().Any(p => m.GetTexture(p))).Select(m => m ? m.name : "<none>").ToArray();
+            // Parts with a plain colour (some fruit) have "texture":"" in the sidecar: nothing to resolve.
+            var plain = Regex.Matches(File.ReadAllText($"{Plants}/{Path.GetFileNameWithoutExtension(label)}.mimea.json"),
+                "\"name\":\"([^\"]+)\"[^}]*?\"texture\":\"\"").Cast<Match>().Select(m => m.Groups[1].Value).ToArray();
+            var untextured = mats.Where(m => !m || !plain.Contains(m.name) && !m.GetTexturePropertyNames().Any(p => m.GetTexture(p))).Select(m => m ? m.name : "<none>").ToArray();
             var counts = mats.Where(m => m).Select(m => $"{m.name} {m.GetTexturePropertyNames().Count(p => m.GetTexture(p))}");
             Check(untextured.Length == 0, $"{label} LOD{i}: textures resolve ({string.Join(", ", counts)})" +
                 (untextured.Length > 0 ? $" missing on {string.Join(", ", untextured)}" : ""));

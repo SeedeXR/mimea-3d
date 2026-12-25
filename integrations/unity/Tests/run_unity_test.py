@@ -24,6 +24,7 @@ REPO = UNITY_DIR.parent.parent
 PACKAGES = {"com.unity.render-pipelines.universal": "17.4.0", "com.unity.cloud.gltfast": "6.14.1"}
 UNITY = "/Applications/Unity/Hub/Editor/6000.4.8f1/Unity.app/Contents/MacOS/Unity"
 PREFIX = "../datasets/"
+MARK = ".mimea_unity_test"  # only folders with this file are reused or deleted
 
 
 def unity(exe, log, *args, graphics=False):
@@ -49,13 +50,15 @@ def main():
     ap.add_argument("--unity", default=UNITY)
     ap.add_argument("--mimea", default=str(REPO / "build" / "mimea"))
     ap.add_argument("--datasets", default=str(REPO / "datasets"))
-    ap.add_argument("--presets", default="oak,monstera,mpingo")
+    ap.add_argument("--presets", default="oak,monstera,mpingo", help="preset names or .species files, comma-separated")
     ap.add_argument("--keep", action="store_true", help="keep the project (and logs) afterwards")
     ap.add_argument("--capture", help="also render wind frames with Metal into this folder (needs a GPU session)")
     a = ap.parse_args()
 
     proj = Path(a.project).resolve()
     datasets = Path(a.datasets).resolve()
+    if proj.exists() and not (proj / MARK).exists() and any(proj.iterdir()):
+        sys.exit(f"--project {proj} is not empty and was not made by this test: it would be deleted; pass a new folder")
     create_log = proj.parent / f"{proj.name}_create.log"
     log = proj.parent / f"{proj.name}_test.log"
     ok = False
@@ -70,6 +73,8 @@ def main():
             m["dependencies"].update(PACKAGES)
             manifest.write_text(json.dumps(m, indent=2) + "\n")
 
+        (proj / MARK).touch()
+
         dst = proj / "Assets" / "Mimea"
         shutil.rmtree(dst, ignore_errors=True)
         shutil.copytree(UNITY_DIR / "Editor", dst / "Editor")
@@ -80,14 +85,16 @@ def main():
         plants = dst / "Plants"
         plants.mkdir()
         for p in a.presets.split(","):
-            subprocess.run([a.mimea, REPO / "presets" / f"{p}.species", "-o", plants, "-f", "glb,fbx", "-t", PREFIX],
+            preset = Path(p) if p.endswith(".species") else REPO / "presets" / f"{p}.species"
+            subprocess.run([a.mimea, preset, "-o", plants, "-f", "glb,fbx", "-t", PREFIX],
                            check=True, stdout=subprocess.DEVNULL)
         if a.capture:  # a small meadow for the importer and the instanced renderer (MimeaRenderCapture)
             subprocess.run([a.mimea, "scatter", REPO / "presets" / "marine" / "thalassia_hemprichii.species", "-o", plants,
                             "-f", "glb,fbx", "--area", "1", "--max", "40", "-t", PREFIX], check=True, stdout=subprocess.DEVNULL)
-        # The fbx references the same texture paths as the glb.
+        # The fbx references the same texture paths as the glb; the sidecar also names height maps.
         for glb in plants.glob("*.glb"):
-            for uri in glb_images(glb):
+            mats = json.loads(glb.with_suffix(".mimea.json").read_text())["materials"]
+            for uri in {*glb_images(glb), *(v for m in mats for k, v in m.items() if k.endswith("texture") and v)}:
                 if uri.startswith(PREFIX):
                     out = plants / uri
                     out.parent.mkdir(parents=True, exist_ok=True)

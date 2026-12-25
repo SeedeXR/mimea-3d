@@ -9,7 +9,8 @@
 //              uv2       TEXCOORD_2: x = flutter weight 0..1, y = leaf phase 0..1
 // Per plant    plant     (medium 0 air / 1 water, height m, sway_hz, lean_speed m/s)
 //              plant2    (max_lean rad, leaf_size m, flutter_hz, unused)
-//              pivot     plant base in world metres (x, z ground plane): gusts and waves are coherent in the world
+//              pivot     plant base in world metres (x, z ground plane), turned into the plant's own axes with turn():
+//                        gusts and waves are coherent in the world whichever way each plant is rotated
 // World        wind      (dir x, dir z, speed m/s, gustiness 0..1)          dir in the Mimea frame of this plant
 //              water     (dir x, dir z, current m/s, orbital velocity m/s)
 //              water2    (wave period s, wavelength m, unused, unused)
@@ -124,6 +125,16 @@ struct MimeaFlowCore {
         return r;
     }
 
+    // A world ground-plane position (x, z) in the axes of a rotated plant, before run() and push(). dw = the flow
+    // direction in the world, dl = the same direction in the plant's frame (what run() gets as wind.xy): the angle
+    // between them is the plant's yaw. Without it every rotated plant reads its gusts and waves at a wrong place.
+    float2 turn(float2 p, float2 dw, float2 dl) {
+        dw /= max(length(dw), 1e-4);
+        dl /= max(length(dl), 1e-4);
+        float c = dot(dw, dl), s = dw.x * dl.y - dw.y * dl.x;
+        return float2(c * p.x - s * p.y, s * p.x + c * p.y);
+    }
+
     // Local conditions of one plant (terrain wind exposure, valley channelling, water depth; written per instance
     // by Jenga Dunia, integrations/JENGA_DUNIA.md): local = (wind speed factor, wind direction offset in radians,
     // water speed factor, water (current) direction offset in radians). (1, 0, 1, 0) = the world weather unchanged.
@@ -139,7 +150,7 @@ struct MimeaFlowCore {
     // Interaction (footsteps, vehicles, a boat or diver in a seagrass bed): an interactor at it.xyz (world, Mimea
     // frame, metres) with radius it.w (0 = off) pushes plants aside: outward, more toward the tips, up to 80% of the
     // radius, sinking to keep their length. q = the moved vertex from run(), p0 = its rest position, H = plant height.
-    // Uses pivot + p0 as the world position (the plant's own rotation is ignored: exact for grass and small plants).
+    // pivot and it are in the plant's axes: turn() both (x, z) for rotated plants. A tilted plant is taken as upright.
     float3 push(float3 q, float3 p0, float3 pivot, float H, float4 it) {
         float3 wp = pivot + p0;
         float2 d = wp.xz - it.xz;

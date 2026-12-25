@@ -84,6 +84,9 @@ def assign(g, text, catalog=False):
             g["bark_local"] = PF + hit[0]
             if hit[1]:
                 g["bark_local_normal"] = PF + hit[1]
+    photo = re.fullmatch(r"(textures/bark/(Bark\d+_1K-JPG)/\2)_Color\.jpg", g.get("bark_texture", ""))
+    if photo:  # ambientCG sets include a height map: bark relief (bark_displace) works without looking for one
+        g.setdefault("bark_height", photo[1] + "_Displacement.jpg")
     leafy = int(float(g.get("leaves_per_stem", "0"))) > 0 or int(float(g.get("basal_leaves", "0"))) > 0
     if leafy and not g.get("leaf_texture") and g.get("leaf_gen") != "1":
         g["leaf_gen"] = "1"
@@ -134,7 +137,8 @@ def _apply_file(path):
         return 0
     while end > 0 and not lines[end - 1].strip():
         end -= 1
-    lines[end:end] = ["# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present."] + new
+    mark = "# Textures (scripts/texture_rules.py): generated bark is the fallback when no photo is present."
+    lines[end:end] = ([] if any("texture_rules.py" in l for l in lines[:end]) else [mark]) + new
     open(path, "w").write("\n".join(lines))
     return len(new)
 

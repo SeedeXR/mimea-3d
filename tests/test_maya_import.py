@@ -172,6 +172,7 @@ def inside(out, datasets):
 
     # --- generate(): CLI + import in one call (MIMEA_BIN from the outer run) ---
     cmds.file(new=True, force=True)
+    cmds.workspace(out, openWorkspace=True)  # generate() writes into the project's sourceimages: not the user's project
     nodes = mimea_maya.generate("monstera")
     lgs = cmds.ls(nodes, type="lodGroup")
     check(len(lgs) == 1 and len(cmds.listRelatives(lgs[0], children=True) or []) == 4, "generate('monstera'): lodGroup, 4 LODs")

@@ -98,14 +98,16 @@ def check_mesh(e, path_label, dest):
     for m in mats:
         if m:
             used = textures_of(m)
-            check(len(used) > 0, "%s material %s uses textures %s" % (tag, m.get_name(), used))
+            plain = any(x["name"] == m.get_name() and not x["texture"] for x in e.get("sidecar_materials", []))
+            check(len(used) > 0 or plain, "%s material %s uses textures %s" % (tag, m.get_name(), used))
 
     uvs = SMES.get_num_uv_channels(sm, 0)
     lm = sm.get_editor_property("light_map_coordinate_index")
     check(uvs >= 3, "%s UV channels %d (lightmap index %d)" % (tag, uvs, lm))
     check(lm not in (1, 2), "%s lightmap UV does not overwrite channels 1-2 (wind, flutter)" % tag)
     flutter = [v[3].x for v in vertex_samples(sm, 0, flutter=True)] if uvs >= 3 else []
-    check(flutter and min(flutter) >= -1e-3 and max(flutter) <= 1.001 and max(flutter) > 0.5,
+    thin = any(x["translucency"] > 0 and not x["solid"] for x in e.get("sidecar_materials", []))  # thick leaves do not flutter
+    check(flutter and min(flutter) >= -1e-3 and max(flutter) <= 1.001 and (max(flutter) > 0.5) == thin,
           "%s mimea_flutter in UV channel 2, 0..1, leaves reach %.2f" % (tag, max(flutter) if flutter else -1))
     check(SMES.has_vertex_colors(sm), "%s has vertex colours" % tag)
 
@@ -163,6 +165,12 @@ def check_flow(expected, dest):
         total = sum(c.get_instance_count() for c in comps if c)
         check(total == len(rows) and all(c and c.get_editor_property("num_custom_data_floats") == 4 for c in comps),
               "meadow: %d of %d plants in %d HISMs with 4 custom data floats" % (total, len(rows), len(comps)))
+        again = mimea_unreal.import_meadow(expected[0]["meadow"], "/Game/MimeaMeadowTest")
+        level = [a for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
+                 if any(str(t).startswith("MimeaMeadow:") for t in a.tags)]
+        check(len(level) == len(again), "importing a meadow again replaces it (%d actors, %d in the level)" % (len(again), len(level)))
+    masters = [m.get_path_name() for m in mimea_unreal.ensure_masters()]
+    check(masters == [m.get_path_name() for m in (opaque, masked)], "masters are reused, not duplicated")
     ub, L = mimea_unreal.set_sea("Reef flat")
     check(abs(ub - 0.37) < 0.02 and 25 < L < 35, "reef flat: orbital %.3f m/s, wavelength %.1f m (research 0.37)" % (ub, L))
     for e in expected:
@@ -181,6 +189,23 @@ def check_flow(expected, dest):
             check(ok, "%s slot %s uses a flow instance (%s)" % (e["name"], s.get_editor_property("material_slot_name"),
                                                                  mi.get_name() if mi else None))
             if ok:
+                sm_ = mi.get_editor_property("base_property_overrides").get_editor_property("shading_model")
+                m = next(x for x in meta["materials"] if mi.get_name() == "MI_" + x["name"])
+                S = unreal.MaterialShadingModel
+                want = S.MSM_DEFAULT_LIT if m["translucency"] <= 0 else S.MSM_SUBSURFACE if m["solid"] else S.MSM_TWO_SIDED_FOLIAGE
+                val = lambda n: MEL.get_material_instance_scalar_parameter_value(mi, n)  # noqa: E731
+                tex = {n: MEL.get_material_instance_texture_parameter_value(mi, n) for n in ("RoughnessMap", "EmissiveMap", "BaseColor")}
+                glow = MEL.get_material_instance_vector_parameter_value(mi, "EmissiveColor")
+                check(sm_ == want and abs(val("Translucency") - m["translucency"]) < 1e-4
+                      and (tex["RoughnessMap"].get_name() != "T_MimeaWhite") == bool(m["roughness_texture"])
+                      and abs(glow.r - m["emissive"][0]) < 1e-3
+                      and (not m["alpha_mask"] or tex["BaseColor"].get_editor_property("do_scale_mips_for_alpha_coverage")),
+                      "%s %s: shading %s, translucency %.2f, roughness %s, glow %.2f, relief %.3f m" % (
+                          e["name"], mi.get_name(), sm_, val("Translucency"), tex["RoughnessMap"].get_name(), glow.r, m["height_m"]))
+                if not NO_RENDER:
+                    errors = [str(x) for x in MEL.get_statistics(mi).get_editor_property("compile_errors")] if hasattr(MEL.get_statistics(mi), "compile_errors") else []
+                    check(MEL.get_statistics(mi).num_pixel_shader_instructions > 0 and not errors, "%s %s compiles (%d pixel instructions) %s" % (
+                        e["name"], mi.get_name(), MEL.get_statistics(mi).num_pixel_shader_instructions, errors))
                 p = MEL.get_material_instance_vector_parameter_value(mi, "MimeaPlant")
                 want = (1.0 if w["medium"] == "water" else 0.0, w["height"], w["sway_hz"], w["lean_speed"])
                 got = (p.r, p.g, p.b, p.a)
@@ -243,8 +268,8 @@ def capture_steps():
         shots = ([("calm_lagoon", "Calm lagoon", 2.0), ("reef_flat_a", "Reef flat", 2.0), ("reef_flat_b", "Reef flat", 6.0),
                   ("tidal_channel", "Tidal channel", 2.0)] if water else
                  [("bft0", 0, 2.0), ("bft6_a", 6, 2.0), ("bft6_b", 6, 2.4), ("bft10", 10, 2.0)])
-        imgs = []
-        for label, weather, t in shots:
+        imgs, warm = [], False
+        for label, weather, t in shots[:1] + shots:  # the first frame has no settled shadows or indirect light: twice
             if water:
                 mimea_unreal.set_sea(weather)
             else:
@@ -257,13 +282,53 @@ def capture_steps():
             for _ in range(3):
                 yield
             imgs.append(pixels())
+            if len(imgs) == 1 and not warm:
+                warm = True
+                imgs.clear()
+                continue
             unreal.RenderingLibrary.export_render_target(world, rt, CAPTURE, "%s_%s.png" % (name, label))
         lit = sum(1 for p in imgs[0] if p[0] + p[1] + p[2] > 0.05) / max(1, len(imgs[0]))
         check(lit > 0.01, "%s: the plant is visible in the capture (%.1f%% of pixels lit)" % (name, 100 * lit))
+        hot = sum(1 for img in imgs for p in img if min(p) > 200)
+        check(hot == 0, "%s: no white hot spots (%d pixels)" % (name, hot))
         a, b = diff(imgs[0], imgs[3]), diff(imgs[1], imgs[2])
         check(a > 0.002, "%s: %s vs %s differ by %.4f per channel (wind/water moves the mesh)" % (name, shots[0][0], shots[3][0], a))
         check(b > 0.0005, "%s: two moments differ by %.4f per channel (motion)" % (name, b))
         actor.destroy_actor()
+    if "oak" in FLOW_MESHES:  # HISM: plants turned by any yaw lean downwind (the lit pixels' centre moves the same way)
+        sm = FLOW_MESHES["oak"]
+        lib = unreal.SubobjectDataBlueprintFunctionLibrary
+        subs = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+        shifts = []
+        for yaw in (0.0, 180.0, 90.0):
+            actor = eas.spawn_actor_from_class(unreal.Actor, unreal.Vector(0, 0, 0))
+            handle, _ = subs.add_new_subobject(unreal.AddNewSubobjectParams(
+                parent_handle=subs.k2_gather_subobject_data_for_instance(actor)[0], new_class=unreal.HierarchicalInstancedStaticMeshComponent))
+            h = lib.get_object(lib.get_data(handle))
+            h.set_static_mesh(sm)
+            h.set_num_custom_data_floats(4)
+            h.add_instances([unreal.Transform(rotation=unreal.Rotator(0, 0, yaw))], False, True)
+            for c, v in enumerate((1.0, 0.0, 1.0, 0.0)):
+                h.set_custom_data_value(0, c, v, False)
+            box = sm.get_bounding_box()
+            d = (box.max.z - box.min.z) * 1.6
+            cam.set_actor_location(unreal.Vector(0, -d, (box.min.z + box.max.z) / 2), False, False)
+            cx = []
+            for bft in (0, 11):
+                mimea_unreal.set_wind(beaufort=bft)
+                mimea_unreal.set_time(2.0)
+                unreal.AutomationLibrary.finish_loading_before_screenshot()
+                for _ in range(8):
+                    yield
+                comp.capture_scene()
+                px = pixels()
+                unreal.RenderingLibrary.export_render_target(world, rt, CAPTURE, "hism_yaw%d_bft%d.png" % (yaw, bft))
+                on = [k % 800 for k, p in enumerate(px) if p[0] + p[1] + p[2] > 0.05]
+                cx.append(sum(on) / max(1, len(on)))
+            shifts.append(cx[1] - cx[0])
+            actor.destroy_actor()
+        check(all(s * shifts[0] > 0 and abs(s) > 1.0 for s in shifts),
+              "HISM: wind moves a tree the same way at yaw 0, 180 and 90 (%s px)" % ", ".join("%.1f" % s for s in shifts))
     mimea_unreal.set_time(None)
 
 
