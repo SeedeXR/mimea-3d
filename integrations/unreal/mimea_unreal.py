@@ -534,7 +534,7 @@ def import_plant(path, dest="/Game/Mimea", screen_sizes=None):
     base = os.path.splitext(path)[0]
     meta_path = (base[:-6] if base.endswith("_ascii") else base) + ".mimea.json"
     if not os.path.exists(meta_path):
-        unreal.log_warning("mimea: %s missing; no wind materials (export with Mimea 0.4+)" % meta_path)
+        unreal.log_warning("mimea: %s missing; no wind materials (export with Mimea 0.3 or newer)" % meta_path)
         return import_fbx(path, dest, screen_sizes or SCREEN_SIZES)
     meta = json.load(open(meta_path))
     sizes = meta.get("lod_screen_sizes")
@@ -594,7 +594,8 @@ def import_meadow(path, dest="/Game/Mimea", label=None):
             raise RuntimeError("mimea: %s.fbx did not import as a static mesh" % v)
         meshes.append(sm)
     eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    tag = "MimeaMeadow:" + (label or meta["name"])  # importing again replaces the earlier meadow
+    # Importing the same file (under the same label) again replaces the earlier meadow.
+    tag = "MimeaMeadow:%s:%s" % (label or "", os.path.realpath(path))
     for old in [a for a in eas.get_all_level_actors() if tag in [str(t) for t in a.tags]]:
         eas.destroy_actor(old)
     subs = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)

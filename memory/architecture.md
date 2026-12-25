@@ -44,7 +44,7 @@ flowchart LR
 - **Studio** (`studio/`):
   - `app_state.*`: document + undo, library, async latest-wins generator, export, budgets, log buffer, toasts. No UI or GL.
   - `ui.*`: every panel, drawn against an abstract `ViewportRenderer`.
-  - `viewport.*`: OpenGL 3.3, MSAA FBO, alpha-to-coverage, sRGB textures, wind sway.
+  - `viewport.*`: OpenGL 3.3, MSAA HDR FBO, alpha-to-coverage with coverage-preserving mips, sRGB textures, roughness, bark parallax, light through leaves and inside solid flesh, emission, bloom (B), wind sway.
   - `theme.*`: design tokens and fonts.
   - `main.cpp`: GLFW loop that sleeps on events when idle.
   - `studio_tests.cpp`: headless via ImGui's null backend.
@@ -68,6 +68,10 @@ flowchart LR
 ## Data model
 - `Species`: global parameters plus `LevelParams level[4]`. See `presets/README.md`.
 - `Skeleton`: `Stem{level, points[], radius[]}`, `Leaf{pos, dir, normal, length}` and the bounding box.
+- `Material`: base, normal, roughness, height and emission textures plus `translucency`, `solid` (thick flesh:
+  scattering instead of see-through), `emissive` (HDR) and `height_m` (relief depth; 0.5 in the height map is the mesh
+  surface). glTF, USD and FBX each carry what their format allows; `<name>.mimea.json` carries all of it, and the
+  Blender, Maya, Unity and Unreal importers build their materials from that file. Bloom belongs to each renderer.
 - `Part`: one material's vertex streams (pos, nrm, uv) plus `uint32` indices. `Mesh` is a list of `Part`s.
 - `Model`: name, materials (bark, leaf, impostor), meshes per LOD, `LodSettings` per LOD, and the impostor `Image`.
 

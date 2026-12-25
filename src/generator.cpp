@@ -533,7 +533,7 @@ void add_leaf(Part& part, const Leaf& l, float len, float aspect, int segs, floa
         if (i > 0) p = p + rotate(l.dir, k, bend * (float(i) - 0.5f) / float(segs)) * (len / float(segs));
         const Vec3 n = rotate(l.normal, k, bend * s), side = rotate(side0, k, bend * s);
         // sin(pi) is slightly negative in float: clamp, or pow() returns NaN at the leaf tip
-        const float f = shape == 1 ? std::pow(std::max(0.0f, std::sin(kPi * s)), 0.7f) : shape == 2 ? 1.0f - 0.95f * s : 1.0f;
+        const float f = shape == 1 ? std::pow(std::max(0.0f, std::sin(kPi * s)), 0.7f) : shape == 2 ? (thick > 0 && i == segs ? 0.0f : 1.0f - 0.95f * s) : 1.0f;  // solid tips close in a point
         const float w = half * f, v = v0 + (v1 - v0) * s, um = 0.5f * (u0 + u1);
         auto put = [&](Vec3 pos, Vec3 nrm, float u) {
             part.pos.push_back(pos);
@@ -579,6 +579,10 @@ void add_leaf(Part& part, const Leaf& l, float len, float aspect, int segs, floa
         } else {
             quad(r0, r0 + 1, r1, r1 + 1, true);
         }
+    }
+    if (thick > 0 && shape == 0) {  // a solid leaf with a blunt end: close it
+        const uint32_t e = base + uint32_t(segs) * per;
+        part.idx.insert(part.idx.end(), {e, e + 1, e + 2, e, e + 2, e + 3});
     }
 }
 

@@ -1,8 +1,9 @@
 # Mimea in Unreal
 
 **Tested** in UE 5.9 (Interchange and legacy FBX import, Metal renderer): import, LODs, materials, textures, UVs,
-axes, and the wind and water materials (compiled). The sway on screen is not verified yet. Details:
-`TEST_RESULTS.md`. Re-run: `python3 integrations/unreal/run_unreal_test.py --datasets <datasets/>`.
+axes, the wind and water materials, and rendered frames (calm against storm, instances turned by 0, 90 and 180°). Details:
+`TEST_RESULTS.md`. Re-run: `python3 integrations/unreal/run_unreal_test.py --datasets <datasets/> --ddc <cache folder>` (the first run
+compiles shaders for some minutes; with the kept cache later runs take about 80 s).
 
 ## Import
 `mimea_unreal.py`: `import_fbx(path)` makes one Static Mesh with all LODs (Interchange, the UE 5.5+ default, or the
@@ -32,11 +33,14 @@ Model, data and sources: `../WIND.md`.
   and `Water` (current, near-bed orbital velocity, wave period, wavelength). Change these at runtime with
   **Set Vector Parameter Value** on the collection.
 - `M_MimeaPlant` (opaque: bark, fruit) and `M_MimeaPlantMasked` (two-sided, alpha mask: leaves, flowers, billboard):
-  BaseColor x Tint x Vertex Color, Normal, Roughness, and a Custom node with `integrations/shaders/MimeaFlow.hlsl` on
-  World Position Offset.
+  BaseColor x Tint x Vertex Color, Normal, RoughnessMap x Roughness, EmissiveMap x EmissiveColor, Translucency (into
+  Subsurface Color), relief (`HeightMap`, `HeightM`, static switch `Relief`; opaque only), and a Custom node with
+  `integrations/shaders/MimeaFlow.hlsl` on World Position Offset. The masters carry a version tag: a newer script
+  rebuilds them in place.
 
 Then every material slot of the plant gets an instance `MI_<material>` with its textures (Mimea's OpenGL normal maps
-imported with the green channel flipped) and its wind response (`MimeaPlant`, `MimeaPlant2` from the sidecar).
+imported with the green channel flipped), its shading model (Two Sided Foliage for thin leaves, Subsurface for thick
+flesh, Default Lit otherwise), and its wind response (`MimeaPlant`, `MimeaPlant2` from the sidecar).
 `import_fbx` alone still imports with Unreal's own materials and no wind.
 
 UV channels: 0 textures, 1 `mimea_wind`, 2 `mimea_flutter`; lightmap UVs go to channel 3. Unreal position =

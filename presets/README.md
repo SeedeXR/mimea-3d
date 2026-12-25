@@ -65,6 +65,11 @@
 | bark_normal | – | path relative to `datasets/` | OpenGL-convention bark normal map (exported with tangents in glTF) |
 | bark_roughness | – | path relative to `datasets/` | greyscale roughness map (glTF metallicRoughness, USD roughness) |
 | bark_gen, bark_pattern | 0, 0 | 0/1, enum | generated seamless bark (colour, normal, roughness): 0 furrowed, 1 smooth, 2 birch, 3 ringed palm, 4 plated pine, 5 peeling camo. With a bark photo set it is the fallback, used only when the photo is missing |
+| bark_height | – | path relative to `datasets/` | height map for photo bark (0.5 = the surface); generated bark makes its own |
+| bark_displace | 0 | m, 0..0.5 | relief depth, black to white of the height map: parallax or displacement in renderers (0 = off) |
+| bark_noise, bark_noise_size | 0, 0.5 | 0..0.6 of the radius, m | lumps modelled into the trunk and branches (changes the mesh) |
+| fruit_translucency | 0 | 0..1 | light scattered inside fruit |
+| leaf_glow, flower_glow, fruit_glow, glow_color | 0, 0, 0, `0.25 0.95 0.75` | 0..100, `r g b` | emission (above 1 = HDR, blooms) |
 | bark_color2, bark_scale | dark, 2 | rgb, features per repeat | crevice / lenticel / scar colour; pattern density |
 | bark_local, bark_local_normal | – | path relative to `datasets/` | local-only photo (a licensed PlantFactory library linked by `fetch_datasets.py --only plantfactory`), preferred when present; never published |
 | bark_tile | 1.0 | m per texture repeat | world-scaled bark UVs: thick trunks wrap several times (0 = one wrap per stem) |

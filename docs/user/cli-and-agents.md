@@ -14,7 +14,7 @@ mimea presets/oak.species -o out -f glb,fbx,usda -t ../datasets/
 |---|---|
 | `-o out` | Output folder |
 | `-f glb,usda,obj,fbx,fbx-ascii` | Formats (default glb) |
-| `-l 4` | Number of LODs, 1-4 (the last is the billboard) |
+| `-l 4` | Number of LODs, 1-4 (the fourth is the billboard) |
 | `-s 42` | Another seed: same species, different shape |
 | `-n my_oak` | Another name for files and nodes |
 | `-t ../datasets/` | Texture root: where the dataset is, seen from the output folder |

@@ -9,7 +9,7 @@ A tree far away does not need every leaf. Mimea makes four versions of every pla
 | LOD0 | The full plant | more than 50% of the screen height |
 | LOD1 | Fewer leaves and branch sides | 25-50% |
 | LOD2 | Much lighter | 10-25% |
-| LOD3 | A billboard: crossed pictures of the plant (6 triangles) | 2-10% (below 2% it disappears) |
+| LOD3 | A billboard: crossed pictures of the plant (12 triangles) | 2-10% (below 2% it disappears) |
 
 ![The oak's four LODs in Blender](images/lods-blender.jpg)
 

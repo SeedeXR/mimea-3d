@@ -17,7 +17,17 @@ mimea_unreal.import_plant(r"C:/path/to/out/oak.fbx")
 You get one Static Mesh with all four LODs (screen sizes 1.0 / 0.5 / 0.25 / 0.1) and, for every material slot, a
 material instance with the plant's textures and wind behaviour (from `oak.mimea.json`). The first time, Mimea builds
 `/Game/Mimea/Flow`: the weather collection `MPC_MimeaFlow` and two master materials (opaque for bark, two-sided
-masked for leaves).
+masked for leaves). A newer Mimea updates those two masters in place; your instances keep their values.
+
+What the instances set for you:
+
+| Plant part | In Unreal |
+|---|---|
+| Thin leaves and petals | **Two Sided Foliage** shading: light glows through (parameter `Translucency`) |
+| Thick flesh (aloe, cactus, fruit) | **Subsurface** shading; lower `Density` = light travels further |
+| Glowing parts | `EmissiveColor` and `EmissiveMap`; the glow around them is Unreal's own **Bloom** (Post Process Volume) |
+| Bark relief | `Relief` switch and `HeightM` (metres): cracks shift as you walk past |
+| Cut-out leaves | the texture keeps its leaf area in the distance, so crowns do not thin out |
 
 ## 2. Weather
 
@@ -48,7 +58,9 @@ In a game, update `Interactor0-3` of `MPC_MimeaFlow` every frame from the player
 mimea_unreal.import_meadow(r"C:/path/to/meadow/thalassia_hemprichii_meadow.json")
 ```
 
-Export the meadow with `-f fbx`. Each plant becomes an actor in a World Outliner folder. See [Meadows](meadows.md).
+Export the meadow with `-f fbx`. You get one actor per plant shape in a World Outliner folder, each drawing all its
+plants in one go (a Hierarchical Instanced Static Mesh), so tens of thousands are fine. Importing the same meadow
+again replaces it. See [Meadows](meadows.md).
 
 ## Troubleshooting
 

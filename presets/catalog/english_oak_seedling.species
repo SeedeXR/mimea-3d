@@ -36,6 +36,7 @@ bark_pattern = 1
 bark_color2 = 0.131 0.108 0.0855
 bark_local = proprietary/plantfactory/Bark/White Oak Bark.jpg
 bark_local_normal = proprietary/plantfactory/Bark/White Oak Bark_NOR.png
+bark_height = textures/bark/Bark012_1K-JPG/Bark012_1K-JPG_Displacement.jpg
 
 [level0]
 length = 1

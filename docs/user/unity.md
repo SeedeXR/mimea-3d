@@ -19,8 +19,8 @@ Use the Universal Render Pipeline (URP 14 or newer).
 ## 3. Wind
 
 1. Drag the plant into the scene, select it, run **Tools ▸ Mimea ▸ Apply Wind**. Its materials become
-   **Mimea/Foliage** (textures copied over, leaves double-sided) with the plant's wind behaviour from
-   `<name>.mimea.json`.
+   **Mimea/Foliage** with the plant's wind behaviour and its full look from `<name>.mimea.json`: roughness maps, light
+   through leaves, glow, bark relief. Keep that file beside the model.
 2. Add one **MimeaWeather** component to any object in the scene: **Beaufort** (0-12), **Direction**,
    **Gustiness**, and the **Sea** state for sea plants.
 3. For glb imports tick **Wind UV from glTF** on the materials.
@@ -28,6 +28,12 @@ Use the Universal Render Pipeline (URP 14 or newer).
 ![Unity: bamboo at Force 0 and 10, oak at Force 10](images/unity-trees.jpg)
 
 ![Unity: eelgrass in a calm lagoon and a tidal channel](images/unity-sea.jpg)
+
+**Glow:** glowing parts are brighter than white (HDR). For a halo around them add a **Volume** with **Bloom** and tick
+**HDR** on the URP asset.
+
+**Colours look washed out?** Set **Project Settings ▸ Player ▸ Color Space** to **Linear** (the default in URP
+templates).
 
 ## 4. Push plants aside, freeze time
 
@@ -37,7 +43,7 @@ Use the Universal Render Pipeline (URP 14 or newer).
 ## 5. Meadows
 
 Export the meadow with `-f fbx` into `Assets/`, then **Tools ▸ Mimea ▸ Import Meadow...** and pick the
-`<name>_meadow.json`. See [Meadows](meadows.md).
+`<name>_meadow.json`. Importing it again replaces the earlier one. See [Meadows](meadows.md).
 
 ## 6. Shader Graph
 

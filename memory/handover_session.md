@@ -4,6 +4,28 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 
 ---
 
+## Session 1v: 2026-12-25 (request: review the whole codebase; displacement, alpha, emissive, bloom, noise displacement, subsurface scattering; no regressions; Jenga Dunia plugin up to date)
+
+### Built
+- Species parameters (all off by default): `bark_height`, `bark_displace` (relief in metres), `bark_noise` + `bark_noise_size` (lumps in the mesh), `fruit_translucency`, `leaf_glow`, `flower_glow`, `fruit_glow`, `glow_color`. `Material` and `<name>.mimea.json` carry them; the four engine importers build full materials from that file. Studio: HDR viewport with relief, scattering, emission and bloom (key B).
+- Docs: materials section with picture (`docs/user/textures-and-bark.md`), per-engine notes, meadow table, WIND.md "Rotated plants".
+
+### Fixed
+- Rotated plants took their gusts from the wrong place, and instanced plants leaned in their own directions: the pivot and interactors are turned into the plant's axes in every engine (`MimeaFlowCore::turn`); Unreal uses Instance space; Blender/Maya instanced meadows group plants by place and facing (4 bands of 8 m; 6 turns in Blender, 4 in Maya: with 8 x 6 Maya needed twice the memory and three times the frame time on a Jenga Dunia planting).
+- Importing a meadow again duplicated it; it now replaces the earlier import of the SAME FILE. The first version matched by name, which would have deleted the first terrain's plants when Jenga Dunia (always `plants.json`) planted a second one: every engine test now imports a same-named twin.
+- Solid tapered leaves (agave, aloe, sisal, giant airplant, noodle seagrass) ended in an open tube: they close in a point, blunt ones get a cap; test counts open edges.
+- Vertices no triangle uses are dropped (coconut glb 4.36 -> 3.29 MB). Tendaguru bark rebaked without its seam. Baobab and giant sequoia bark no longer shows bands (`bark_tile` 4 and 2.5; the sequoia and Washingtonia palms no longer use local photos that do not tile). Catalog presets regenerated: 42 gain `bark_height`.
+- `make_catalog.py`/`make_marine.py --help` rewrote the presets; they now print help.
+- CI: the Windows build-time budget measured wall time (`clock()`), now the process's CPU time; the Inter font download retries.
+
+### Baseline (tests/baseline.txt) and why it changed
+LOD0 total 7,040,492 -> 6,366,480 triangles, LOD1 2,523,125 -> 2,187,579, both from empty triangles removed; LOD2 934,800 -> 730,330 (dead pines, agave, aloe, fescue grew on purpose); LOD3 6 -> 12 (billboards are double layers). Then the five closed-tip plants lost 2-28 % more.
+
+### Verified
+ctest 27/27; Unity, Unreal, Blender and Maya tests pass; usdchecker and gltf-validator without errors.
+
+---
+
 ## Session 1u: 2026-12-20 (request: "don't forget to build the C++ maya deformer for speed")
 
 - `integrations/maya/plugin/mimea_flow.cpp` + CMakeLists (Maya 2027 headers in the install; Autodesk moved the devkit out): same node name, id and attributes as the Python node; mimea_maya.load_plugin prefers it (env MIMEA_MAYA_PLUGIN, build/maya, plug-ins/), falls back to Python; packages install it in integrations/maya/plug-ins.

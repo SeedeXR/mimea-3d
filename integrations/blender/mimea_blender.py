@@ -608,9 +608,9 @@ def load_weather(path, objects=None):
 
 
 INSTANCE_GROUP = "Mimea Instances"
-# Instanced meadows: plants in the same 4 m band along the flow (repeating every 8 bands) and turned the same way within
+# Instanced meadows: plants in the same 8 m band along the flow (repeating every 4 bands) and turned the same way within
 # 30 degrees share one wind-driven source. The turn matters: an instance's own rotation also turns its lean.
-BANDS, BAND_M, YAWS = 8, 4.0, 6
+BANDS, BAND_M, YAWS = 4, 8.0, 6
 
 
 def _instances_group():
@@ -714,15 +714,16 @@ def import_meadow(path, wind=True, instance_threshold=1500, **weather):
     meta, rows = read_instances(path)
     folder = os.path.join(os.path.dirname(os.path.abspath(path)), meta.get("assets_dir", "."))
     instanced = len(rows) > instance_threshold
-    old = bpy.data.collections.get(meta["name"] + "_meadow")
-    if old and "mimea_meadow" in old:  # importing again replaces the earlier meadow
+    source = os.path.realpath(path)
+    # Importing the same file again replaces the earlier meadow (not by name: two terrains may both have a "plants").
+    for old in [c for c in bpy.data.collections if c.get("mimea_meadow") == source]:
         for o in list(old.all_objects):
             bpy.data.objects.remove(o)
         for c in list(old.children):
             bpy.data.collections.remove(c)
         bpy.data.collections.remove(old)
     coll = bpy.data.collections.new(meta["name"] + "_meadow")
-    coll["mimea_meadow"] = True
+    coll["mimea_meadow"] = source
     bpy.context.scene.collection.children.link(coll)
     hidden = bpy.data.collections.new(meta["name"] + "_sources")  # the imported plants, kept as hidden sources
     coll.children.link(hidden)

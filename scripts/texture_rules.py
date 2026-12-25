@@ -29,14 +29,16 @@ BARK_PATTERNS = [
 ]
 # PlantFactory's installed bark photos (relative to datasets/), by keyword. (colour, normal or "")
 PF = "proprietary/plantfactory/Bark/"
+# Conifer Bark and Palm Short Trunk do not tile vertically: fine on slim or short stems, but giant sequoia (open photo
+# instead) and the tall Washingtonia palms (Palm Trunk, which tiles) showed a seam at every repeat.
 PF_BARK = [
     ("acacia vachellia senegalia", "Acacia Bark.jpg", ""),
     ("pinus pine", "Pin Bark.jpg", "Pin Bark_NOR.png"),
-    ("abies picea tsuga thuja cupressus juniperus sequoia taxodium cedrus larix spruce fir hemlock cypress cedar juniper",
+    ("abies picea tsuga thuja cupressus juniperus taxodium cedrus larix spruce fir hemlock cypress cedar juniper",
      "Conifer Bark.png", "Conifer Bark_NOR.png"),
     ("ficus", "Ficus Bark.jpg", ""),
     ("phoenix date", "Palm Date Bark.png", "Palm Date Bark_NOR.png"),
-    ("washingtonia chamaerops trachycarpus livistona butia cycas fan_palm windmill jelly sago", "Palm Short Trunk.jpg", "Palm Short Trunk_NOR.png"),
+    ("chamaerops trachycarpus livistona butia cycas windmill jelly sago", "Palm Short Trunk.jpg", "Palm Short Trunk_NOR.png"),
     ("roystonea cocos coconut archontophoenix adonidia hyophorbe dypsis chamaedorea veitchia royal christmas alexander bottle butterfly palm",
      "Palm Trunk.png", "Palm Trunk_NOR.png"),
     ("platanus plane", "Platanus Bark.png", ""),

@@ -44,6 +44,32 @@ The mpingo and its dead snag use bark made this way from the Tendaguru photos:
 
 ![Mpingo and its snag with photo bark](images/make-mpingo-and-snag.jpg)
 
+## Relief, glow and light through leaves
+
+These settings are in the Studio's **Materials** section and in any `.species` file. All of them travel with the
+plant to Blender, Maya, Unity and Unreal.
+
+![Bark without and with relief, an aloe lit from behind, glowing fruit](images/materials.jpg)
+
+*Left to right: oak bark, the same bark with `bark_displace = 0.05`, light inside an aloe, a baobab with `fruit_glow = 6`.*
+
+| What you want | Setting | Try |
+|---|---|---|
+| Deep cracks in the bark | `bark_displace`: depth in metres | `0.03` for an oak |
+| A lumpy, uneven trunk | `bark_noise`: bump size as a share of the trunk's radius; `bark_noise_size`: metres between bumps | `0.1` and `0.5` |
+| Leaves that light up against the sun | `leaf_translucency` (0 to 1) | `0.3`; `0.5` for thin petals |
+| Juicy fruit | `fruit_translucency` (0 to 1) | `0.4` |
+| Plants that glow at night | `leaf_glow`, `flower_glow`, `fruit_glow` (0 to 100), `glow_color` | `3` |
+
+- **Relief** needs a height map. Bark that Mimea draws makes its own; the ambientCG photo barks in the presets come
+  with one (`bark_height`).
+- **Noise** changes the mesh itself, so the outline of the trunk changes and it works in every program. Relief is done
+  by the renderer: the outline stays straight, and it costs no triangles.
+- **Very thick trunks:** raise `bark_tile` (metres per repeat of the picture) so the pattern does not show as bands;
+  the baobab uses `4`.
+- **Glow above 1** is brighter than white. The Studio shows the halo around it (**View ▸ Bloom**, key **B**); in other
+  programs the halo is their own Bloom effect.
+
 ## PlantFactory library (local only)
 
 If e-on/Bentley PlantFactory is installed, Mimea can use its bark photos for the catalog plants **on your machine

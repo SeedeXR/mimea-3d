@@ -51,7 +51,7 @@ int usage(int code) {
         "usage: mimea <preset.species> [options]\n"
         "  -o, --out DIR        output directory (default: out)\n"
         "  -f, --formats LIST   comma list of glb,usda,obj,fbx,fbx-ascii (default: glb)\n"
-        "  -l, --lods N         number of LODs 1..4 (default: 4, last is a billboard)\n"
+        "  -l, --lods N         number of LODs 1..4 (default: 4; the fourth is the billboard)\n"
         "  -s, --seed N         override the preset seed\n"
         "  -n, --name NAME      override the plant name (file names and node names)\n"
         "  -t, --texture-root P prefix for texture paths written into materials (e.g. ../datasets/)\n"

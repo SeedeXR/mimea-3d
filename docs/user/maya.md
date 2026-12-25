@@ -15,7 +15,11 @@ mimea_maya.generate("oak")                        # or run mimea on a preset and
 ```
 
 - The FBX LOD group becomes a native **lodGroup** (switches by screen height).
-- One shading group per material; textures are re-anchored to the FBX's folder so they are found.
+- One shading group per material, with a **Standard Surface** built from `oak.mimea.json` beside the FBX: roughness,
+  light through leaves (thin walled), soft light inside thick succulents, glow, and bark relief as displacement.
+  Arnold renders it as is; for a halo around glowing parts add Arnold's **Bloom** imager.
+- Textures are re-anchored to the FBX's folder so they are found. `generate` keeps them in your project's
+  `sourceimages/mimea/`.
 - The wind data arrives as UV sets `mimea_wind` and `mimea_flutter` and the colour set `colorSet0`.
 - `generate` uses the `mimea` program from the `MIMEA_BIN` environment variable, or `build/mimea` in a source
   checkout.
@@ -53,8 +57,10 @@ mimea_maya.import_meadow(r"/path/to/thalassia_hemprichii_meadow.json")   # `mime
 ```
 
 - Up to 200 plants: one deformed copy per plant, each with its own terrain wind and water.
-- Above that: one Maya **instancer** fed by wind drivers. There is one driver per variant and band: 16 bands of 2 m
-  along the flow. Gusts and waves still roll across, and the plants share geometry.
+- Above that: one Maya **instancer** fed by wind drivers. Plants of one shape that stand in the same 8 m band along the
+  flow and face roughly the same way share a driver. Gusts and waves still roll across, every plant leans downwind,
+  and the plants share geometry.
+- Importing the same meadow again replaces it.
 - A weather file beside the instances file (`<name>_weather.json`) sets the weather.
 - Maya is Y up in centimetres: plants land at the Mimea position × 100, the same frame as Jenga Dunia's terrain FBX.
 
@@ -63,5 +69,5 @@ mimea_maya.import_meadow(r"/path/to/thalassia_hemprichii_meadow.json")   # `mime
 | | Compiled | Python fallback |
 |---|---|---|
 | One oak (47,407 vertices), per frame | 4.1 ms | 51 ms |
-| 1,199-plant Jenga Dunia coast (111 drivers), per frame | 0.20 s | 1.9 s |
-| Same coast, import | 2.3 s | 8.2 s |
+| 1,369-plant Jenga Dunia planting (96 drivers), per frame | 0.21 s | |
+| Same planting, import | 2.8 s | |

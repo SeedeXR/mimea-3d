@@ -34,6 +34,7 @@ leaf_tint = 0.78 0.92 0.82
 bark_gen = 1
 bark_pattern = 5
 bark_color2 = 0.9 0.912 0.45
+bark_height = textures/bark/Bark004_1K-JPG/Bark004_1K-JPG_Displacement.jpg
 
 [level0]
 length = 1

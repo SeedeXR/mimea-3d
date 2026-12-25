@@ -198,6 +198,10 @@ def inside(out):
     assert worst > math.cos(math.radians(50)), "instanced plants lean in their own directions"
     again = mb.import_meadow(meadow, sea="Reef flat", instance_threshold=0)
     assert len([c for c in bpy.data.collections if "mimea_meadow" in c]) == 1 and len(again.objects) == len(holders) + len(drivers), "re-import duplicates the meadow"
+    twin = os.path.join(out, "twin.json")  # another file with the same name inside: both stay
+    shutil.copy(meadow, twin)
+    mb.import_meadow(twin, sea="Reef flat", instance_threshold=0)
+    assert len([c for c in bpy.data.collections if "mimea_meadow" in c]) == 2, "a meadow replaced another one with the same name"
     print("PASS")
 
 

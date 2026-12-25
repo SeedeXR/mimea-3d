@@ -20,6 +20,7 @@ public class MimeaMeadowRenderer : MonoBehaviour
     public float[] lodScreenSizes = { 0.5f, 0.25f, 0.1f, 0.02f };
     public float cullDistance = 0;  // metres; 0 = no distance cull
     public bool castShadows = true;
+    [HideInInspector] public string source;  // the instances file it came from
     // Per instance, in this object's space (Unity frame). Filled by the importer.
     [HideInInspector] public int[] variantOf = new int[0];
     [HideInInspector] public Matrix4x4[] matrices = new Matrix4x4[0];

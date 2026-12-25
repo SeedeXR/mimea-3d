@@ -224,6 +224,10 @@ def inside(out):
     check(worst < 50, f"meadow instancer: every plant leans within {worst:.0f} degrees of the current")
     mm.import_meadow(meadow, sea="Reef flat", exact_threshold=0)
     check(len(cmds.ls(type="instancer")) == 1 and len(cmds.ls(type=mm.DEFORMER)) == len(drivers), "importing a meadow again replaces it")
+    twin = os.path.join(os.path.dirname(meadow), "twin.json")  # another file with the same name inside: both stay
+    shutil.copy(meadow, twin)
+    mm.import_meadow(twin, sea="Reef flat", exact_threshold=0)
+    check(len(cmds.ls(type="instancer")) == 2, "another meadow with the same name leaves the first alone")
     print("PASS" if not fails else f"FAIL {len(fails)}")
     maya.standalone.uninitialize()
     sys.exit(1 if fails else 0)

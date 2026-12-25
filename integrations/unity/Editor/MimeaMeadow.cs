@@ -73,8 +73,12 @@ public static class MimeaMeadow
         var missing = rows.Select(r => r.variant).Distinct().Where(v => v < 0 || v >= models.Length || !models[v])
             .Select(v => v < 0 || v >= models.Length ? $"variant {v} (not listed)" : $"{dir}/{meta.variants[v]}.fbx").ToArray();
         if (missing.Length > 0) throw new FileNotFoundException("Mimea: the meadow's plants are not in the project: " + string.Join(", ", missing));
-        var old = GameObject.Find(meta.name + "_meadow");  // importing again replaces the earlier meadow
-        if (old && (old.GetComponent<MimeaMeadowRenderer>() || old.GetComponentInChildren<MimeaLocal>())) Undo.DestroyObjectImmediate(old);
+        // Importing the same file again replaces the earlier meadow (not by name: two terrains may both have a "plants").
+        string source = jsonPath.Replace("\\", "/");
+        foreach (var old in Object.FindObjectsByType<MimeaMeadowRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None).Where(x => x.source == source).Select(x => x.gameObject)
+                 .Concat(Object.FindObjectsByType<MimeaLocal>(FindObjectsInactive.Include, FindObjectsSortMode.None).Where(x => x.source == source && x.transform.parent && x.transform.parent.name == meta.name + "_meadow").Select(x => x.transform.parent.gameObject))
+                 .Distinct().ToArray())
+            Undo.DestroyObjectImmediate(old);
         var root = new GameObject(meta.name + "_meadow");
         Undo.RegisterCreatedObjectUndo(root, "Mimea Import Meadow");
         if (rows.Count <= GameObjectLimit)
@@ -100,12 +104,14 @@ public static class MimeaMeadow
                     rend.shadowCastingMode = castShadows && !MimeaLodGroup.IsBillboard(rend) ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
                 var local = go.AddComponent<MimeaLocal>();
                 (local.wind, local.windDirection, local.water, local.waterDirection) = (r.wind, r.windDir, r.water, r.waterDir);
+                local.source = source;
                 local.Apply();
             }
         }
         else
         {
             var mr = root.AddComponent<MimeaMeadowRenderer>();
+            mr.source = source;
             mr.cullDistance = meta.cull_m;
             mr.castShadows = castShadows;
             var variants = new List<MimeaMeadowRenderer.Variant>();

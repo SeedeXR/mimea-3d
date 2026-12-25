@@ -7,8 +7,14 @@ Tested in Unity 6000.4.8f1 with URP 17.4.0 and glTFast (`com.unity.cloud.gltfast
 ## Install
 Copy `Editor/`, `Runtime/` and `Shaders/` into `Assets/`. Do not copy `Tests/`: it is a batch-mode check for a throwaway project.
 
+## Materials
+**Tools > Mimea > Apply Wind** reads `<name>.mimea.json` and fills `Mimea/Foliage`: base, normal, roughness, height and
+emission maps, translucency (thin leaves: light from behind; `solid`: scattering inside thick flesh), relief depth in
+metres (parallax), HDR emission, culling. It also sets the textures' import type (linear or sRGB, normal) and keeps
+leaf coverage in the mips. Bloom is URP's own (a Volume, HDR on). Use the Linear colour space.
+
 ## LODs
-- **FBX**: the LODGroup is added on import (`MimeaLodGroup`, an AssetPostprocessor). There are 4 LODs, which switch at 50%, 25%, 10% and 2% of screen height. The billboard casts no shadows. Each LOD is one renderer with one submesh per material (bark, leaf, ...).
+- **FBX**: the LODGroup is added on import (`MimeaLodGroup`, an AssetPostprocessor) to every FBX with a `.mimea.json` beside it. There are 4 LODs, which switch at the plant's own sizes (50%, 25%, 10% and 2% of screen height). The billboard casts no shadows. Each LOD is one renderer with one submesh per material (bark, leaf, ...).
 - **glb** (glTFast): drop the model in a scene, select it, then **Tools > Mimea > Add LOD Group**. This gives the same 4 LODs with the same thresholds. Each LOD has one renderer per material.
 
 Both importers give the same result in metres, at the same positions. Unity mirrors X: Mimea's (x, y, z) becomes (-x, y, z). Vertex colours (baked AO, leaf tint) and the wind UVs arrive on both paths.
@@ -24,12 +30,14 @@ wind response in `<name>.mimea.json` next to the model.
    copies the plant's height, sway frequency, stiffness and leaf flutter from the sidecar onto the materials.
    **Tick "Wind UV from glTF" on materials used with glb imports.**
 3. Shader Graph: a Custom Function node with `MimeaWind.hlsl` (`MimeaFlow`, see the comment at the top of that file).
+   Pass the pivot through `MimeaPivot` first, so rotated plants keep their place in the gusts.
    `MimeaFlow.hlsl` must sit next to it; it is an exact copy of `integrations/shaders/MimeaFlow.hlsl`.
 
 4. Interactors: give MimeaWeather up to 4 transforms (a character, a vehicle) with radii: plants within a radius are
    pushed aside. Time: "Override Time" pauses or scrubs the wind (cinematics, captures).
 5. Meadows: `mimea scatter <preset> -f fbx` into Assets/, then **Tools > Mimea > Import Meadow** on the
-   `<name>_meadow.json`.
+   `<name>_meadow.json`. Up to 500 plants become GameObjects, each with a `MimeaLocal` component that keeps its
+   terrain wind; above that a `MimeaMeadowRenderer` draws them.
 
 Why the glTF toggle: glTFast flips V of every UV set (measured: every glb vertex has `uv1.y == 1 - FBX uv1.y`); the
 FBX path keeps the exported phases. Without the toggle plants still move, but not with Mimea Studio's phases.

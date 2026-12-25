@@ -28,6 +28,11 @@
 #ifdef MIMEA_WITH_FBXSDK
 #include <fbxsdk.h>
 #endif
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 namespace fs = std::filesystem;
 using namespace mimea;
@@ -327,6 +332,25 @@ static void test_materials() {
     try { (void)build_model(heavy, 1); } catch (const std::length_error&) { refused = true; }
     CHECK(refused);
 
+    for (int shape : {0, 1, 2}) {  // solid leaves are closed at the tip: the only open edges are the 4 at a leaf's base
+        Species s = load("aloe");
+        s.leaf_shape = shape;
+        const Model solid = build_model(s, 1);
+        for (const Part& p : solid.lods[0]) {
+            if (p.material != kLeaf) continue;
+            using Key = std::array<long, 3>;
+            auto key = [&](uint32_t i) { return Key{std::lround(p.pos[i].x * 1e5f), std::lround(p.pos[i].y * 1e5f), std::lround(p.pos[i].z * 1e5f)}; };
+            std::map<std::pair<Key, Key>, int> edges;
+            for (size_t i = 0; i < p.idx.size(); ++i) {
+                Key a1 = key(p.idx[i]), b1 = key(p.idx[i % 3 == 2 ? i - 2 : i + 1]);
+                ++edges[{std::min(a1, b1), std::max(a1, b1)}];
+            }
+            size_t open = 0;
+            for (const auto& e : edges) open += e.second == 1;
+            CHECK(open == (shape == 1 ? 0u : 4 * generate(s).leaves.size()));  // shape 1 is pointed at both ends
+        }
+    }
+
     Species l1 = load("oak"), l2;  // the leaf cache tells every colour apart
     l1.leaf_gen = 1, l1.deciduous = 1, l1.season = 0.8f, l2 = l1, l2.autumn_color[2] += 0.3f;
     CHECK(make_leaf_textures(l1, 64).color.rgba != make_leaf_textures(l2, 64).color.rgba);
@@ -561,6 +585,18 @@ static void test_exporters(const fs::path& out) {
 #endif
 }
 
+// This process's CPU time: tests running side by side do not disturb the budget. (Windows' clock() is wall time.)
+static double cpu_ms() {
+#ifdef _WIN32
+    FILETIME created, ended, kernel, user;
+    GetProcessTimes(GetCurrentProcess(), &created, &ended, &kernel, &user);
+    auto ms = [](const FILETIME& f) { return double((uint64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime) / 1e4; };
+    return ms(kernel) + ms(user);
+#else
+    return 1000.0 * double(std::clock()) / CLOCKS_PER_SEC;
+#endif
+}
+
 // shard/shards: checks every shards-th preset, so ctest can run the shards side by side.
 static void test_regression_and_perf(int shard = 0, int shards = 1) {
     const fs::path base = kSrc / "tests" / "baseline.txt";
@@ -577,9 +613,9 @@ static void test_regression_and_perf(int shard = 0, int shards = 1) {
     for (const std::string& name : kPresets) {
         if (index++ % shards != shard) continue;
         Species sp = load(name);
-        const std::clock_t t0 = std::clock();  // CPU time: tests running side by side do not disturb the budget
+        const double t0 = cpu_ms();
         Model m = build_model(sp, 4);
-        double ms = 1000.0 * double(std::clock() - t0) / CLOCKS_PER_SEC;
+        const double ms = cpu_ms() - t0;
         std::printf("  perf %-44s all LODs %7.1f ms  LOD0 %7zu tris\n", name.c_str(), ms, tris(m.lods[0]));
         CHECK(ms < 1500.0);  // budget per plant, all LODs, Release build (see test.md)
         CHECK(tris(m.lods[0]) < 400000);  // LOD0 triangle budget

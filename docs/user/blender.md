@@ -22,6 +22,11 @@ mimea_blender.import_plant("/path/to/out/oak.glb", wind=True)    # also .fbx or 
 You get one object per LOD under a root; LOD1-3 are hidden (Blender has no automatic LODs). With `wind=True` each
 mesh gets the **Mimea Wind** modifier.
 
+The materials are completed too: light through leaves, soft light inside thick succulents, glow, roughness, and bark
+relief as a **Displacement** node (a bump by default; for real geometry set the material's **Displacement** to
+*Displacement and Bump* and subdivide the trunk). For a halo around glowing parts add a **Glare** node set to
+**Bloom** in the compositor.
+
 ![The oak's LODs in Blender](images/lods-blender.jpg)
 
 **From a preset:** **File ▸ Import ▸ Mimea Plant (.species)** runs `mimea` for you and imports the result. Options:

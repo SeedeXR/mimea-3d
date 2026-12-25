@@ -48,10 +48,18 @@ than about 0.6 of the average spacing (natural, not in rows).
 | Blender | `mimea_blender.import_meadow("meadow/thalassia_hemprichii_meadow.json", sea="Reef flat")` |
 | Unreal | `mimea_unreal.import_meadow(r".../thalassia_hemprichii_meadow.json")` (export with `-f fbx`) |
 | Unity | Put the folder in `Assets/` (export with `-f fbx`), then **Tools ▸ Mimea ▸ Import Meadow...** |
+| Maya | `mimea_maya.import_meadow(r".../thalassia_hemprichii_meadow.json")` (export with `-f fbx`) |
 
 Every plant keeps its own place in the world, so gusts and waves roll across the meadow instead of every clump
 moving together.
 
-In Blender each plant is a linked copy (shared mesh, own wind). In Unreal each plant is one actor in a folder
-named after the meadow; in Unity each is a prefab instance with GPU instancing on. That suits hundreds or a few
-thousand plants; for huge areas use your engine's foliage tools with the exported plants.
+Small meadows give every plant its own exact wind; large ones share work between plants so they stay fast:
+
+| Tool | Few plants | Many plants |
+|---|---|---|
+| Blender | up to 1,500: linked copies, own wind each | instances sharing wind by place and facing |
+| Maya | up to 200: deformed copies | one instancer, wind shared the same way |
+| Unity | up to 500: objects you can edit | drawn straight on the graphics card |
+| Unreal | one instanced actor per plant shape, wind computed per plant | the same |
+
+If a plant file is missing, the importer says which one. Importing the same meadow again replaces the earlier one.

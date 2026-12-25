@@ -7,6 +7,7 @@ using UnityEngine;
 public class MimeaLocal : MonoBehaviour
 {
     public float wind = 1, windDirection = 0, water = 1, waterDirection = 0;
+    [HideInInspector] public string source;  // the instances file it came from
 
     void OnEnable() => Apply();
     void OnValidate() => Apply();

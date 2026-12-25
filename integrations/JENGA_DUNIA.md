@@ -53,7 +53,11 @@ JD generates variants with the ordinary command:
 ```sh
 mimea <preset.species> -s <seed> -n <preset>_v<k> -o <assets_dir> -f glb,fbx -t <texture root> --json
 ```
-Each variant `v` is `<assets_dir>/<v>.glb|.fbx|.usda` plus `<v>.mimea.json` (wind response and material slots).
+Each variant `v` is `<assets_dir>/<v>.glb|.fbx|.usda` plus `<v>.mimea.json`: the wind response, `lod_screen_sizes` and
+the material slots (`texture`, `normal_texture`, `roughness_texture`, `translucency`, `solid`, `emissive`,
+`emissive_texture`, `height_texture`, `height_m`; paths relative to the model). Mimea's importers build the engine
+materials from it, so keep it beside the model. Copy every texture it names, not only the ones the model file lists:
+glTF and FBX have no place for all of them.
 
 ## 3. Instances file: `mimea-instances` v1
 ```json
@@ -75,6 +79,8 @@ Each variant `v` is `<assets_dir>/<v>.glb|.fbx|.usda` plus `<v>.mimea.json` (win
 - `cull_m` and `cast_shadows` are honoured by the importers.
 - `world_extent_m` ([ex, ez], metres): the world's size. Informational for Mimea's readers, which ignore it; JD's
   engine plugins use it to place the vegetation relative to the terrain corner (Unreal Landscape, Unity Terrain).
+- Readers refuse another `format` or a newer `version`, and name plant files that are missing. Importing an instances
+  file with the same `name` again replaces the earlier meadow.
 - `mimea scatter` writes the same format (y = 0, local factors 1, 0, 1). Legacy meadow files with
   `[variant, x, z, yaw, scale]` rows and no `columns` stay readable.
 
@@ -95,9 +101,9 @@ speed by `wind`, and scales the near-bed water speed and current by `water`.
 
 | Engine | Call | Per-plant local data | Scale |
 |---|---|---|---|
-| Blender | `mimea_blender.import_meadow(path)`, `load_weather(path)` | modifier inputs `Local Wind`, `Local Wind Dir`, `Local Water`, `Local Water Dir` | up to 1,500 plants: one linked duplicate each (exact). Above: Geometry Nodes instancing, with 16 bands of 2 m along the flow, each with one wind driver (14,230 plants: 1.0 s import, 0.29 GB) |
+| Blender | `mimea_blender.import_meadow(path)`, `load_weather(path)` | modifier inputs `Local Wind`, `Local Wind Dir`, `Local Water`, `Local Water Dir` | up to 1,500 plants: one linked duplicate each (exact). Above: Geometry Nodes instancing: plants in the same 8 m band along the flow (repeating every 4) and facing the same way within 30° share one wind driver (1,369 plants: 1.4 s import, 0.08 s per frame, 0.50 GB) |
 | Unreal | `mimea_unreal.import_meadow(path)`, `load_weather(path)` | HISM custom data 0-3 (wind, wind_dir, water, water_dir), read by the flow material | one HISM per variant |
-| Maya | `mimea_maya.import_meadow(path)`, `load_weather(path)` | mimeaFlow deformer attributes `localWind`, `localWindDir`, `localWater`, `localWaterDir` | up to 200 plants: one deformed copy each. Above: an instancer with banded wind drivers (1,199-plant JD coast with the compiled deformer: 2.3 s import, 0.20 s per frame; Python fallback 8.2 s, 1.9 s) |
+| Maya | `mimea_maya.import_meadow(path)`, `load_weather(path)` | mimeaFlow deformer attributes `localWind`, `localWindDir`, `localWater`, `localWaterDir` | up to 200 plants: one deformed copy each. Above: an instancer whose plants share wind drivers the same way, within 45° (1,369 plants with the compiled deformer: 2.8 s import, 0.21 s per frame, 4.4 GB) |
 | Unity | Tools ▸ Mimea ▸ Import Meadow (`MimeaMeadow.Import`) | `_MimeaLocal` (instancing buffer or MaterialPropertyBlock) | up to 500 plants: GameObjects. Above: `MimeaMeadowRenderer` (`Graphics.RenderMeshInstanced`, per-plant LOD and culling) |
 
 ## Jenga Dunia's side: the `mimea` plugin

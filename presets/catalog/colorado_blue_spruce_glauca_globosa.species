@@ -36,6 +36,7 @@ bark_pattern = 1
 bark_color2 = 0.135 0.099 0.0765
 bark_local = proprietary/plantfactory/Bark/Conifer Bark.png
 bark_local_normal = proprietary/plantfactory/Bark/Conifer Bark_NOR.png
+bark_height = textures/bark/Bark014_1K-JPG/Bark014_1K-JPG_Displacement.jpg
 
 [level0]
 whorl = 5

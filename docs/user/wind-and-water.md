@@ -89,6 +89,7 @@ For films and screenshots you can freeze the wind at a moment:
 - **Unity:** MimeaWeather ▸ **Override Time** and **Time**.
 - **Unreal:** `mimea_unreal.set_time(2.0)` (None = live).
 - **Blender:** the wind follows the timeline frame.
+- **Maya:** `mimea_maya.set_time(2.0)` (None = follow the timeline).
 
 ## In your engine
 
@@ -97,7 +98,7 @@ For films and screenshots you can freeze the wind at a moment:
 | Blender | `mimea_blender.set_weather(beaufort=6, sea="Reef flat")` |
 | Unity | A `MimeaWeather` component in the scene |
 | Unreal | `mimea_unreal.set_wind(beaufort=6)`, `set_sea("Reef flat")`, or the `MPC_MimeaFlow` collection at runtime |
-| Maya | No wind yet (the wind data is in the FBX UV sets) |
+| Maya | `mimea_maya.set_weather(beaufort=6, sea="Reef flat")` |
 
 One wind direction per scene; local wind zones are not built yet.
 

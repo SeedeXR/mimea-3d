@@ -81,7 +81,7 @@ More in [Wind and water](wind-and-water.md).
 |---|---|
 | File | New preset, Open (Ctrl+O), Open recent, Save (Ctrl+S), Save as (Ctrl+Shift+S), Export (Ctrl+E), Rescan library, Preferences, Quit (Ctrl+Q) |
 | Edit | Undo (Ctrl+Z), Redo (Ctrl+Shift+Z or Ctrl+Y), New seed (Ctrl+R), Regenerate (F5) |
-| View | Show/hide each panel, Wireframe (W), Wind preview (Space), Grid (G), Compare LODs (C), Frame plant (F), Reset layout |
+| View | Show/hide each panel, Wireframe (W), Wind preview (Space), Grid (G), Bloom (B), Compare LODs (C), Frame plant (F), Reset layout |
 | Help | Shortcuts (F1), Set up datasets, About Mimea |
 
 On macOS, **Ctrl** in this table is the **⌘ Command** key.

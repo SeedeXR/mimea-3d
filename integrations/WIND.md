@@ -77,8 +77,8 @@ Frames: the core works in Mimea's frame (Y up, metres, base at the origin). Unre
   (speed, gustiness), `Water` (current, u_b, period, wavelength).
 - **Unity**: `Mimea/Foliage` + a `MimeaWeather` component; Tools > Mimea > Apply Wind copies the sidecar values
   onto the materials (see `unity/README.md`).
-- **Maya**: `mimea_maya.add_wind(mesh, fbx)` (the mimeaFlow deformer, numpy), `set_weather`, `load_weather`,
-  `set_time`, `import_meadow` (exact copies up to 200 plants, an instancer with banded drivers above).
+- **Maya**: `mimea_maya.add_wind(mesh, fbx)` (the mimeaFlow deformer, C++ with a numpy fallback), `set_weather`, `load_weather`,
+  `set_time`, `import_meadow` (exact copies up to 200 plants, an instancer with shared drivers above).
 - **Blender**: `mimea_blender.import_plant(path, wind=True)` (or Object > Add Mimea Wind) adds the "Mimea Wind"
   Geometry Nodes modifier with the plant's response (sidecar, glTF extras or FBX properties); `set_weather(beaufort,
   direction_deg, gustiness, sea)` sets every plant. Works for glb, FBX and USD imports. `scripts/render_preview.py
@@ -90,8 +90,15 @@ position with a radius moves every point within it outward, more toward the tips
 lowers it to keep its length (`MimeaFlowCore::push`, applied after `run`). Studio: none. Unreal: `MPC_MimeaFlow`
 `Interactor0-3` (world cm + radius cm; Blueprint updates them each frame) or `set_interactors([(x, y, z, r)])`.
 Unity: `MimeaWeather.interactors` (transforms) + `interactorRadius`. Blender: the modifier's `Interactor 1-4` object
-slots + `Radius 1-4`, followed live, or `set_interactors([(obj, radius)])`. The plant's own rotation is ignored for
-the push direction (exact for grass and small plants).
+slots + `Radius 1-4`, followed live, or `set_interactors([(obj, radius)])`.
+
+## Rotated plants
+The model runs in the plant's own axes: flow directions are turned into them, and so must every world position be, or
+rotated neighbours would take their gusts from different places. `MimeaFlowCore::turn(p, dw, dl)` (`turn_pivot` in
+Python) does it for the pivot and the interactors, from the flow direction in the world (`dw`) and in the plant's axes
+(`dl`). Unity: `MimeaPivot` in `MimeaWind.hlsl` (Shader Graph: put it before `MimeaFlow`). Unreal: transforms use
+Instance space (World to Local would mean the component, not the instance). `tests/test_flow_copies.py` checks that a
+plant moves the same way at any yaw.
 
 ## Meadows and stands
 `mimea scatter <preset> --area 4 [--density N] [--variants 3]` writes a few seed variants and `<name>_meadow.json`
@@ -99,7 +106,10 @@ the push direction (exact for grass and small plants).
 seagrasses (shoots/m2 over shoots per clump: Thalassia 996, Syringodium 4351, Thalassodendron 531, Enhalus 248 at
 Gazi Bay, Posidonia 610 at 5 m), else plants about half their height apart. Importers place every plant at its own
 world position, so gusts and waves roll across the meadow: Blender `import_meadow(json)` (linked duplicates),
-Unreal `import_meadow(json)` (one StaticMeshActor per plant), Unity Tools > Mimea > Import Meadow.
+Unreal `import_meadow(json)` (one HISM actor per variant), Unity Tools > Mimea > Import Meadow, Maya
+`import_meadow(json)`. Instanced meadows in Blender and Maya share one deformed source between plants of a variant in
+the same 8 m band along the flow (repeating every 4) that face the same way within 30 degrees (Maya: 45, its sources
+cost more).
 
 ## Limits
 - One wind direction per scene; no local vortices or wind zones (interactors cover footsteps and vehicles).

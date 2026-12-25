@@ -347,7 +347,7 @@ T = {
     "pinus_contorta": ("pine", None, {"crown_shape": 4}, {0: dict(start=0.55), 1: dict(length=0.18)}),
     "pinus_ponderosa": ("pine", None, {"crown_shape": 1, "bark_color": "0.55 0.35 0.22"}, {0: dict(start=0.55)}),
     "picea_engelmannii": ("spruce", None, {}, {}),
-    "sequoiadendron_giganteum": ("spruce", 50, {"base_radius": 1.6, "flare": 0.9, "bark_color": "0.55 0.30 0.20", "leaf_color": "0.25 0.40 0.18"}, {0: dict(start=0.35, whorl=1)}),  # irregular, not whorled
+    "sequoiadendron_giganteum": ("spruce", 50, {"base_radius": 1.6, "flare": 0.9, "bark_tile": 2.5, "bark_color": "0.55 0.30 0.20", "leaf_color": "0.25 0.40 0.18"}, {0: dict(start=0.35, whorl=1)}),  # irregular, not whorled
     "pinus_jeffreyi": ("pine", None, {"crown_shape": 1}, {0: dict(start=0.5)}),
     "pinus_pinaster": ("pine", None, {"crown_shape": 5}, {0: dict(start=0.6, wobble=6)}),
     "picea_abies_maxwellii": ("spruce", 0.8, {"crown_shape": 1, "trunks": 6, "leaves_per_stem": 5, "trunk_spread": 50, "base_radius": 0.03}, {0: dict(length=0.6)}),
@@ -618,4 +618,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1:  # takes no options: --help must not rewrite the presets
+        sys.exit(__doc__)
     main()

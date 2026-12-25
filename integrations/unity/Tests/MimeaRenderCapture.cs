@@ -68,6 +68,10 @@ public static class MimeaRenderCapture
         Check(block.GetVector("_MimeaLocal").x == plant.wind && plant.wind > 0, "meadow plants carry their local wind");
         a = MimeaMeadow.Import(json);
         Check(Object.FindObjectsByType<MimeaLocal>(FindObjectsSortMode.None).Length == n, "importing a meadow again replaces it");
+        string twin = Path.Combine(Path.GetDirectoryName(json), "twin.json").Replace("\\", "/");  // same name, another file
+        File.Copy(json, twin, true);
+        MimeaMeadow.Import(twin);
+        Check(Object.FindObjectsByType<MimeaLocal>(FindObjectsSortMode.None).Length == 2 * n, "another meadow with the same name leaves the first alone");
         string bad = json.Replace("_meadow.json", "_bad.json");
         File.WriteAllText(bad, "{\"name\":\"bad\",\"variants\":[\"nowhere\"],\"columns\":[\"variant\",\"x\",\"z\"],\"instances\":[\n[0,\n1,2e+0]]}");
         try { MimeaMeadow.Import(bad); Check(false, "a meadow without its models is refused"); }

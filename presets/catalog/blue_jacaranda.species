@@ -38,6 +38,7 @@ flowers_per_stem = 14
 bark_gen = 1
 bark_pattern = 0
 bark_color2 = 0.135 0.113 0.099
+bark_height = textures/bark/Bark002_1K-JPG/Bark002_1K-JPG_Displacement.jpg
 
 [level0]
 length = 0.45

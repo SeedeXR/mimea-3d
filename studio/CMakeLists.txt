@@ -23,9 +23,15 @@ FetchContent_MakeAvailable(glfw imgui stb lucide nfd)
 set(MIMEA_ASSETS "${CMAKE_BINARY_DIR}/studio_assets")
 file(MAKE_DIRECTORY "${MIMEA_ASSETS}")
 if(NOT EXISTS "${MIMEA_ASSETS}/InterVariable.ttf")
-  file(DOWNLOAD https://github.com/rsms/inter/raw/v4.1/docs/font-files/InterVariable.ttf "${MIMEA_ASSETS}/InterVariable.ttf"
-       STATUS _inter_status TLS_VERIFY ON)
-  list(GET _inter_status 0 _inter_code)
+  foreach(_try RANGE 1 4)  # one failed answer from the host must not cost the build its font
+    file(DOWNLOAD https://github.com/rsms/inter/raw/v4.1/docs/font-files/InterVariable.ttf "${MIMEA_ASSETS}/InterVariable.ttf"
+         STATUS _inter_status TLS_VERIFY ON)
+    list(GET _inter_status 0 _inter_code)
+    if(_inter_code EQUAL 0)
+      break()
+    endif()
+    execute_process(COMMAND ${CMAKE_COMMAND} -E sleep ${_try})
+  endforeach()
   if(NOT _inter_code EQUAL 0)
     message(WARNING "Inter font download failed (${_inter_status}); the studio falls back to ImGui's built-in font")
     file(REMOVE "${MIMEA_ASSETS}/InterVariable.ttf")

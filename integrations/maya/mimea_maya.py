@@ -338,9 +338,10 @@ def _rotation_deg(r, turned=0.0):
     return [math.degrees(e.x), math.degrees(e.y), math.degrees(e.z)]
 
 
-# Instanced meadows: plants in the same 4 m band along the flow (repeating every 8 bands) and turned the same way within
-# 30 degrees share one deformed source. The turn matters: an instance's own rotation also turns its lean.
-BANDS, BAND_M, YAWS = 8, 4.0, 6
+# Instanced meadows: plants in the same 8 m band along the flow (repeating every 4 bands) and turned the same way within
+# 45 degrees share one deformed source. The turn matters: an instance's own rotation also turns its lean. Each source
+# costs about 40 MB and 2 ms a frame with an oak, so more bands or turns are dear here (Blender affords 6 turns).
+BANDS, BAND_M, YAWS = 4, 8.0, 4
 
 
 def import_meadow(path, wind=True, exact_threshold=200, **weather):
@@ -348,17 +349,18 @@ def import_meadow(path, wind=True, exact_threshold=200, **weather):
     (<assets_dir>/<v>.fbx) is imported once (LOD0 kept, the rest deleted). Up to `exact_threshold` plants: one
     deformed copy per plant (exact local wind and water). Above: a Maya instancer fed by wind drivers, one per
     variant, band and turn (see BANDS; local factors averaged), so gusts and waves roll across and every plant leans
-    downwind while memory stays flat. Importing again replaces the earlier meadow. A `mimea-weather` file beside it (<name>_weather.json or weather.json)
-    sets the weather. Returns the group node."""
+    downwind while memory stays flat. Importing the same file again replaces the earlier meadow. A `mimea-weather`
+    file beside it (<name>_weather.json or weather.json) sets the weather. Returns the group node."""
     load_plugin()
     meta, rows = read_instances(path)
     folder = os.path.join(os.path.dirname(os.path.abspath(path)), meta.get("assets_dir", "."))
+    source = os.path.realpath(path)  # not the name: two terrains may both have a "plants"
     for attr in cmds.ls("*.mimeaMeadow", recursive=True, long=True) or []:
-        if cmds.objExists(attr) and cmds.getAttr(attr) == meta["name"]:
+        if cmds.objExists(attr) and cmds.getAttr(attr) == source:
             cmds.delete(attr.rsplit(".", 1)[0])
     group = cmds.group(empty=True, name=meta["name"] + "_meadow")
     cmds.addAttr(group, longName="mimeaMeadow", dataType="string")
-    cmds.setAttr(group + ".mimeaMeadow", meta["name"], type="string")
+    cmds.setAttr(group + ".mimeaMeadow", source, type="string")
     sources, used = [], {r["variant"] for r in rows}
     for vi, v in enumerate(meta["variants"]):
         fbx = os.path.join(folder, v + ".fbx")

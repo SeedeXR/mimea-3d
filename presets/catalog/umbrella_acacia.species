@@ -38,6 +38,7 @@ bark_gen = 1
 bark_pattern = 0
 bark_color2 = 0.135 0.113 0.099
 bark_local = proprietary/plantfactory/Bark/Acacia Bark.jpg
+bark_height = textures/bark/Bark006_1K-JPG/Bark006_1K-JPG_Displacement.jpg
 
 [level0]
 length = 0.45

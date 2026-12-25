@@ -8,7 +8,7 @@ Unreal X,Z,Y centimetres with mimea_wind in UV channel 1 (V flipped) and mimea_f
 mimea_unreal.flow_code() converts. Then the flow master materials compile (Metal) and import_plant gives every slot a
 flow instance with the sidecar's wind response.
 """
-import json, math, os, sys, traceback
+import json, math, os, shutil, sys, traceback
 import unreal
 
 HERE = os.environ.get("MIMEA_UNREAL_DIR") or os.path.dirname(os.path.abspath(__file__))
@@ -169,6 +169,13 @@ def check_flow(expected, dest):
         level = [a for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
                  if any(str(t).startswith("MimeaMeadow:") for t in a.tags)]
         check(len(level) == len(again), "importing a meadow again replaces it (%d actors, %d in the level)" % (len(again), len(level)))
+        twin = os.path.join(os.path.dirname(expected[0]["meadow"]), "twin.json")  # same name, another file: both stay
+        shutil.copy(expected[0]["meadow"], twin)
+        for a in mimea_unreal.import_meadow(twin, "/Game/MimeaMeadowTest"):
+            a.destroy_actor()
+        left = [a for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
+                if any(str(t).startswith("MimeaMeadow:") for t in a.tags)]
+        check(len(left) == len(again), "another meadow with the same name leaves the first alone (%d of %d actors left)" % (len(left), len(again)))
     masters = [m.get_path_name() for m in mimea_unreal.ensure_masters()]
     check(masters == [m.get_path_name() for m in (opaque, masked)], "masters are reused, not duplicated")
     ub, L = mimea_unreal.set_sea("Reef flat")

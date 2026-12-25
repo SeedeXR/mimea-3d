@@ -33,13 +33,14 @@ leaf_normal_round = 0.5
 bark_texture = textures/bark/Bark004_1K-JPG/Bark004_1K-JPG_Color.jpg
 bark_normal = textures/bark/Bark004_1K-JPG/Bark004_1K-JPG_NormalGL.jpg
 bark_roughness = textures/bark/Bark004_1K-JPG/Bark004_1K-JPG_Roughness.jpg
-bark_tile = 1.0
+bark_tile = 4.0
 bark_tint = 0.85 0.82 0.80
 deciduous = 1
 autumn_color = 0.62 0.56 0.22
 bark_gen = 1
 bark_pattern = 1
 bark_color2 = 0.252 0.23 0.211
+bark_height = textures/bark/Bark004_1K-JPG/Bark004_1K-JPG_Displacement.jpg
 
 [level0]
 length = 1
