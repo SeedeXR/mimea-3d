@@ -1,6 +1,7 @@
 // FBX export through the Autodesk FBX SDK (the reference implementation of the format).
 // Scene: <name> (FbxLODGroup) -> <name>_LOD<i> (FbxMesh, one material per part, ByPolygon).
 // Maya, Unreal ("Import Mesh LODs") and Unity read the LOD group / _LOD<i> naming natively.
+#include <algorithm>
 #include <filesystem>
 #include "log.h"
 #include "mimea.h"
@@ -55,6 +56,25 @@ bool write_fbx(const Model& m, const std::string& path_in, bool binary, std::str
             set_paths(n, mt.normal_texture);
             n->SetMaterialUse(FbxFileTexture::eModelMaterial);
             l->NormalMap.ConnectSrcObject(n);
+        }
+        // FBX Lambert has no roughness or translucency: Mimea's importers read those from <name>.mimea.json.
+        const double glow = double(std::max({mt.emissive[0], mt.emissive[1], mt.emissive[2]}));
+        if (glow > 0) {
+            l->Emissive.Set(FbxDouble3(mt.emissive[0] / glow, mt.emissive[1] / glow, mt.emissive[2] / glow));
+            l->EmissiveFactor.Set(glow);
+            if (!mt.emissive_texture.empty()) {
+                FbxFileTexture* e = FbxFileTexture::Create(scene, (mt.name + "_glow").c_str());
+                set_paths(e, mt.emissive_texture);
+                e->SetMaterialUse(FbxFileTexture::eModelMaterial);
+                l->Emissive.ConnectSrcObject(e);
+            }
+        }
+        if (mt.height_m > 0) {
+            FbxFileTexture* h = FbxFileTexture::Create(scene, (mt.name + "_height").c_str());
+            set_paths(h, mt.height_texture);
+            h->SetMaterialUse(FbxFileTexture::eModelMaterial);
+            l->DisplacementColor.ConnectSrcObject(h);
+            l->DisplacementFactor.Set(double(mt.height_m));
         }
         mats.push_back(l);
     }

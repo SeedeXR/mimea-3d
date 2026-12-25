@@ -29,6 +29,7 @@ uniform int uFlowOn;
 out vec3 vNrm;
 out vec2 vUv;
 out vec3 vCol;
+out vec3 vPos;
 const float TAU = 6.2831853;
 float lean(float u, float s, float m, float k) { return m * (1.0 - exp(-pow(max(u, 0.0) / max(s, 1e-3), k))); }
 vec3 bend(vec3 p, float phi, float H, vec3 dir, vec3 side) {
@@ -134,34 +135,121 @@ void main() {
     if (uFlowOn == 1) p = flow(aPos, aNrm, aWind, aFlutter, uPlant, uPlant2, vec3(0.0), uWindV, uWater, uWater2, uTime);
     vNrm = aNrm;
     vUv = aUv;
+    vPos = p;
     gl_Position = uViewProj * vec4(p, 1.0);
 })";
 
+// Preview of the exported material: base colour, normal, roughness and relief maps, light through leaves, scattering
+// in thick flesh, emission. Output is linear HDR; kPostFS adds bloom and encodes for the screen.
 const char* kMeshFS = R"(#version 330 core
 in vec3 vNrm;
 in vec2 vUv;
 in vec3 vCol;
+in vec3 vPos;
 out vec4 oColor;
-uniform vec3 uBase;
-uniform sampler2D uTex;
-uniform int uHasTex;
-uniform int uAlphaTest;
-uniform int uTwoSided;
-uniform int uFlat;
-uniform vec3 uFlatColor;
-uniform vec3 uSun;
+uniform vec3 uBase, uEmissive, uEye, uSun, uFlatColor;
+uniform sampler2D uTex, uNormalTex, uRoughTex, uGlowTex, uHeightTex;
+uniform int uHasTex, uHasNormal, uHasRough, uHasGlow, uAlphaTest, uTwoSided, uSolid, uFlat;
+uniform float uTrans;   // light passing through (leaves) or scattered inside (uSolid)
+uniform float uHeight;  // relief depth in metres, 0 = none
 void main() {
+    vec3 N = normalize(vNrm), V = normalize(uEye - vPos);
+    // Tangent frame from screen derivatives: dP/du and dP/dv in metres per UV unit (no tangents needed).
+    vec3 dx = dFdx(vPos), dy = dFdy(vPos);
+    vec2 ux = dFdx(vUv), uy = dFdy(vUv);
+    float det = ux.x * uy.y - ux.y * uy.x;
+    vec3 T = (dx * uy.y - dy * ux.y), B = (dy * ux.x - dx * uy.x);
+    bool frame = abs(det) > 1e-14;
+    if (frame) { T /= det; B /= det; }
+    vec2 uv = vUv;
+    if (uHeight > 0.0 && frame) {  // relief: step along the view ray until it goes under the height map
+        float nv = max(dot(N, V), 0.25);
+        vec2 slide = -vec2(dot(T, V) / max(dot(T, T), 1e-8), dot(B, V) / max(dot(B, B), 1e-8)) / nv * uHeight;
+        const int STEPS = 14;
+        float depth = 0.0, prev = 0.0, dprev = 0.0;
+        vec2 q = uv - slide * 0.5;   // height 0.5 is the mesh surface
+        for (int i = 0; i <= STEPS; ++i) {
+            depth = float(i) / float(STEPS);
+            float d = 1.0 - textureGrad(uHeightTex, q + slide * depth, ux, uy).r;
+            if (d <= depth) { float k = (dprev - prev) / max((dprev - prev) + (depth - d), 1e-5); depth = mix(prev, depth, k); break; }
+            prev = depth; dprev = d;
+        }
+        uv = q + slide * depth;
+    }
     vec4 c = vec4(uBase * vCol, 1.0);
-    if (uHasTex == 1) { vec4 t = texture(uTex, vUv); c.rgb *= t.rgb; c.a = t.a; }
-    if (uAlphaTest == 1 && c.a < 0.5) discard;
+    if (uHasTex == 1) { vec4 t = textureGrad(uTex, uv, ux, uy); c.rgb *= t.rgb; c.a = t.a; }
+    if (uAlphaTest == 1) {  // cutoff at 0.5, sharpened to one pixel so MSAA coverage gives smooth leaf edges
+        float edge = max(fwidth(c.a), 1e-4);
+        c.a = clamp((c.a - 0.5) / edge + 0.5, 0.0, 1.0);
+        if (c.a <= 0.0) discard;
+    }
     if (uFlat == 1) { oColor = vec4(uFlatColor, 1.0); return; }
-    vec3 n = normalize(vNrm);
-    if (uTwoSided == 1 && !gl_FrontFacing) n = -n;
-    float d = max(dot(n, uSun), 0.0);
-    if (uTwoSided == 1) d = max(d, 0.35 * abs(dot(n, uSun)));   // light passing through leaves
+    vec3 n = N;
+    if (uHasNormal == 1 && frame) {
+        vec3 m = textureGrad(uNormalTex, uv, ux, uy).xyz * 2.0 - 1.0;
+        vec3 t = normalize(T - N * dot(N, T)), b = cross(N, t) * (dot(cross(N, t), B) < 0.0 ? -1.0 : 1.0);
+        n = normalize(t * m.x + b * m.y + N * max(m.z, 0.05));
+    }
+    if (uTwoSided == 1 && !gl_FrontFacing) n = -n;  // the whole mapped normal turns over (glTF rule)
+    float rough = clamp(uHasRough == 1 ? textureGrad(uRoughTex, uv, ux, uy).g : 0.9, 0.08, 1.0);
+    vec3 L = uSun, H = normalize(L + V);
+    const vec3 SUN = vec3(1.0, 0.96, 0.90) * 0.9;
+    float nl = dot(n, L), nv = max(dot(n, V), 1e-3), nh = max(dot(n, H), 0.0);
     vec3 amb = mix(vec3(0.24, 0.21, 0.18), vec3(0.56, 0.64, 0.78), n.y * 0.5 + 0.5) * 0.5;
-    vec3 lit = c.rgb * (amb + vec3(1.0, 0.96, 0.90) * d * 0.9);
-    oColor = vec4(pow(lit, vec3(1.0 / 2.2)), 1.0);
+    float d = max(nl, 0.0);
+    vec3 lit = c.rgb * (amb + SUN * d);
+    if (uTrans > 0.0) {
+        // Light that crossed the tissue is more saturated: chlorophyll and pigments filter it on the way.
+        vec3 through = c.rgb * mix(vec3(1.0), c.rgb / max(max(c.r, max(c.g, c.b)), 1e-3), 0.6) * 1.6;
+        float back = uSolid == 1 ? max((nl + 0.6) / 1.6, 0.0) - d           // thick flesh: light wraps past the terminator
+                                 : max(-nl, 0.0) * (1.0 + 1.5 * pow(max(dot(V, -L), 0.0), 4.0));  // leaf: glows against the sun
+        lit += through * SUN * uTrans * max(back, 0.0);
+    }
+    float a2 = rough * rough; a2 *= a2;                     // GGX highlight, F0 0.04
+    float dn = nh * nh * (a2 - 1.0) + 1.0;
+    float k = (rough + 1.0) * (rough + 1.0) / 8.0;
+    float spec = a2 / (3.14159 * dn * dn) * 0.25 / ((d * (1.0 - k) + k) * (nv * (1.0 - k) + k));
+    float f = 0.04 + 0.96 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
+    lit += SUN * d * min(spec, 16.0) * f;
+    lit += uEmissive * (uHasGlow == 1 ? textureGrad(uGlowTex, uv, ux, uy).rgb : vec3(1.0));
+    oColor = vec4(lit, c.a);
+})";
+
+// Bloom: bright part -> 5 half-size levels (4-tap boxes) -> summed back up with a 3x3 tent. Skipped when nothing glows.
+const char* kFullVS = R"(#version 330 core
+out vec2 vUv;
+void main() { vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0; gl_Position = vec4(vUv * 2.0 - 1.0, 0.0, 1.0); })";
+const char* kBloomFS = R"(#version 330 core
+in vec2 vUv;
+out vec4 oColor;
+uniform sampler2D uSrc;
+uniform int uMode;  // 0 bright pass + down, 1 down, 2 up (additive)
+void main() {
+    vec2 px = 1.0 / vec2(textureSize(uSrc, 0));
+    vec3 c = vec3(0.0);
+    if (uMode < 2) {
+        for (int i = 0; i < 4; ++i) {
+            vec3 s = texture(uSrc, vUv + px * (vec2(i & 1, i >> 1) * 2.0 - 1.0)).rgb;
+            if (uMode == 0) { s = min(s, vec3(64.0)); float m = max(s.r, max(s.g, s.b)); s *= max(m - 1.0, 0.0) / max(m, 1e-4); }
+            c += s * 0.25;
+        }
+    } else {
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x) c += texture(uSrc, vUv + px * vec2(x, y)).rgb * float((2 - abs(x)) * (2 - abs(y))) / 16.0;
+    }
+    oColor = vec4(c, 1.0);
+})";
+const char* kPostFS = R"(#version 330 core
+in vec2 vUv;
+out vec4 oColor;
+uniform sampler2D uSrc, uBloomTex;
+uniform float uBloom;
+void main() {
+    vec3 c = texture(uSrc, vUv).rgb;
+    if (uBloom > 0.0) c += texture(uBloomTex, vUv).rgb * uBloom;
+    vec3 hi = 0.8 + 0.2 * (1.0 - exp(-(max(c, 0.8) - 0.8) / 0.2));  // unchanged up to 0.8, highlights roll off
+    c = mix(c, hi, step(0.8, c));
+    oColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
 })";
 
 // Blender-style floor grid: one large quad on y = 0, lines computed per pixel. Spacing follows the camera
@@ -213,7 +301,7 @@ void main() {
     a *= 1.0 - smoothstep(uFade * 0.35, uFade, dist);              // fade into the distance
     a *= smoothstep(0.02, 0.25, abs(v.y) / max(dist, 1e-6));       // fade at grazing angles
     if (a < 0.003) discard;
-    oColor = vec4(col, a);
+    oColor = vec4(pow(col, vec3(2.2)), pow(a, 1.6));  // the target is linear: same look as blending in sRGB
 })";
 
 unsigned compile(GLenum type, const char* src, std::string& err) {
@@ -298,6 +386,10 @@ bool GlViewport::init(std::string& err) {
     if (!prog_) return false;
     grid_prog_ = link(kGridVS, kGridFS, err);
     if (!grid_prog_) return false;
+    bloom_prog_ = link(kFullVS, kBloomFS, err);
+    if (!bloom_prog_) return false;
+    post_prog_ = link(kFullVS, kPostFS, err);
+    if (!post_prog_) return false;
     glGenVertexArrays(1, &grid_vao_);  // core profile needs a bound VAO even without attributes
     const unsigned char white[4] = {255, 255, 255, 255};
     glGenTextures(1, &white_tex_);
@@ -317,12 +409,17 @@ bool GlViewport::init(std::string& err) {
 GlViewport::~GlViewport() {
     clear_model();
     for (auto& [p, t] : tex_cache_) glDeleteTextures(1, &t);
-    if (impostor_tex_) glDeleteTextures(1, &impostor_tex_);
     if (white_tex_) glDeleteTextures(1, &white_tex_);
     for (unsigned t : uploaded_) glDeleteTextures(1, &t);
     for (auto& [name, id] : generated_) glDeleteTextures(1, &id);
     glDeleteProgram(prog_);
     glDeleteProgram(grid_prog_);
+    glDeleteProgram(bloom_prog_);
+    glDeleteProgram(post_prog_);
+    glDeleteFramebuffers(1, &hdr_fbo_);
+    glDeleteTextures(1, &hdr_tex_);
+    glDeleteFramebuffers(kBloomLevels, bloom_fbo_);
+    glDeleteTextures(kBloomLevels, bloom_tex_);
     glDeleteVertexArrays(1, &grid_vao_);
     glDeleteFramebuffers(1, &ms_fbo_);
     glDeleteFramebuffers(1, &fbo_);
@@ -353,8 +450,41 @@ ImTextureID GlViewport::upload_image(const mimea::Image& img) {
     return ImTextureID(id);
 }
 
-unsigned GlViewport::texture(const std::string& path) {
-    auto it = tex_cache_.find(path);
+namespace {
+// Uploads one map with mipmaps. Colour maps are sRGB RGBA, normal maps RGB, roughness and height a single channel
+// (a quarter of the memory; swizzled so shaders can read any channel).
+unsigned upload_map(const unsigned char* rgba, int w, int h, GlViewport::Map kind) {
+    using Map = GlViewport::Map;
+    unsigned id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    std::vector<unsigned char> px;
+    const size_t n = size_t(w) * size_t(h), ch = kind == Map::Normal ? 3 : 1;
+    if (kind != Map::Color) {
+        px.resize(n * ch);
+        for (size_t i = 0; i < n; ++i) std::copy_n(rgba + i * 4, ch, &px[i * ch]);
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    if (kind == Map::Color) glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    else if (kind == Map::Normal) glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+    else {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, px.data());
+        const GLint red[4] = {GL_RED, GL_RED, GL_RED, GL_ONE};
+        glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, red);
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    return id;
+}
+}  // namespace
+
+unsigned GlViewport::texture(const std::string& path, Map kind) {
+    const std::string key = path + (kind == Map::Color ? "" : kind == Map::Normal ? "|n" : "|g");
+    auto it = tex_cache_.find(key);
     if (it != tex_cache_.end()) return it->second;
     int w = 0, h = 0, n = 0;
     stbi_set_flip_vertically_on_load_thread(1);  // per-thread flag: the thumbnail worker loads unflipped
@@ -363,45 +493,39 @@ unsigned GlViewport::texture(const std::string& path) {
     if (!px) {
         MIMEA_LOG_WARN("texture %s: %s", path.c_str(), stbi_failure_reason());
     } else {
-        glGenTextures(1, &id);
-        glBindTexture(GL_TEXTURE_2D, id);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-        glGenerateMipmap(GL_TEXTURE_2D);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        id = upload_map(px, w, h, kind);
         stbi_image_free(px);
         MIMEA_LOG_DEBUG("texture %s %dx%d", path.c_str(), w, h);
     }
-    tex_cache_[path] = id;  // cache failures too: do not retry every frame
+    tex_cache_[key] = id;  // cache failures too: do not retry for every part
     return id;
 }
 
 void GlViewport::set_model(const mimea::Model* m, const mimea::Species&, const std::string& datasets_dir) {
     clear_model();
     if (!m) return;
-    // Images that exist only in memory (impostor, generated leaf atlas): upload directly, rows flipped to GL order.
-    auto upload = [](const mimea::Image& img) {
-        unsigned id = 0;
-        glGenTextures(1, &id);
-        glBindTexture(GL_TEXTURE_2D, id);
-        std::vector<unsigned char> flipped(img.rgba.size());
-        const size_t row = size_t(img.width) * 4;
-        for (int y = 0; y < img.height; ++y) std::copy_n(&img.rgba[size_t(img.height - 1 - y) * row], row, &flipped[size_t(y) * row]);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, img.width, img.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, flipped.data());
-        glGenerateMipmap(GL_TEXTURE_2D);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        return id;
-    };
-    if (impostor_tex_) glDeleteTextures(1, &impostor_tex_), impostor_tex_ = 0;
-    if (!m->impostor.rgba.empty()) impostor_tex_ = upload(m->impostor);
+    for (auto it = tex_cache_.begin(); it != tex_cache_.end();) {  // files missing earlier may have been downloaded since
+        std::error_code ec;
+        if (it->second == 0 && std::filesystem::exists(it->first.substr(0, it->first.find('|')), ec)) it = tex_cache_.erase(it);
+        else ++it;
+    }
+    // Images that exist only in memory (impostor, generated leaves and bark): rows flipped to GL order, uploaded when used.
     for (auto& [name, id] : generated_) glDeleteTextures(1, &id);
     generated_.clear();
-    for (const auto& [file, img] : m->images)
-        if (file == m->materials[mimea::kLeaf].texture || file == m->materials[mimea::kLeafBack].texture || file == m->materials[mimea::kBark].texture)
-            generated_[file] = upload(img);  // colour maps only: the viewport shades without normal maps
+    auto map_of = [&](const std::string& file, Map kind) -> unsigned {
+        if (file.empty()) return 0;
+        const mimea::Image* img = file == m->materials[mimea::kImpostor].texture ? &m->impostor : nullptr;
+        for (const auto& [name, i] : m->images) if (name == file) img = &i;
+        if (!img || img->rgba.empty()) return texture((std::filesystem::path(datasets_dir) / file).string(), kind);
+        const auto [it, fresh] = generated_.try_emplace(file, 0u);
+        if (fresh) {
+            std::vector<unsigned char> flipped(img->rgba.size());
+            const size_t row = size_t(img->width) * 4;
+            for (int y = 0; y < img->height; ++y) std::copy_n(&img->rgba[size_t(img->height - 1 - y) * row], row, &flipped[size_t(y) * row]);
+            it->second = upload_map(flipped.data(), img->width, img->height, kind);
+        }
+        return it->second;
+    };
     float ymin = 1e30f, ymax = -1e30f;
     for (const mimea::Mesh& mesh : m->lods) {
         std::vector<DrawPart> lod;
@@ -443,10 +567,16 @@ void GlViewport::set_model(const mimea::Model* m, const mimea::Species&, const s
             std::copy(mt.color, mt.color + 3, d.color);
             d.two_sided = mt.double_sided;
             d.alpha_mask = mt.alpha_mask;
-            if (p.material == mimea::kImpostor) d.tex = impostor_tex_, d.alpha_mask = true;
-            else if (auto g = generated_.find(mt.texture); g != generated_.end()) d.tex = g->second;
-            else if (!mt.texture.empty()) d.tex = texture((std::filesystem::path(datasets_dir) / mt.texture).string());
-            if (!mt.texture.empty() && !d.tex && p.material != mimea::kImpostor) std::fill(d.color, d.color + 3, 0.6f);  // missing texture: neutral grey
+            d.solid = mt.solid;
+            d.translucency = mt.translucency;
+            std::copy(mt.emissive, mt.emissive + 3, d.emissive);
+            d.tex = map_of(mt.texture, Map::Color);
+            d.normal = map_of(mt.normal_texture, Map::Normal);
+            d.rough = map_of(mt.roughness_texture, Map::Grey);
+            d.glow = mt.emissive[0] + mt.emissive[1] + mt.emissive[2] > 0 ? map_of(mt.emissive_texture, Map::Color) : 0;
+            d.height = mt.height_m > 0 ? map_of(mt.height_texture, Map::Grey) : 0;
+            d.height_m = d.height ? mt.height_m : 0;
+            if (!mt.texture.empty() && !d.tex) std::fill(d.color, d.color + 3, 0.6f);  // missing texture: neutral grey
             lod.push_back(d);
         }
         lods_.push_back(std::move(lod));
@@ -464,23 +594,62 @@ void GlViewport::resize(int w, int h) {
         glGenRenderbuffers(1, &ms_color_);
         glGenRenderbuffers(1, &ms_depth_);
         glGenTextures(1, &color_tex_);
+        glGenFramebuffers(1, &hdr_fbo_);
+        glGenTextures(1, &hdr_tex_);
+        glGenFramebuffers(kBloomLevels, bloom_fbo_);
+        glGenTextures(kBloomLevels, bloom_tex_);
     }
+    auto target = [](unsigned fbo, unsigned tex, GLint format, int tw, int th) {
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, format, tw, th, 0, GL_RGB, GL_UNSIGNED_BYTE, nullptr);
+        for (GLenum p : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, p, GL_LINEAR);
+        for (GLenum p : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, p, GL_CLAMP_TO_EDGE);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) MIMEA_LOG_ERROR("viewport: framebuffer incomplete");
+    };
     glBindRenderbuffer(GL_RENDERBUFFER, ms_color_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_RGBA8, w, h);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_R11F_G11F_B10F, w, h);  // HDR in the 4 bytes RGBA8 takes
     glBindRenderbuffer(GL_RENDERBUFFER, ms_depth_);
     glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples_, GL_DEPTH_COMPONENT24, w, h);
     glBindFramebuffer(GL_FRAMEBUFFER, ms_fbo_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, ms_color_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, ms_depth_);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) MIMEA_LOG_ERROR("viewport: MSAA framebuffer incomplete");
-    glBindTexture(GL_TEXTURE_2D, color_tex_);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo_);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color_tex_, 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) MIMEA_LOG_ERROR("viewport: resolve framebuffer incomplete");
+    target(hdr_fbo_, hdr_tex_, GL_R11F_G11F_B10F, w, h);
+    target(fbo_, color_tex_, GL_RGBA8, w, h);
+    bloom_ready_ = false;  // its targets are made when something glows
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void GlViewport::draw_bloom(int w, int h) {
+    auto size = [&](int i, int full) { return std::max(1, full >> (i + 1)); };
+    if (!bloom_ready_) {
+        for (int i = 0; i < kBloomLevels; ++i) {
+            glBindTexture(GL_TEXTURE_2D, bloom_tex_[i]);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, size(i, w), size(i, h), 0, GL_RGB, GL_FLOAT, nullptr);
+            for (GLenum p : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, p, GL_LINEAR);
+            for (GLenum p : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, p, GL_CLAMP_TO_EDGE);
+            glBindFramebuffer(GL_FRAMEBUFFER, bloom_fbo_[i]);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, bloom_tex_[i], 0);
+        }
+        bloom_ready_ = true;
+    }
+    glUseProgram(bloom_prog_);
+    glUniform1i(glGetUniformLocation(bloom_prog_, "uSrc"), 0);
+    const GLint mode = glGetUniformLocation(bloom_prog_, "uMode");
+    auto pass = [&](unsigned src, int dst, int m) {
+        glBindFramebuffer(GL_FRAMEBUFFER, bloom_fbo_[dst]);
+        glViewport(0, 0, size(dst, w), size(dst, h));
+        glUniform1i(mode, m);
+        glBindTexture(GL_TEXTURE_2D, src);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    };
+    for (int i = 0; i < kBloomLevels; ++i) pass(i ? bloom_tex_[i - 1] : hdr_tex_, i, i ? 1 : 0);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    for (int i = kBloomLevels - 1; i > 0; --i) pass(bloom_tex_[i], i - 1, 2);
+    glDisable(GL_BLEND);
 }
 
 ImTextureID GlViewport::render(int w, int h, const ViewState& v, double time) {
@@ -491,7 +660,7 @@ ImTextureID GlViewport::render(int w, int h, const ViewState& v, double time) {
     glGetIntegerv(GL_VIEWPORT, prev_vp);
     glBindFramebuffer(GL_FRAMEBUFFER, ms_fbo_);
     glViewport(0, 0, w, h);
-    glClearColor(0.118f, 0.129f, 0.157f, 1.0f);
+    glClearColor(0.00908f, 0.01105f, 0.01701f, 1.0f);  // #1E2128, linear
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
     glDisable(GL_SCISSOR_TEST);
@@ -503,6 +672,7 @@ ImTextureID GlViewport::render(int w, int h, const ViewState& v, double time) {
     // Compare mode: one column per LOD, same camera, so differences are directly visible.
     const int columns = v.compare && !lods_.empty() ? int(lods_.size()) : 1;
     const int cw = w / columns;
+    bool glowing = false;
     for (int col = 0; col < columns; ++col) {
     glViewport(col * cw, 0, cw, h);
     const int lod_index = columns > 1 ? col : (lods_.empty() ? 0 : std::clamp(v.lod, 0, int(lods_.size()) - 1));
@@ -547,8 +717,13 @@ ImTextureID GlViewport::render(int w, int h, const ViewState& v, double time) {
         const float sun[3] = {0.40f, 0.80f, 0.45f};
         const float sl = std::sqrt(sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]);
         glUniform3f(glGetUniformLocation(prog_, "uSun"), sun[0] / sl, sun[1] / sl, sun[2] / sl);
-        glUniform1i(glGetUniformLocation(prog_, "uTex"), 0);
-        glActiveTexture(GL_TEXTURE0);
+        glUniform3fv(glGetUniformLocation(prog_, "uEye"), 1, eye);
+        const char* samplers[5] = {"uTex", "uNormalTex", "uRoughTex", "uGlowTex", "uHeightTex"};
+        for (int i = 0; i < 5; ++i) glUniform1i(glGetUniformLocation(prog_, samplers[i]), i);
+        const GLint loc_hn = glGetUniformLocation(prog_, "uHasNormal"), loc_hr = glGetUniformLocation(prog_, "uHasRough"),
+                    loc_hg = glGetUniformLocation(prog_, "uHasGlow"), loc_em = glGetUniformLocation(prog_, "uEmissive"),
+                    loc_tr = glGetUniformLocation(prog_, "uTrans"), loc_so = glGetUniformLocation(prog_, "uSolid"),
+                    loc_hm = glGetUniformLocation(prog_, "uHeight");
         const GLint loc_base = glGetUniformLocation(prog_, "uBase"), loc_has = glGetUniformLocation(prog_, "uHasTex"),
                     loc_alpha = glGetUniformLocation(prog_, "uAlphaTest"), loc_two = glGetUniformLocation(prog_, "uTwoSided"),
                     loc_flat = glGetUniformLocation(prog_, "uFlat"), loc_fc = glGetUniformLocation(prog_, "uFlatColor");
@@ -563,8 +738,17 @@ ImTextureID GlViewport::render(int w, int h, const ViewState& v, double time) {
                 glUniform1i(loc_alpha, d.alpha_mask ? 1 : 0);
                 glUniform1i(loc_two, d.two_sided ? 1 : 0);
                 glUniform1i(loc_flat, wire ? 1 : 0);
-                glUniform3f(loc_fc, 0.29f, 0.87f, 0.50f);
-                glBindTexture(GL_TEXTURE_2D, d.tex ? d.tex : white_tex_);
+                glUniform3f(loc_fc, 0.0656f, 0.736f, 0.2177f);
+                glUniform1i(loc_hn, d.normal ? 1 : 0);
+                glUniform1i(loc_hr, d.rough ? 1 : 0);
+                glUniform1i(loc_hg, d.glow ? 1 : 0);
+                glUniform3fv(loc_em, 1, d.emissive);
+                glUniform1f(loc_tr, d.translucency);
+                glUniform1i(loc_so, d.solid ? 1 : 0);
+                glUniform1f(loc_hm, d.height_m);
+                if (!wire && d.emissive[0] + d.emissive[1] + d.emissive[2] > 0) glowing = true;
+                const unsigned maps[5] = {d.tex, d.normal, d.rough, d.glow, d.height};
+                for (unsigned i = 0; i < 5; ++i) glActiveTexture(GL_TEXTURE0 + i), glBindTexture(GL_TEXTURE_2D, maps[i] ? maps[i] : white_tex_);
                 glBindVertexArray(d.vao);
                 glDrawElements(GL_TRIANGLES, d.count, GL_UNSIGNED_INT, nullptr);
                 glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
@@ -582,10 +766,26 @@ ImTextureID GlViewport::render(int w, int h, const ViewState& v, double time) {
         glDisable(GL_CULL_FACE);
     }
     }  // columns
-    glBindVertexArray(0);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, ms_fbo_);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo_);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, hdr_fbo_);
     glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glDisable(GL_DEPTH_TEST);
+    glBindVertexArray(grid_vao_);
+    glActiveTexture(GL_TEXTURE0);
+    const bool bloom = v.bloom && glowing;
+    if (bloom) draw_bloom(w, h);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo_);
+    glViewport(0, 0, w, h);
+    glUseProgram(post_prog_);
+    glUniform1i(glGetUniformLocation(post_prog_, "uSrc"), 0);
+    glUniform1i(glGetUniformLocation(post_prog_, "uBloomTex"), 1);
+    glUniform1f(glGetUniformLocation(post_prog_, "uBloom"), bloom ? 0.22f : 0.0f);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, bloom ? bloom_tex_[0] : white_tex_);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, hdr_tex_);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(0);
     glBindFramebuffer(GL_FRAMEBUFFER, GLuint(prev_fbo));
     glViewport(prev_vp[0], prev_vp[1], prev_vp[2], prev_vp[3]);
     glDisable(GL_DEPTH_TEST);

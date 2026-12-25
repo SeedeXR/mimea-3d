@@ -81,6 +81,14 @@ static void test_document(const fs::path& tmp) {
     Document e;
     CHECK(e.load(out.string(), err) && e.sp.height == 21 && e.header == d.header);
     CHECK(!d.save((tmp / "missing_dir/x.species").string(), err) && !err.empty());
+    // Comments below the header survive a save, above the line they were written for.
+    std::ofstream(tmp / "notes.species") << "# title\nname = notes\n# measured in the field\nheight = 7\nbark_texture = b.jpg  # mine\n";
+    CHECK(d.load((tmp / "notes.species").string(), err) && d.save((tmp / "notes2.species").string(), err));
+    std::ifstream f(tmp / "notes2.species");
+    std::stringstream ss;
+    ss << f.rdbuf();
+    CHECK(ss.str().rfind("# title\n", 0) == 0 && ss.str().find("# measured in the field\nheight = 7") != std::string::npos);
+    CHECK(ss.str().find("# mine\nbark_texture = b.jpg") != std::string::npos);
 }
 
 static void test_generator_and_export(const fs::path& tmp) {
@@ -200,6 +208,10 @@ static void test_projects_and_datasets(const fs::path& tmp) {
         CHECK(!app.exp.glb && app.exp.usda && app.exp.obj && app.exp.lods == 3);
         CHECK(same_file(fs::path(app.exp.out_dir).parent_path().string(), (tmp / "proj_moved").string()) &&
               fs::path(app.exp.out_dir).filename() == "exports");
+        CHECK(app.open((kRepo / "presets/oak.species").string()) && app.exp.glb && app.exp.lods == 4);  // back to the user's own settings
+        ExportSettings es;  // '#' is legal in folder names
+        parse_project("[project]\nexport_dir = /a/b #2  \nexport_lods = 2 # two\n", (tmp / "x.mimea").string(), es);
+        CHECK(fs::path(es.out_dir).filename() == "b #2" && es.lods == 2);
         CHECK(is_mimea_file("A.MIMEA") && is_mimea_file("b.species") && !is_mimea_file("c.txt"));
     }
     // Datasets: the folder itself, a parent with datasets/, a Hugging Face cache (hub, repo, snapshots).
@@ -289,6 +301,12 @@ static void test_download(const fs::path& tmp) {
         DatasetDownloader d;
         const auto p = run(d);
         CHECK(p.state == DatasetDownloader::State::Failed && p.error.find("expected 999") != std::string::npos && !fs::exists(dest / "traits/t.csv"));
+    }
+    {
+        std::ofstream(api / "traits.json") << R"([{"type":"file","size":8,"path":"traits/../../evil.csv"}])";
+        DatasetDownloader d;
+        const auto p = run(d);
+        CHECK(p.state == DatasetDownloader::State::Failed && p.error.find("unsafe path") != std::string::npos);
     }
     {
         // Listing failure is an error even though curl 8.14 exits 0 here (--retry + file://), and a stale

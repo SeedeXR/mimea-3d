@@ -2,6 +2,7 @@
 // A `[project]` section (Mimea Studio's .mimea project files) holds app settings: its keys are skipped here.
 // Keys, types and limits come from the parameter registry (params.cpp).
 #include <cctype>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -74,7 +75,10 @@ bool load_species(const std::string& path, Species& out, std::string& err) {
     std::ifstream f(path, std::ios::binary);
     if (!f) return err = "cannot open " + path, false;
     std::stringstream ss;
+    std::error_code ec;
+    if (std::filesystem::is_directory(path, ec)) return err = path + " is a folder, not a preset (use `mimea batch` for folders)", false;
     ss << f.rdbuf();
+    if (ss.str().find_first_not_of(" \t\r\n") == std::string::npos) return err = path + " is empty", false;
     if (!parse_species(ss.str(), out, err)) {
         err = path + ": " + err;
         MIMEA_LOG_WARN("%s", err.c_str());

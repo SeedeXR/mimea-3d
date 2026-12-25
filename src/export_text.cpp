@@ -20,6 +20,15 @@ File open(const std::string& path) {
     return File(f, &std::fclose);
 }
 
+// Buffered text can still fail to reach the disk when the file closes (disk full): check then, drop the partial file.
+bool finish(File& f, const std::string& path, std::string& err) {
+    FILE* o = f.release();
+    const bool wrote = !std::ferror(o);
+    if (std::fclose(o) == 0 && wrote) return true;
+    std::remove(path.c_str());
+    return err = "write failed: " + path, false;
+}
+
 // USD prim names: [A-Za-z_][A-Za-z0-9_]*
 std::string usd_name(const std::string& s) {
     std::string o;
@@ -103,10 +112,12 @@ bool write_usda(const Model& m, const std::string& path, std::string& err) {
         if (!used[mi]) continue;
         const Material& mt = m.materials[mi];
         const std::string n = usd_name(mt.name), base = "/" + root + "/Materials/" + n;
-        std::fprintf(o, "        def Material \"%s\"\n        {\n            token outputs:surface.connect = <%s/Surface.outputs:surface>\n\n"
-                        "            def Shader \"Surface\"\n            {\n                uniform token info:id = \"UsdPreviewSurface\"\n"
-                        "                float inputs:metallic = 0\n",
-                     n.c_str(), base.c_str());
+        const bool relief = mt.height_m > 0, glows = std::max({mt.emissive[0], mt.emissive[1], mt.emissive[2]}) > 0;
+        std::fprintf(o, "        def Material \"%s\"\n        {\n            token outputs:surface.connect = <%s/Surface.outputs:surface>\n", n.c_str(), base.c_str());
+        if (relief) std::fprintf(o, "            token outputs:displacement.connect = <%s/Surface.outputs:displacement>\n", base.c_str());
+        if (mt.translucency > 0) std::fprintf(o, "            custom float mimea:translucency = %g\n", double(mt.translucency));  // no UsdPreviewSurface input for it
+        std::fputs("\n            def Shader \"Surface\"\n            {\n                uniform token info:id = \"UsdPreviewSurface\"\n"
+                   "                float inputs:metallic = 0\n", o);
         if (mt.roughness_texture.empty()) std::fputs("                float inputs:roughness = 0.9\n", o);
         else std::fprintf(o, "                float inputs:roughness.connect = <%s/RoughTex.outputs:r>\n", base.c_str());
         if (mt.texture.empty()) {
@@ -118,30 +129,46 @@ bool write_usda(const Model& m, const std::string& path, std::string& err) {
         }
         if (!mt.normal_texture.empty())
             std::fprintf(o, "                normal3f inputs:normal.connect = <%s/NormalTex.outputs:rgb>\n", base.c_str());
+        if (glows && mt.emissive_texture.empty())
+            std::fprintf(o, "                color3f inputs:emissiveColor = (%g, %g, %g)\n", double(mt.emissive[0]), double(mt.emissive[1]), double(mt.emissive[2]));
+        else if (glows) std::fprintf(o, "                color3f inputs:emissiveColor.connect = <%s/GlowTex.outputs:rgb>\n", base.c_str());
+        if (relief) std::fprintf(o, "                float inputs:displacement.connect = <%s/HeightTex.outputs:r>\n                token outputs:displacement\n", base.c_str());
         std::fputs("                token outputs:surface\n            }\n", o);
-        if (!mt.roughness_texture.empty())
-            std::fprintf(o, "\n            def Shader \"RoughTex\"\n            {\n                uniform token info:id = \"UsdUVTexture\"\n"
-                            "                asset inputs:file = @%s@\n                token inputs:sourceColorSpace = \"raw\"\n"
-                            "                float2 inputs:st.connect = <%s/St.outputs:result>\n                float outputs:r\n            }\n",
-                         mt.roughness_texture.c_str(), base.c_str());
+        // One UsdUVTexture. Wrap is explicit: "useMetadata" falls back to black outside 0..1, and bark tiles.
+        bool any_tex = false;
+        auto uv_texture = [&](const char* prim, const std::string& file, const char* space, const char* scale_bias, const char* outputs) {
+            any_tex = true;
+            std::fprintf(o, "\n            def Shader \"%s\"\n            {\n                uniform token info:id = \"UsdUVTexture\"\n"
+                            "                asset inputs:file = @%s@\n                token inputs:sourceColorSpace = \"%s\"\n"
+                            "                token inputs:wrapS = \"repeat\"\n                token inputs:wrapT = \"repeat\"\n%s"
+                            "                float2 inputs:st.connect = <%s/St.outputs:result>\n%s            }\n",
+                         prim, file.c_str(), space, scale_bias, base.c_str(), outputs);
+        };
+        const char *kR = "                float outputs:r\n", *kRgb = "                float3 outputs:rgb\n";
+        auto scale = [](const float* c) {  // the material colour tints the texture
+            char b[96];
+            std::snprintf(b, sizeof b, "                float4 inputs:scale = (%g, %g, %g, 1)\n", double(c[0]), double(c[1]), double(c[2]));
+            return std::string(b);
+        };
+        if (!mt.texture.empty()) uv_texture("Tex", mt.texture, "sRGB", scale(mt.color).c_str(), "                float3 outputs:rgb\n                float outputs:a\n");
+        if (!mt.roughness_texture.empty()) uv_texture("RoughTex", mt.roughness_texture, "raw", "", kR);
         if (!mt.normal_texture.empty())  // [0,1] texels -> [-1,1] normals
-            std::fprintf(o, "\n            def Shader \"NormalTex\"\n            {\n                uniform token info:id = \"UsdUVTexture\"\n"
-                            "                asset inputs:file = @%s@\n                token inputs:sourceColorSpace = \"raw\"\n"
-                            "                float4 inputs:scale = (2, 2, 2, 1)\n                float4 inputs:bias = (-1, -1, -1, 0)\n"
-                            "                float2 inputs:st.connect = <%s/St.outputs:result>\n                float3 outputs:rgb\n            }\n",
-                         mt.normal_texture.c_str(), base.c_str());
-        if (!mt.texture.empty() || !mt.normal_texture.empty() || !mt.roughness_texture.empty())
+            uv_texture("NormalTex", mt.normal_texture, "raw",
+                       "                float4 inputs:scale = (2, 2, 2, 1)\n                float4 inputs:bias = (-1, -1, -1, 0)\n", kRgb);
+        if (glows && !mt.emissive_texture.empty()) uv_texture("GlowTex", mt.emissive_texture, "sRGB", scale(mt.emissive).c_str(), kRgb);
+        if (relief) {  // 0..1 -> metres around the mesh surface
+            char b[160];
+            const double h = double(mt.height_m);
+            std::snprintf(b, sizeof b, "                float4 inputs:scale = (%g, %g, %g, 1)\n                float4 inputs:bias = (%g, %g, %g, 0)\n", h, h, h, -h / 2, -h / 2, -h / 2);
+            uv_texture("HeightTex", mt.height_texture, "raw", b, kR);
+        }
+        if (any_tex)
             std::fprintf(o, "\n            def Shader \"St\"\n            {\n                uniform token info:id = \"UsdPrimvarReader_float2\"\n"
                             "                string inputs:varname = \"st\"\n                float2 outputs:result\n            }\n");
-        if (!mt.texture.empty())
-            std::fprintf(o, "\n            def Shader \"Tex\"\n            {\n                uniform token info:id = \"UsdUVTexture\"\n"
-                            "                asset inputs:file = @%s@\n                float2 inputs:st.connect = <%s/St.outputs:result>\n"
-                            "                float3 outputs:rgb\n                float outputs:a\n            }\n",
-                         mt.texture.c_str(), base.c_str());
         std::fputs("        }\n", o);
     }
     std::fputs("    }\n}\n", o);
-    return !std::ferror(o) || (err = "write failed: " + path, false);
+    return finish(f, path, err);
 }
 
 std::string wind_json(const Model::Wind& w) {
@@ -177,12 +204,19 @@ bool write_metadata(const Model& m, const std::string& path, std::string& err) {
     for (size_t i = 0; i < m.materials.size(); ++i) {
         if (!used[i]) continue;
         const Material& mt = m.materials[i];
-        char col[96];
-        std::snprintf(col, sizeof col, "[%.4g,%.4g,%.4g]", double(mt.color[0]), double(mt.color[1]), double(mt.color[2]));
-        mats += std::string(mats.empty() ? "" : ",") + "{\"name\":" + jstr(mt.name) + ",\"color\":" + col +
+        auto rgb = [](const float* c) {
+            char b[96];
+            std::snprintf(b, sizeof b, "[%.4g,%.4g,%.4g]", double(c[0]), double(c[1]), double(c[2]));
+            return std::string(b);
+        };
+        char extra[96];
+        std::snprintf(extra, sizeof extra, ",\"translucency\":%.4g,\"solid\":%s,\"height_m\":%.4g", double(mt.translucency),
+                      mt.solid ? "true" : "false", double(mt.height_m));
+        mats += std::string(mats.empty() ? "" : ",") + "{\"name\":" + jstr(mt.name) + ",\"color\":" + rgb(mt.color) +
                 ",\"alpha_mask\":" + (mt.alpha_mask ? "true" : "false") + ",\"double_sided\":" + (mt.double_sided ? "true" : "false") +
                 ",\"texture\":" + jstr(mt.texture) + ",\"normal_texture\":" + jstr(mt.normal_texture) +
-                ",\"roughness_texture\":" + jstr(mt.roughness_texture) + "}";
+                ",\"roughness_texture\":" + jstr(mt.roughness_texture) + extra + ",\"height_texture\":" + jstr(mt.height_texture) +
+                ",\"emissive\":" + rgb(mt.emissive) + ",\"emissive_texture\":" + jstr(mt.emissive_texture) + "}";
     }
     std::fprintf(o, "{\"name\":%s,\"generator\":\"mimea %s\",\"lod_screen_sizes\":[%s],\"wind\":%s,\"materials\":[%s]}\n",
                  jstr(m.name).c_str(), MIMEA_VERSION, sizes.c_str(), wind_json(m.wind).c_str(), mats.c_str());
@@ -203,8 +237,15 @@ bool write_obj(const Model& m, const std::string& path, std::string& err) {
             std::fprintf(f.get(), "newmtl %s\nKd %g %g %g\nKs 0 0 0\n", mt.name.c_str(), double(mt.color[0]), double(mt.color[1]), double(mt.color[2]));
             if (!mt.texture.empty()) std::fprintf(f.get(), "map_Kd %s\n", mt.texture.c_str());
             if (!mt.normal_texture.empty()) std::fprintf(f.get(), "norm %s\n", mt.normal_texture.c_str());
+            if (!mt.roughness_texture.empty()) std::fprintf(f.get(), "map_Pr %s\n", mt.roughness_texture.c_str());
+            if (std::max({mt.emissive[0], mt.emissive[1], mt.emissive[2]}) > 0) {
+                std::fprintf(f.get(), "Ke %g %g %g\n", double(mt.emissive[0]), double(mt.emissive[1]), double(mt.emissive[2]));
+                if (!mt.emissive_texture.empty()) std::fprintf(f.get(), "map_Ke %s\n", mt.emissive_texture.c_str());
+            }
+            if (mt.height_m > 0) std::fprintf(f.get(), "disp -mm %g %g %s\n", double(-mt.height_m / 2), double(mt.height_m), mt.height_texture.c_str());
             std::fputc('\n', f.get());
         }
+        if (!finish(f, stem + ".mtl", err)) return false;
     }
     for (size_t li = 0; li < m.lods.size(); ++li) {
         const std::string out = stem + "_LOD" + std::to_string(li) + ".obj";
@@ -224,7 +265,7 @@ bool write_obj(const Model& m, const std::string& path, std::string& err) {
             }
             base += part.vertex_count();
         }
-        if (std::ferror(o)) return err = "write failed: " + out, false;
+        if (!finish(f, out, err)) return false;
     }
     return true;
 }

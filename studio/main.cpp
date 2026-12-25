@@ -240,7 +240,7 @@ int main(int argc, char** argv) {
         app.set_config_dir(cfg);  // recent files, thumbnail cache, settings.ini
         // Datasets: --datasets, else the remembered folder, else auto-discovery (see find_datasets).
         const std::string found = datasets_dir.empty() ? find_datasets(app.setting("datasets_dir"), exe_dir) : datasets_dir;
-        if (!found.empty() && !app.set_datasets_dir(found, err)) MIMEA_LOG_WARN("%s", err.c_str());
+        if (!found.empty() && !app.set_datasets_dir(found, err, false)) MIMEA_LOG_WARN("%s", err.c_str());
         if (app.datasets.root.empty() && app.setting("datasets_prompt") != "off" && frames < 0) ui.show_datasets = true;
         if (float s = std::strtof(app.setting("ui_scale").c_str(), nullptr); s >= 0.75f && s <= 2.0f) ui.ui_scale = s, ImGui::GetStyle().FontScaleMain = s;
         if (const std::string b = app.setting("beaufort"); !b.empty()) app.view.beaufort = std::clamp(std::round(std::strtof(b.c_str(), nullptr)), 0.0f, 12.0f);
@@ -253,7 +253,8 @@ int main(int argc, char** argv) {
         // directory (often "/"), and installed app folders are read-only.
         app.exp.out_dir = (fs::path(home_dir()) / "Documents" / "Mimea" / "out").string();
         if (preset.empty()) preset = (fs::path(presets_dir) / "oak.species").string();
-        if (fs::exists(preset)) app.open(preset);
+        std::error_code ec;
+        if (fs::exists(preset, ec)) app.open(preset);
         double last = glfwGetTime();
         int frame = 0;
         while (true) {
@@ -268,7 +269,8 @@ int main(int argc, char** argv) {
                 }
             }
             // Idle: sleep on events (near-zero CPU). Animating (wind, generation, toasts, export): poll.
-            const bool animating = app.view.wind || app.busy() || ui.exporting || app.download.running() || !app.toasts.empty() || frames >= 0;
+            const bool hidden = glfwGetWindowAttrib(win, GLFW_ICONIFIED) != 0;
+            const bool animating = (app.view.wind && !hidden) || app.busy() || ui.exporting || app.download.running() || !app.toasts.empty() || frames >= 0;
             if (animating) glfwPollEvents();
             else glfwWaitEventsTimeout(0.5);
             for (const std::string& p : g_dropped)

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <map>
 
 #include "log.h"
 #include "mimea.h"
@@ -90,7 +91,17 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
     Builder b;
     std::string meshes, materials, images, textures;
     int tex_count = 0;
-    bool uses_transmission = false;
+    bool uses_transmission = false, uses_strength = false;
+    std::map<std::string, int> tex_index;  // each file is written once, however many slots use it
+    auto tex = [&](const std::string& file) {
+        const auto [it, fresh] = tex_index.try_emplace(file, tex_count);
+        if (fresh) {
+            images += std::string(tex_count ? "," : "") + "{\"uri\":\"" + esc(uri(file)) + "\"}";
+            textures += std::string(tex_count ? "," : "") + "{\"source\":" + std::to_string(tex_count) + "}";
+            ++tex_count;
+        }
+        return "{\"index\":" + std::to_string(it->second) + "}";
+    };
     // Only materials some part uses are written (no UNUSED_OBJECT); `remap` maps MaterialId -> glTF index.
     std::vector<int> remap(m.materials.size(), -1);
     int written = 0;
@@ -100,35 +111,32 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
         if (remap[i] < 0) continue;
         remap[i] = written++;
         const Material& mt = m.materials[i];
-        std::string pbr = "\"baseColorFactor\":[" + num(mt.color[0]) + "," + num(mt.color[1]) + "," +
-                          num(mt.color[2]) + ",1],\"metallicFactor\":0,\"roughnessFactor\":0.9";
-        if (!mt.texture.empty()) {
-            images += std::string(tex_count ? "," : "") + "{\"uri\":\"" + esc(uri(mt.texture)) + "\"}";
-            textures += std::string(tex_count ? "," : "") + "{\"source\":" + std::to_string(tex_count) + "}";
-            pbr += ",\"baseColorTexture\":{\"index\":" + std::to_string(tex_count++) + "}";
+        auto rgb = [](const float* c, float k) { return "[" + num(c[0] * k) + "," + num(c[1] * k) + "," + num(c[2] * k) + "]"; };
+        std::string pbr = "\"baseColorFactor\":[" + num(mt.color[0]) + "," + num(mt.color[1]) + "," + num(mt.color[2]) +
+                          ",1],\"metallicFactor\":0,\"roughnessFactor\":" + (mt.roughness_texture.empty() ? "0.9" : "1.0");
+        if (!mt.texture.empty()) pbr += ",\"baseColorTexture\":" + tex(mt.texture);
+        if (!mt.roughness_texture.empty()) pbr += ",\"metallicRoughnessTexture\":" + tex(mt.roughness_texture);  // G; metallic B x 0
+        std::string normal, ext, extras;
+        if (!mt.normal_texture.empty()) normal = ",\"normalTexture\":" + tex(mt.normal_texture);
+        const float glow = std::max({mt.emissive[0], mt.emissive[1], mt.emissive[2]});
+        if (glow > 0) {  // emissiveFactor is limited to 1: the rest goes into KHR_materials_emissive_strength
+            normal += ",\"emissiveFactor\":" + rgb(mt.emissive, 1.0f / std::max(1.0f, glow));
+            if (!mt.emissive_texture.empty()) normal += ",\"emissiveTexture\":" + tex(mt.emissive_texture);
+            if (glow > 1) ext += "\"KHR_materials_emissive_strength\":{\"emissiveStrength\":" + num(glow) + "}", uses_strength = true;
         }
-        if (!mt.roughness_texture.empty()) {  // glTF reads roughness from G, metallic from B (x metallicFactor 0)
-            images += std::string(tex_count ? "," : "") + "{\"uri\":\"" + esc(uri(mt.roughness_texture)) + "\"}";
-            textures += std::string(tex_count ? "," : "") + "{\"source\":" + std::to_string(tex_count) + "}";
-            pbr += ",\"metallicRoughnessTexture\":{\"index\":" + std::to_string(tex_count++) + "}";
-            pbr.replace(pbr.find("\"roughnessFactor\":0.9"), 21, "\"roughnessFactor\":1.0");
-        }
-        std::string normal;
-        if (!mt.normal_texture.empty()) {
-            images += std::string(tex_count ? "," : "") + "{\"uri\":\"" + esc(uri(mt.normal_texture)) + "\"}";
-            textures += std::string(tex_count ? "," : "") + "{\"source\":" + std::to_string(tex_count) + "}";
-            normal = ",\"normalTexture\":{\"index\":" + std::to_string(tex_count++) + "}";
-        }
-        std::string ext;
-        if (mt.translucency > 0) {  // leaves: diffuse light passes through, tinted by the leaf colour
-            ext = ",\"extensions\":{\"KHR_materials_diffuse_transmission\":{\"diffuseTransmissionFactor\":" + num(mt.translucency) +
-                  ",\"diffuseTransmissionColorFactor\":[" + num(std::min(1.0f, mt.color[0] * 1.2f)) + "," + num(std::min(1.0f, mt.color[1] * 1.2f)) +
-                  "," + num(std::min(1.0f, mt.color[2] * 1.2f)) + "]}}";
+        if (mt.translucency > 0) {  // light passing through a leaf takes the leaf's own colour, a little brighter
+            const float k = std::min(1.2f, 1.0f / std::max({1e-3f, mt.color[0], mt.color[1], mt.color[2]}));
+            ext += std::string(ext.empty() ? "" : ",") + "\"KHR_materials_diffuse_transmission\":{\"diffuseTransmissionFactor\":" + num(mt.translucency) +
+                   ",\"diffuseTransmissionColorFactor\":" + rgb(mt.color, k) +
+                   (mt.texture.empty() ? "" : ",\"diffuseTransmissionColorTexture\":" + tex(mt.texture)) + "}";
             uses_transmission = true;
         }
+        if (!ext.empty()) ext = ",\"extensions\":{" + ext + "}";
+        if (mt.height_m > 0)  // glTF has no height map: Mimea's importers read it from here
+            extras = ",\"extras\":{\"mimea_height_texture\":\"" + esc(uri(mt.height_texture)) + "\",\"mimea_height_m\":" + num(mt.height_m) + "}";
         materials += std::string(remap[i] ? "," : "") + "{\"name\":\"" + esc(mt.name) + "\",\"pbrMetallicRoughness\":{" +
                      pbr + "}" + normal + ",\"doubleSided\":" + (mt.double_sided ? "true" : "false") +
-                     (mt.alpha_mask ? ",\"alphaMode\":\"MASK\"" : "") + ext + "}";
+                     (mt.alpha_mask ? ",\"alphaMode\":\"MASK\"" : "") + ext + extras + "}";
     }
 
     std::string nodes = "{\"name\":\"" + esc(m.name) + "\",\"children\":[";
@@ -196,7 +204,9 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
                        "\"accessors\":[" + b.accessors + "],\"bufferViews\":[" + b.views + "],"
                        "\"buffers\":[{\"byteLength\":" + std::to_string(b.bin.size()) + "}]";
     if (tex_count) json += ",\"images\":[" + images + "],\"textures\":[" + textures + "]";
-    if (uses_transmission) json += ",\"extensionsUsed\":[\"KHR_materials_diffuse_transmission\"]";
+    if (uses_transmission || uses_strength)
+        json += std::string(",\"extensionsUsed\":[") + (uses_transmission ? "\"KHR_materials_diffuse_transmission\"" : "") +
+                (uses_transmission && uses_strength ? "," : "") + (uses_strength ? "\"KHR_materials_emissive_strength\"" : "") + "]";
     json += "}";
     while (json.size() % 4) json += ' ';
 
@@ -212,6 +222,7 @@ bool write_glb(const Model& m, const std::string& path, std::string& err) {
     u32(f, uint32_t(b.bin.size()));
     u32(f, 0x004E4942);  // "BIN\0"
     f.write(reinterpret_cast<const char*>(b.bin.data()), std::streamsize(b.bin.size()));
+    f.close();
     if (!f.good()) return err = "write failed: " + path, false;
     MIMEA_LOG_INFO("wrote %s (%zu bytes, %zu LODs)", path.c_str(), size_t(12 + 8 + json.size() + 8 + b.bin.size()), m.lods.size());
     return true;

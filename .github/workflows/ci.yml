@@ -41,7 +41,7 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ctest --test-dir build -C Release -j 4 --output-on-failure
       - name: FBX is in the binary
         shell: bash
         run: |
@@ -75,7 +75,7 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Test (core, CLI, verify harness, MCP, headless studio)
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ctest --test-dir build -C Release -j 4 --output-on-failure
       # Installers exactly as users get them (FBX off: the SDK is not downloadable in public CI).
       # macOS: Mimea.dmg; Windows: NSIS installer + zip; Linux: .deb + .tar.gz.
       - name: Package

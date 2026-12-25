@@ -14,7 +14,7 @@ Mandatory before writing any code. Takes ~5 minutes; skipping it is how stale as
 ```sh
 git status && git log --oneline -10          # once the repo is under git
 cmake -S . -B build && cmake --build build    # builds clean, no warnings
-ctest --test-dir build --output-on-failure    # all green before you start
+ctest --test-dir build -j 6 --output-on-failure    # all green before you start
 ./build/mimea --version                       # "fbx: yes" if the SDK is linked
 ```
 If a doc contradicts the code, trust the code, fix the doc, and note it in the handover.

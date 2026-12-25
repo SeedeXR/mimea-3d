@@ -6,7 +6,7 @@
 # level2 branches 300 -> 10 (stem budget)
 # leaf quality: leaves_per_stem 15 -> 4, leaf_size 0.12 -> 0.2324
 # no 4DownAngle for the leaves: Mimea default leaf_down_angle
-name = weeping_willow
+name = weeping_willow_wp
 seed = 1
 height = 15
 height_var = 5

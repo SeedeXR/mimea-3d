@@ -86,6 +86,10 @@ struct Species {
     float leaf_var_color[3] = {0.92f, 0.86f, 0.45f};
     float leaf_gloss = 0;      // 0 matte .. 1 glossy (roughness map)
     float leaf_translucency = 0.3f;  // light passing through leaves and petals (engines that support it)
+    float fruit_translucency = 0;    // light scattering inside fruit flesh (berries, grapes), 0..1
+    // Emission: glow_color x strength (1 = as bright as a white surface; above 1 blooms in HDR renderers).
+    float leaf_glow = 0, flower_glow = 0, fruit_glow = 0;
+    float glow_color[3] = {0.25f, 0.95f, 0.75f};
     int leaf_atlas_rotate = 0; // quarter turns of each atlas cell (sideways leaf sets, grass strips)
     // Seasons: deciduous plants colour and shed their leaves (autumn, or the dry season for African trees).
     int deciduous = 0;         // 1: season affects this plant
@@ -132,6 +136,13 @@ struct Species {
     float force_strength = 0;  // degrees per stem for a stem as thick as the trunk; thinner stems bend more
     float bark_tile = 1.0f;    // metres per bark texture repeat (0 = one wrap per stem, legacy)
     std::string bark_roughness; // optional roughness map for bark (relative path)
+    // Relief. bark_displace: depth of the bark height map in metres (0 = off, no height map written). Renderers use it
+    // for displacement or parallax; the mesh stays light. bark_noise: real geometry, lumps and flutes from 3D noise
+    // on thick stems (fraction of the radius), the same at every LOD.
+    float bark_displace = 0;
+    std::string bark_height;    // height map for photo bark (relative path); generated bark makes its own
+    float bark_noise = 0;
+    float bark_noise_size = 0.5f;  // size of the lumps, metres
     // Local-only bark photo (e.g. a licensed PlantFactory library linked under datasets/proprietary, never redistributed):
     // used when the file exists on this machine, otherwise bark_texture, otherwise generated bark (bark_gen).
     std::string bark_local, bark_local_normal;
@@ -163,7 +174,7 @@ struct Species {
 bool valid_name(std::string_view name);
 // Every texture path field of a species (relative to datasets/); rebase them all in one place.
 inline std::vector<std::string*> texture_paths(Species& s) {
-    return {&s.bark_texture, &s.leaf_texture, &s.flower_texture, &s.bark_normal, &s.bark_roughness, &s.bark_local, &s.bark_local_normal};
+    return {&s.bark_texture, &s.leaf_texture, &s.flower_texture, &s.bark_normal, &s.bark_roughness, &s.bark_height, &s.bark_local, &s.bark_local_normal};
 }
 
 // Parses the `key = value` preset format. Unknown keys are errors (typos must not pass silently).
@@ -238,6 +249,11 @@ struct Material {
     std::string normal_texture;  // tangent-space, OpenGL (+Y) convention
     std::string roughness_texture;  // greyscale roughness
     float translucency = 0;         // > 0: light passes through (leaves, petals); glTF KHR_materials_diffuse_transmission
+    bool solid = false;             // translucency means scattering inside a thick body (succulent, fruit), not a thin leaf
+    float emissive[3] = {0, 0, 0};  // linear, may exceed 1 (HDR); multiplied by emissive_texture when set
+    std::string emissive_texture = {};   // sRGB
+    std::string height_texture = {};     // greyscale relief: 0.5 = the mesh surface, black to white = height_m
+    float height_m = 0;
 };
 
 struct Image {
@@ -276,7 +292,7 @@ struct LeafTextures {
 };
 LeafTextures make_leaf_textures(const Species& sp, int cell);
 struct BarkTextures {
-    Image color, normal, roughness;
+    Image color, normal, roughness, height;
 };
 // Seamless procedural bark (bark_gen parameters). Cached.
 BarkTextures make_bark_textures(const Species& sp, int size);
@@ -288,11 +304,16 @@ Model build_model(const Species& sp, int lod_count, const std::string& texture_b
 // PNG/JPEG file -> RGBA8 (top row first). False when unreadable.
 bool read_image(const std::string& path, Image& out);
 
-// Orthographic side view of `mesh` (flat shaded, leaf cells cut to ellipses) framed exactly like
-// the billboard quads: x in [cx-w, cx+w], y in [ymin, ymax], from build_lod's billboard bounds.
-// Three views (one per crossed billboard quad, azimuth 0/60/120 degrees) in a 3:1 atlas of `size`-px cells.
-// normal_map (optional) receives the matching tangent-space normals (T = quad side, B = up, N = quad normal).
-Image bake_impostor(const Mesh& mesh, const Skeleton& sk, const Species& sp, int size, Image* normal_map = nullptr);
+// Unlit side views of `mesh` for the billboard LOD: base colour (sRGB, with leaf shade and AO) and alpha, from the
+// model's own textures where they can be read (Model::images, then texture_base), else flat colours.
+// Framed exactly like the billboard quads: x in [cx-w, cx+w], y in [ymin, ymax], from build_lod's billboard bounds.
+// Three views (one per crossed billboard, azimuth 0/60/120 degrees) in a 3:1 atlas of `size`-px cells.
+// normal_map receives tangent-space normals in the frame of billboard_normal(); glow (optional) emission / max strength.
+Image bake_impostor(const Mesh& mesh, const Skeleton& sk, const Species& sp, const Model& m, const std::string& texture_base, int size,
+                    Image* normal_map = nullptr, Image* glow = nullptr);
+// Vertex normal of a billboard side facing `n`: half toward the viewer, half up, so the baked normals of leaves
+// that face the viewer and of leaves that face the sky both fit in its tangent space.
+inline Vec3 billboard_normal(Vec3 n) { return normalize(n + Vec3{0, 1, 0}); }
 // Orthographic flat-shaded view of `mesh` ("eyes" for agents and CI). view_dir points from the plant to
 // the camera: front {0,0,1}, side {1,0,0}, top {0,1,0} (up = -Z), iso {1,0.8,1}. Framed to the mesh with
 // a 5% margin on an opaque `bg` background. No texture sampling; leaf cards use the impostor cut-outs.

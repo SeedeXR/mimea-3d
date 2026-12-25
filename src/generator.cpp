@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <filesystem>
 
+#include <stdexcept>
+
 #include "log.h"
 #include "mimea.h"
 
@@ -26,9 +28,16 @@ struct Grower {
     Rng rng;
     Skeleton& out;
 
+    // Branch counts multiply across levels: stop a runaway preset before it eats the memory. The largest shipped
+    // preset uses a small part of this. Callers report the exception (CLI error, studio message).
+    void check_size(size_t stems, size_t leaves) const {
+        if (out.stems.size() + stems > 100000 || out.leaves.size() + leaves > 1000000 || out.fruits.size() > 500000)
+            throw std::length_error("plant is too heavy (over 100,000 stems or 1,000,000 leaves): lower branches, leaves_per_stem or levels");
+    }
+
     // Point/direction/radius at parameter t along stem s.
     void sample(const Stem& s, float t, Vec3& p, Vec3& d, float& r) const {
-        float f = t * float(s.points.size() - 1);
+        const float f = std::clamp(t, 0.0f, 1.0f) * float(s.points.size() - 1);
         size_t i = std::min(size_t(f), s.points.size() - 2);
         float u = f - float(i);
         p = lerp(s.points[i], s.points[i + 1], u);
@@ -38,6 +47,7 @@ struct Grower {
 
     void grow(int level, Vec3 origin, Vec3 dir, float len, float r0, float attach_t = 0.5f, int parent = -1, float parent_t = 0) {
         const LevelParams& L = sp.level[level];
+        check_size(1, 0);
         Stem stem;
         stem.level = level;
         stem.parent = parent;
@@ -122,6 +132,7 @@ struct Grower {
         }
 
         if (level == sp.levels - 1 && sp.leaves_per_stem > 0 && sp.leaf_size > 0 && sp.leaf_arrangement != 2) {
+            check_size(0, size_t(sp.leaves_per_stem));
             const bool pinnate = sp.leaf_arrangement == 1;
             const int pairs = (sp.leaves_per_stem + 1) / 2;
             for (int k = 0; k < sp.leaves_per_stem; ++k) {
@@ -160,7 +171,9 @@ struct Grower {
             const Stem& s = out.stems[self];
             float slen = 0;
             for (size_t i = 1; i < s.points.size(); ++i) slen += length(s.points[i] - s.points[i - 1]);
-            const int n_seg = std::max(1, int(std::lround(slen / sp.leaf_size)));
+            const float want = std::max(1.0f, std::round(slen / sp.leaf_size));
+            check_size(0, size_t(std::min(want, 1e9f)));
+            const int n_seg = int(want);
             float twist = rng.uniform() * 2.0f * kPi;
             for (int k = 0; k < n_seg; ++k) {
                 const float u = float(k) / float(n_seg);
@@ -275,28 +288,51 @@ struct Grower {
     }
 };
 
-void grow_bounds(Skeleton& sk) {
+// Bounds of the mesh the billboard replaces (stem thickness, whole leaves, LOD leaf growth included).
+void set_bounds(Skeleton& sk, const Mesh& mesh) {
     Vec3 lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
-    auto add = [&](Vec3 p) {
-        lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
-        hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
-    };
-    for (const Stem& s : sk.stems)
-        for (Vec3 p : s.points) add(p);
-    for (const Leaf& l : sk.leaves) add(l.pos + l.dir * l.length);
-    for (const Fruit& f : sk.fruits) {
-        const float e = f.radius * f.elong;
-        add(f.pos - Vec3{e, e, e});
-        add(f.pos + Vec3{e, e, e});
-    }
+    bool finite = true;
+    for (const Part& part : mesh)
+        for (const Vec3& p : part.pos) {
+            finite = finite && std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z);
+            lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+            hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+        }
+    if (!finite || length(hi) > 1e5f || (lo.x <= hi.x && length(lo) > 1e5f)) throw std::length_error("plant is larger than 100 km: check height and length");
+    if (lo.x > hi.x) lo = hi = Vec3{0, 0, 0};  // nothing to draw
     sk.bmin = lo;
     sk.bmax = hi;
 }
 
 // collar: visual swelling over the first 8% of a branch where it joins its parent. Applied here, not in the
 // skeleton, so LOD culling and tip caps (which read the skeleton radii) are unaffected.
+// Smooth 3D value noise in [-1, 1], two octaves. Evaluated at rest positions, so every LOD gets the same lumps.
+float lump_noise(Vec3 p, uint64_t seed) {
+    float sum = 0;
+    for (int o = 0; o < 2; ++o) {
+        const float k = o ? 2.17f : 1.0f;
+        const float x = p.x * k, y = p.y * k, z = p.z * k, fx0 = std::floor(x), fy0 = std::floor(y), fz0 = std::floor(z);
+        auto s = [](float t) { return t * t * (3.0f - 2.0f * t); };
+        const float fx = s(x - fx0), fy = s(y - fy0), fz = s(z - fz0);
+        auto at = [&](int a, int b, int c) {
+            const int64_t ix = int64_t(fx0) + a, iy = int64_t(fy0) + b, iz = int64_t(fz0) + c;
+            return hash01(uint64_t(ix) * 73856093u ^ uint64_t(iy) * 19349663u ^ uint64_t(iz) * 83492791u ^ (seed + uint64_t(o) * 7919u));
+        };
+        float v = 0;
+        for (int c = 0; c < 8; ++c)
+            v += at(c & 1, (c >> 1) & 1, c >> 2) * (c & 1 ? fx : 1 - fx) * ((c >> 1) & 1 ? fy : 1 - fy) * (c >> 2 ? fz : 1 - fz);
+        sum += (v * 2.0f - 1.0f) * (o ? 0.35f : 0.65f);
+    }
+    return sum;
+}
+
+struct Lumps {  // Species::bark_noise; full strength on stems thicker than `full` metres of radius, none below `none`
+    float amount = 0, size = 1, none = 0, full = 1;
+    uint64_t seed = 0;
+};
+
 void add_tube(Part& part, const Stem& s, int radial, int stride, int ribs, float rib_depth, float tile, float w0, float w1, float phase,
-              float collar = 0) {
+              float collar = 0, const Lumps& lumps = {}) {
     std::vector<size_t> keep;
     for (size_t i = 0; i < s.points.size(); i += size_t(stride)) keep.push_back(i);
     if (keep.back() != s.points.size() - 1) keep.push_back(s.points.size() - 1);
@@ -330,7 +366,18 @@ void add_tube(Part& part, const Stem& s, int radial, int stride, int ribs, float
             }
             const float u = total > 0 ? arc / total : 1.0f;
             const float cf = collar > 0 && u < 0.08f ? 1.0f + collar * (1.0f - u / 0.08f) * (1.0f - u / 0.08f) : 1.0f;
-            Vec3 q = s.points[i] + n * (s.radius[i] * rf * cf);
+            const float r = s.radius[i] * rf * cf;
+            Vec3 q = s.points[i] + n * r;
+            const float la = lumps.amount * std::clamp((s.radius[i] - lumps.none) / std::max(1e-6f, lumps.full - lumps.none), 0.0f, 1.0f);
+            if (la > 0) {  // push out by d(q), tilt the normal by the surface gradient of d
+                const float e = 0.05f, inv = 1.0f / lumps.size;
+                const Vec3 c = q * inv;
+                const float d0 = lump_noise(c, lumps.seed);
+                const Vec3 grad = Vec3{lump_noise(c + Vec3{e, 0, 0}, lumps.seed) - d0, lump_noise(c + Vec3{0, e, 0}, lumps.seed) - d0,
+                                       lump_noise(c + Vec3{0, 0, e}, lumps.seed) - d0} * (la * r * inv / e);
+                nn = normalize(nn - (grad - nn * dot(grad, nn)), nn);
+                q = q + n * (la * r * d0);
+            }
             q.y = std::max(q.y, 0.0f);  // tilted bases and creeping runners rest on the ground (flat underside)
             part.pos.push_back(q);
             part.nrm.push_back(nn);
@@ -634,7 +681,6 @@ Skeleton generate(const Species& sp) {
         for (Leaf& l : sk.leaves) l.pos = l.pos + up;
         for (Fruit& f : sk.fruits) f.pos = f.pos + up;
     }
-    grow_bounds(sk);
     return sk;
 }
 
@@ -656,28 +702,36 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
     Mesh mesh(kMaterialCount);
     for (int m = 0; m < kMaterialCount; ++m) mesh[size_t(m)].material = m;
 
-    if (lod.billboard) {  // three crossed quads spanning the bounds, textured by an impostor atlas
+    if (lod.billboard) {  // three crossed billboards spanning the bounds, textured by an impostor atlas
         float w = 0.5f * std::max(sk.bmax.x - sk.bmin.x, sk.bmax.z - sk.bmin.z);
         Vec3 o{0.5f * (sk.bmin.x + sk.bmax.x), sk.bmin.y, 0.5f * (sk.bmin.z + sk.bmax.z)};
         Vec3 up{0, sk.bmax.y - sk.bmin.y, 0};
         for (int i = 0; i < 3; ++i) {
             float a = kPi * float(i) / 3.0f;
             Vec3 side{std::cos(a) * w, 0, std::sin(a) * w};
-            // Up-biased normals: crossed quads light evenly instead of one side going black.
-            add_quad(mesh[kImpostor], o, side, up, normalize(normalize(cross(side, up)) * 0.3f + Vec3{0, 1, 0}),
-                     float(i) / 3.0f, 0.0f, float(i + 1) / 3.0f, 1.0f);  // its own view in the 3:1 impostor atlas
+            // One quad per side, both with the view baked for this azimuth. The back quad's frame is the mirror image
+            // of the front's, so its baked normals face the viewer behind the card and still point up (flipping one
+            // double-sided quad would light the tree from below). The sides sit a hair apart: no z-fighting.
+            const Vec3 n = normalize(cross(side, up));
+            const float gap = 5e-4f * std::max(w, up.y);
+            const float u0 = float(i) / 3.0f, u1 = float(i + 1) / 3.0f;
+            add_quad(mesh[kImpostor], o + n * gap, side, up, billboard_normal(n), u0, 0.0f, u1, 1.0f);
+            add_quad(mesh[kImpostor], o - n * gap, -side, up, billboard_normal(-n), u1, 0.0f, u0, 1.0f);
         }
         fill_wind(mesh[kImpostor], 0.0f, 0.0f);  // the trunk bend (height) moves the whole card
     } else {
         const float rmax = std::max(sp.base_radius, 1e-4f);
         const WindTree wt(sk);
         for (const Stem& s : sk.stems) {
-            if (s.radius[0] < lod.min_radius * rmax) continue;
+            // Without leaves the twigs are the crown (dead and winter trees): keep them longer.
+            if (s.radius[0] < lod.min_radius * rmax * (sk.leaves.empty() ? 0.35f : 1.0f)) continue;
             int radial = std::clamp(int(std::lround(float(lod.radial_max) * std::sqrt(s.radius[0] / rmax))), lod.radial_min, lod.radial_max);
             if (sp.ribs > 0) radial = std::max(radial, std::min(64, sp.ribs * (lod.radial_max >= 8 ? 4 : 2)));
+            if (sp.bark_noise > 0 && lod.radial_max >= 8 && s.radius[0] > 0.3f * rmax) radial *= 2;  // room for the lumps
             const int si = int(&s - sk.stems.data());
             add_tube(mesh[kBark], s, radial, lod.axial_stride, sp.ribs, sp.rib_depth, sp.bark_tile,
-                     wt.weight(si, 0.0f), wt.weight(si, 1.0f), wt.stem_phase(si, 0.0f), sp.collar);
+                     wt.weight(si, 0.0f), wt.weight(si, 1.0f), wt.stem_phase(si, 0.0f), sp.collar,
+                     Lumps{sp.bark_noise, sp.bark_noise_size, 0.1f * rmax, 0.35f * rmax, sp.seed});
         }
         Vec3 crown{0, 0, 0};  // leaf centroid: centre for rounded canopy normals
         for (const Leaf& l : sk.leaves) crown = crown + l.pos;
@@ -688,13 +742,34 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
         const float floor_count = lod.leaf_segment_div >= 8 ? 4.0f : 8.0f;
         const float keep = std::max(lod.leaf_keep, std::min(1.0f, floor_count / float(std::max<size_t>(1, n_leaves))));
         const float grow = keep > 0 ? 1.0f / std::sqrt(keep) : 1.0f;  // keep coverage
+        float plant_h = 0;
+        for (const Stem& s : sk.stems)
+            for (const Vec3& p : s.points) plant_h = std::max(plant_h, p.y);
+        // The leaves reaching furthest up and to each side stay in every LOD, so thinning never shrinks the outline.
+        size_t outer[5] = {0, 0, 0, 0, 0};
+        float reach[5] = {-1e30f, -1e30f, -1e30f, -1e30f, -1e30f};
+        for (size_t i = 0; i < sk.leaves.size(); ++i) {
+            const Leaf& l = sk.leaves[i];
+            const Vec3 tip = l.pos + l.dir * l.length;
+            plant_h = std::max(plant_h, tip.y);
+            const float d[5] = {tip.y, tip.x, -tip.x, tip.z, -tip.z};
+            for (size_t k = 0; k < 5; ++k)
+                if (l.kind == 0 && d[k] > reach[k]) reach[k] = d[k], outer[k] = i;
+        }
         for (size_t i = 0; i < sk.leaves.size(); ++i) {
             // Nested subsets (LOD2 leaves are in LOD1). Petals are always kept: a flower is all or nothing.
-            if (sk.leaves[i].kind == 0 && hash01(i) >= keep) continue;
+            if (sk.leaves[i].kind == 0 && hash01(i) >= keep && std::find(outer, outer + 5, i) == outer + 5) continue;
             // Seasons: leaves start falling past mid-autumn (up to 85% gone); a fixed subset, so LODs stay nested.
             if (sk.leaves[i].kind == 0 && sp.deciduous && sp.season > 0.45f && hash01(i * 7919u + 3u) < 0.85f * (sp.season - 0.45f) / 0.55f) continue;
             const Leaf& l = sk.leaves[i];
-            float len = l.kind == 0 ? l.length * grow : l.length;
+            // Fewer leaves are drawn larger to keep the crown's coverage, but a leaf as long as the plant (grass, sisal,
+            // fronds) must not get longer, or the plant grows when the LOD switches: past 8% of its height, only wider.
+            float len = l.length, aspect = sp.leaf_aspect;
+            if (l.kind == 0 && grow > 1) {
+                const float lg = std::min(grow, 1.0f + 0.08f * plant_h / std::max(1e-6f, l.length));
+                const float wg = std::min(grow * grow / lg, std::max(grow, 3.0f));
+                len *= lg, aspect *= wg / lg;
+            }
             const int segs = std::max(1, sp.leaf_segments / std::max(1, lod.leaf_segment_div));
             if (l.kind == 1) {  // petal: ellipse outline, whole flower texture
                 const size_t first = mesh[kFlower].pos.size();
@@ -719,11 +794,11 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
                 form.wave = sp.leaf_wave, form.waves = sp.leaf_waves;
                 lsegs = std::max(segs, std::min(4 * sp.leaf_waves, 24));
             }
-            add_leaf(lp, l, len, sp.leaf_aspect, lsegs, sp.leaf_bend, sp.leaf_shape, sp.leaf_thickness, u0, v0, u0 + cu, v0 + cv, form);
+            add_leaf(lp, l, len, aspect, lsegs, sp.leaf_bend, sp.leaf_shape, sp.leaf_thickness, u0, v0, u0 + cu, v0 + cv, form);
             if (sp.leaf_cross && sp.leaf_thickness <= 0) {  // second card at 90 degrees around the leaf axis
                 Leaf l2 = l;
                 l2.normal = normalize(cross(l.dir, l.normal), l.normal);
-                add_leaf(lp, l2, len, sp.leaf_aspect, lsegs, sp.leaf_bend, sp.leaf_shape, 0, u0, v0, u0 + cu, v0 + cv, form);
+                add_leaf(lp, l2, len, aspect, lsegs, sp.leaf_bend, sp.leaf_shape, 0, u0, v0, u0 + cu, v0 + cv, form);
             }
             if (sp.leaf_atlas_rotate & 3) {  // rotate the cell's texture (quarter turns) for sideways leaf sets
                 for (size_t v = first; v < lp.pos.size(); ++v) {
@@ -803,6 +878,16 @@ Mesh build_lod(const Skeleton& sk, const Species& sp, const LodSettings& lod) {
             }
         }
     }
+    // Leaf tips, petal ends and fruit poles collapse one side of a quad: drop those empty triangles (10-20% of a mesh).
+    for (Part& p : mesh) {
+        auto same = [&](uint32_t a, uint32_t b) { const Vec3 d = p.pos[a] - p.pos[b]; return dot(d, d) < 1e-12f; };  // a micron
+        size_t w = 0;
+        for (size_t i = 0; i < p.idx.size(); i += 3) {
+            const uint32_t a = p.idx[i], b = p.idx[i + 1], c = p.idx[i + 2];
+            if (!same(a, b) && !same(b, c) && !same(c, a)) p.idx[w++] = a, p.idx[w++] = b, p.idx[w++] = c;
+        }
+        p.idx.resize(w);
+    }
     mesh.erase(std::remove_if(mesh.begin(), mesh.end(), [](const Part& p) { return p.idx.empty(); }), mesh.end());
     for (Part& p : mesh) p.uv3.resize(2 * p.pos.size(), 0.0f);  // wood, fruit, impostor: no flutter
     return mesh;
@@ -834,7 +919,6 @@ Image autumn_recolor(const Image& src, const Species& sp) {
 }
 }  // namespace
 
-// Per-plant wind response (Model::Wind). Sources and calibration: integrations/WIND.md.
 // Per-plant wind response (Model::Wind). Sources and calibration: integrations/WIND.md.
 static Model::Wind wind_response(const Species& sp, const Mesh& lod0) {
     Model::Wind w;
@@ -893,12 +977,16 @@ Model build_model(const Species& sp, int lod_count, const std::string& texture_b
     m.materials[kBark].normal_texture = sp.bark_normal;
     m.materials[kLeaf].translucency = m.materials[kLeafBack].translucency = m.materials[kFlower].translucency = sp.leaf_translucency;
     m.materials[kBark].roughness_texture = sp.bark_roughness;
+    m.materials[kFruit].translucency = sp.fruit_translucency, m.materials[kFruit].solid = true;
+    m.materials[kLeaf].solid = sp.leaf_thickness > 0;
+    if (sp.bark_displace > 0 && !sp.bark_height.empty()) m.materials[kBark].height_texture = sp.bark_height, m.materials[kBark].height_m = sp.bark_displace;
     for (Material& mt : m.materials)  // glTF/OBJ multiply texture by colour: textures are untinted unless asked
         if (!mt.texture.empty()) mt.color[0] = mt.color[1] = mt.color[2] = 1.0f;
     for (int c = 0; c < 3; ++c) {
         if (!sp.leaf_texture.empty()) m.materials[kLeaf].color[c] = sp.leaf_tint[c];
         if (!sp.bark_texture.empty()) m.materials[kBark].color[c] = sp.bark_tint[c];
     }
+    const int leaf_cell = std::min(512, 4096 / std::max({1, sp.leaf_atlas_cols, sp.leaf_atlas_rows}));  // atlases stay within 4096 px
     bool recolored = false;
     if (sp.deciduous && sp.season > 0 && !sp.leaf_gen && !sp.leaf_texture.empty() && !texture_base.empty()) {
         Image src;
@@ -919,9 +1007,13 @@ Model build_model(const Species& sp, int lod_count, const std::string& texture_b
         }
     }
     m.lod_settings = default_lods(lod_count);
-    const Skeleton sk = generate(sp);
+    Skeleton sk = generate(sp);
     MIMEA_LOG_DEBUG("%s: skeleton %zu stems, %zu leaves, %zu fruits", sp.name.c_str(), sk.stems.size(), sk.leaves.size(), sk.fruits.size());
-    for (const LodSettings& l : m.lod_settings) m.lods.push_back(build_lod(sk, sp, l));
+    for (const LodSettings& l : m.lod_settings) {
+        if (l.billboard) set_bounds(sk, m.lods[std::min<size_t>(1, m.lods.size() - 1)]);  // LOD1 is what the billboard shows
+        m.lods.push_back(build_lod(sk, sp, l));
+    }
+    if (!m.lod_settings.back().billboard) set_bounds(sk, m.lods.front());  // rejects non-finite and absurd sizes
     // bark_gen with a bark_texture: the photo wins when it exists on this machine (e.g. a local-only
     // PlantFactory library linked under datasets/proprietary), the generated bark is the fallback.
     auto present = [&](const std::string& rel) {
@@ -932,6 +1024,7 @@ Model build_model(const Species& sp, int lod_count, const std::string& texture_b
     if (present(sp.bark_local)) {  // local-only photo wins (its own normal map; no roughness map)
         Material& bm = m.materials[kBark];
         bm.texture = sp.bark_local, bm.normal_texture = sp.bark_local_normal, bm.roughness_texture.clear();
+        bm.height_texture.clear(), bm.height_m = 0;  // the height map belongs to the other photo
         for (int c = 0; c < 3; ++c) bm.color[c] = sp.bark_tint[c];
         use_gen_bark = false;
     }
@@ -943,9 +1036,14 @@ Model build_model(const Species& sp, int lod_count, const std::string& texture_b
         m.images.push_back({bm.texture, std::move(b.color)});
         m.images.push_back({bm.normal_texture, std::move(b.normal)});
         m.images.push_back({bm.roughness_texture, std::move(b.roughness)});
+        bm.height_texture.clear(), bm.height_m = 0;
+        if (sp.bark_displace > 0) {
+            bm.height_texture = sp.name + "_bark_height.png", bm.height_m = sp.bark_displace;
+            m.images.push_back({bm.height_texture, std::move(b.height)});
+        }
     }
     if (sp.leaf_gen) {  // procedural leaf atlas replaces leaf_texture; files are written next to the model
-        LeafTextures t = make_leaf_textures(sp, 512);
+        LeafTextures t = make_leaf_textures(sp, leaf_cell);
         Material& lm = m.materials[kLeaf];
         lm.texture = sp.name + "_leaf.png", lm.normal_texture = sp.name + "_leaf_normal.png";
         lm.alpha_mask = true;
@@ -974,18 +1072,39 @@ Model build_model(const Species& sp, int lod_count, const std::string& texture_b
                 sb.leaf_var_color[c] = sp.leaf_var_color[c] + (sp.leaf_back_color[c] * 0.55f - sp.leaf_var_color[c]) * k;
                 sb.leaf_vein_color[c] = sp.leaf_vein_color[c] + (std::min(1.0f, sp.leaf_back_color[c] * 1.25f) - sp.leaf_vein_color[c]) * k;
             }
-            LeafTextures bt = make_leaf_textures(sb, 512);
+            LeafTextures bt = make_leaf_textures(sb, leaf_cell);
             back.texture = sp.name + "_leaf_back.png";
             for (int c = 0; c < 3; ++c) back.color[c] = sp.leaf_tint[c];
             m.images.push_back({back.texture, std::move(bt.color)});
         }
     }
+    if (sp.bark_displace > 0 && m.materials[kBark].height_m <= 0)
+        MIMEA_LOG_WARN("%s: bark_displace needs a height map for this bark photo (bark_height); relief is off", sp.name.c_str());
+    // Emission keeps the detail of the colour map (veins, petals) by multiplying with it.
+    const std::pair<int, float> glows[] = {{kLeaf, sp.leaf_glow}, {kLeafBack, sp.leaf_glow}, {kFlower, sp.flower_glow},
+                                           {kFlowerDisc, sp.flower_glow}, {kFruit, sp.fruit_glow}};
+    float glow_max = 0;
+    for (const auto& [id, k] : glows) {
+        if (k <= 0) continue;
+        for (int c = 0; c < 3; ++c) m.materials[size_t(id)].emissive[c] = std::clamp(sp.glow_color[c], 0.0f, 1.0f) * k;
+        m.materials[size_t(id)].emissive_texture = m.materials[size_t(id)].texture;
+        for (const Part& p : m.lods[0]) if (p.material == id) glow_max = std::max(glow_max, k);
+    }
     if (m.lod_settings.back().billboard) {
         Species isp = sp;  // the billboard shows the season's colour too
         if (sp.deciduous && sp.season > 0)
             for (int c = 0; c < 3; ++c) isp.leaf_color[c] += (sp.autumn_color[c] - sp.leaf_color[c]) * std::min(1.0f, sp.season * 1.2f);
-        Image inrm;
-        m.impostor = bake_impostor(m.lods.size() > 1 ? m.lods[1] : m.lods[0], sk, isp, std::clamp(sp.impostor_size, 32, 4096), &inrm);
+        Image inrm, iglow;
+        m.impostor = bake_impostor(m.lods.size() > 1 ? m.lods[1] : m.lods[0], sk, isp, m, texture_base, std::clamp(sp.impostor_size, 32, 2048),
+                                   &inrm, glow_max > 0 ? &iglow : nullptr);
+        if (glow_max > 0) {
+            m.materials[kImpostor].emissive_texture = sp.name + "_impostor_glow.png";
+            for (float& c : m.materials[kImpostor].emissive) c = glow_max;
+            m.images.push_back({m.materials[kImpostor].emissive_texture, std::move(iglow)});
+        }
+        m.materials[kImpostor].double_sided = false;  // each side has its own quad
+        for (const Part& p : m.lods[0])
+            if (p.material == kLeaf) m.materials[kImpostor].translucency = m.materials[kLeaf].solid ? 0.0f : sp.leaf_translucency;
         m.materials[kImpostor].normal_texture = sp.name + "_impostor_normal.png";
         m.images.push_back({m.materials[kImpostor].normal_texture, std::move(inrm)});
         m.materials[kImpostor].texture = sp.name + "_impostor.png";  // written next to the model

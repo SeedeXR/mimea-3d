@@ -102,14 +102,21 @@ TOOLS = [
 ]
 
 
+def preset_folders():
+    """"" (core presets), then every sub-folder: catalog, marine, weber_penn."""
+    return [""] + sorted(d.name for d in os.scandir(PRESETS) if d.is_dir())
+
+
 def preset_path(p):
     if re.fullmatch(r"[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)?", p):  # "oak" or "catalog/english_oak_lone"
         p = os.path.join(PRESETS, p + ".species")
         if not os.path.isfile(p) and "/" not in p[len(PRESETS) + 1:]:
-            alt = os.path.join(PRESETS, "catalog", os.path.basename(p))
-            p = alt if os.path.isfile(alt) else p
+            alts = [os.path.join(PRESETS, d, os.path.basename(p)) for d in preset_folders()[1:]]
+            p = next((alt for alt in alts if os.path.isfile(alt)), p)
     if not os.path.isfile(p):
         raise ValueError(f"preset not found: {p}")
+    if not os.path.realpath(p).endswith((".species", ".mimea")):
+        raise ValueError("a preset is a .species or .mimea file")
     return p
 
 
@@ -118,7 +125,7 @@ def with_overrides(text, overrides):
     'levelN.key' entries are appended under their section. Last value wins in the parser."""
     glob, levels = [], {}
     for k, v in overrides.items():
-        if not re.fullmatch(r"(level[0-3]\.)?[a-z_]+", k) or "\n" in str(v):
+        if not re.fullmatch(r"(level[0-3]\.)?[a-z_][a-z_0-9]*", k) or "\n" in str(v):
             raise ValueError(f"bad override: {k}")
         if "." in k:
             sec, key = k.split(".")
@@ -136,7 +143,7 @@ def with_overrides(text, overrides):
 def call(name, a):
     if name == "list_presets":
         items = []
-        for d in ("", "catalog"):  # core presets, then one per PlantCatalog entry
+        for d in preset_folders():
             for f in sorted(os.listdir(os.path.join(PRESETS, d))):
                 if f.endswith(".species"):
                     with open(os.path.join(PRESETS, d, f), encoding="utf-8") as fh:
@@ -243,18 +250,20 @@ def inspect_glb(path):
 
 
 def handle(msg):
+    if not isinstance(msg, dict):
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request: expected an object"}}
     method, mid = msg.get("method"), msg.get("id")
     if mid is None:  # notification (e.g. notifications/initialized): no reply
         return None
     if method == "initialize":
-        result = {"protocolVersion": msg.get("params", {}).get("protocolVersion", "2025-06-18"),
+        result = {"protocolVersion": (msg.get("params") or {}).get("protocolVersion", "2025-06-18"),
                   "capabilities": {"tools": {}}, "serverInfo": {"name": "mimea", "version": VERSION}}
     elif method == "ping":
         result = {}
     elif method == "tools/list":
         result = {"tools": TOOLS}
     elif method == "tools/call":
-        p = msg.get("params", {})
+        p = msg.get("params") or {}
         try:
             out = call(p.get("name"), p.get("arguments") or {})
             content = out if isinstance(out, list) else [{"type": "text", "text": out}]
@@ -274,6 +283,8 @@ def main():
             reply = handle(json.loads(line))
         except json.JSONDecodeError as e:
             reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(e)}}
+        except Exception as e:  # one bad message must not stop the server
+            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": f"internal error: {e}"}}
         if reply is not None:
             sys.stdout.write(json.dumps(reply) + "\n")
             sys.stdout.flush()

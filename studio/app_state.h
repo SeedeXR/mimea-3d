@@ -55,6 +55,7 @@ public:
     mimea::Species sp;
     std::string path;                 // empty = untitled
     std::vector<std::string> header;  // comment lines kept on save
+    std::map<std::string, std::vector<std::string>> comments;  // later comments, by the line they belong to
     bool dirty = false;
 
     Document();
@@ -136,6 +137,7 @@ struct ExportResult {
     bool ok = false;
     std::string error;
     std::vector<std::pair<std::string, uintmax_t>> files;  // path, bytes
+    std::vector<std::string> missing;                       // textures the preset names but the datasets folder lacks
     double ms = 0;
 };
 // Rebuilds the model with texture paths rewritten relative to out_dir, writes the impostor PNG and every
@@ -216,6 +218,7 @@ struct ViewState {
     float target[3] = {0, 5, 0};
     int lod = 0;
     bool auto_lod = false, wireframe = false, wind = true, grid = true, show_impostor_bounds = false;
+    bool bloom = true;     // glow around emissive parts (costs nothing when nothing glows)
     bool compare = false;  // all LODs side by side
     float beaufort = 4.0f;      // wind force 0..12 (air plants)
     float wind_dir_deg = 0.0f;  // flow direction in the ground plane, from +X toward +Z
@@ -237,7 +240,7 @@ struct App {
     Document doc;
     LogBuffer log;
     Generator gen;
-    ExportSettings exp;
+    ExportSettings exp, own_exp;  // current; the user's own while a project's settings are active
     Budget budget;
     ViewState view;
     std::shared_ptr<const mimea::Model> model;
@@ -256,6 +259,7 @@ struct App {
 
     bool open(const std::string& path);  // loads and regenerates; toasts on error
     bool save(const std::string& path);
+    void new_document();
     void edited(const std::string& key, double now);  // after any parameter change
     void undo(double now);
     void redo(double now);
@@ -272,8 +276,8 @@ struct App {
         return it == settings.end() ? std::string() : it->second;
     }
     // Points the app at a datasets folder (resolved with datasets_root) and remembers it. False + err when
-    // the folder has no textures/.
-    bool set_datasets_dir(const std::string& picked, std::string& err);
+    // the folder has no textures/. remember = false: use it for this session only.
+    bool set_datasets_dir(const std::string& picked, std::string& err, bool remember = true);
     bool busy() const { return gen.busy() || regen_at >= 0; }
 
 private:

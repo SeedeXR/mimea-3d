@@ -41,11 +41,18 @@ def main():
             "path": os.path.join(out, "oak.glb")}}},
         {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "generate_plant", "arguments": {
             "preset": "palm", "lods": 2, "out_dir": os.path.join(out, ODD_DIR)}}},
+        {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "list_presets", "arguments": {"filter": "sugar_kelp"}}},
+        {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "get_preset", "arguments": {"preset": os.path.abspath(__file__)}}},
+        {"jsonrpc": "2.0", "id": 16, "method": "initialize", "params": None},
+        {"jsonrpc": "2.0", "id": 17, "method": "tools/call", "params": {"name": "generate_plant", "arguments": {
+            "preset": "sugar_kelp", "lods": 1, "out_dir": out, "overrides": {"bark_color2": "0.1 0.2 0.1", "leaf_glow": 2}}}},
+        [],  # not a request object: an error reply, and the server keeps running
+        {"jsonrpc": "2.0", "id": 18, "method": "ping"},
     ]
     p = subprocess.run([sys.executable, "-I", SERVER], input="\n".join(json.dumps(r) for r in reqs) + "\n",
                        capture_output=True, text=True, timeout=120, env=dict(os.environ, **({"MIMEA_BIN": sys.argv[1]} if len(sys.argv) > 1 else {})))
     replies = {r["id"]: r for r in map(json.loads, p.stdout.splitlines())}
-    assert set(replies) == set(range(1, 14)), replies.keys()  # the notification got no reply
+    assert set(replies) == set(range(1, 19)) | {None}, replies.keys()  # the notification got no reply
     assert replies[1]["result"]["serverInfo"]["name"] == "mimea"
     assert {t["name"] for t in replies[2]["result"]["tools"]} == {"list_presets", "get_preset", "generate_plant",
                                                                  "verify_plant", "render_plant", "inspect_asset"}
@@ -85,6 +92,10 @@ def main():
         assert refs and not info["all_textures_resolve"] and not any(i["exists"] for i in refs), info["images"]
     # CLI JSON stays valid when paths contain quotes / backslashes (Windows paths always have backslashes).
     assert not replies[13]["result"]["isError"], replies[13]
+    assert "marine/sugar_kelp" in replies[14]["result"]["content"][0]["text"]
+    assert replies[15]["result"]["isError"]  # only .species / .mimea files are readable
+    assert replies[None]["error"]["code"] == -32600 and replies[18]["result"] == {}
+    assert not replies[17]["result"]["isError"], replies[17]
     print("mcp ok:", report["lods"][0]["triangles"], "tris LOD0")
 
 

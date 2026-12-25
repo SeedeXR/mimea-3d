@@ -154,6 +154,12 @@ BarkTextures make_bark_textures(const Species& sp, int size) {
             const uint8_t r = uint8_t(std::clamp(0.95f - 0.25f * height[o / 4], 0.4f, 1.0f) * 255.0f);
             t.roughness.rgba[o] = t.roughness.rgba[o + 1] = r, t.roughness.rgba[o + 2] = 0;
         }
+    // Height map, stretched to the full 0..1 range (Material::height_m gives the depth).
+    const auto [lo, hi] = std::minmax_element(height.begin(), height.end());
+    const float base = *lo, inv = 1.0f / std::max(1e-6f, *hi - *lo);
+    t.height = {size, size, std::vector<uint8_t>(size_t(size) * size_t(size) * 4, 255)};
+    for (size_t i = 0; i < height.size(); ++i)
+        t.height.rgba[4 * i] = t.height.rgba[4 * i + 1] = t.height.rgba[4 * i + 2] = uint8_t((height[i] - base) * inv * 255.0f + 0.5f);
     std::lock_guard<std::mutex> lk(mu);
     if (cache.size() > 16) cache.clear();
     cache[key] = t;

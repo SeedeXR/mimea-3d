@@ -84,6 +84,7 @@ elseif(WIN32)
   # GUI subsystem (no console window); logs go to %APPDATA%/Mimea/studio.log and the Console panel.
   set_target_properties(mimea_studio PROPERTIES OUTPUT_NAME Mimea)
   if(MSVC)
+    target_sources(mimea_studio PRIVATE "${CMAKE_SOURCE_DIR}/packaging/windows/utf8.manifest")
     target_link_options(mimea_studio PRIVATE /ENTRY:mainCRTStartup)  # keep int main() with WIN32
   endif()
   set(MIMEA_STUDIO_RES "$<TARGET_FILE_DIR:mimea_studio>")

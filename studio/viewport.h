@@ -18,27 +18,34 @@ public:
     std::string info() const override { return info_; }
     ImTextureID upload_image(const mimea::Image& img) override;
 
+    enum class Map { Color, Normal, Grey };  // sRGB colour + alpha, tangent-space normal, one linear channel
+
 private:
     struct DrawPart {
         unsigned vao = 0, vbo = 0, ebo = 0;
         int count = 0;
         float color[3] = {1, 1, 1};
-        unsigned tex = 0;
-        bool two_sided = false, alpha_mask = false;
+        float emissive[3] = {0, 0, 0}, translucency = 0, height_m = 0;
+        unsigned tex = 0, normal = 0, rough = 0, glow = 0, height = 0;
+        bool two_sided = false, alpha_mask = false, solid = false;
     };
     void clear_model();
     void resize(int w, int h);
-    unsigned texture(const std::string& path);  // cached; 0 when the file is missing or unreadable
+    void draw_bloom(int w, int h);
+    unsigned texture(const std::string& path, Map kind);  // cached; 0 when the file is missing or unreadable
 
-    unsigned prog_ = 0, grid_prog_ = 0;
+    static constexpr int kBloomLevels = 5;
+    unsigned prog_ = 0, grid_prog_ = 0, bloom_prog_ = 0, post_prog_ = 0;
+    unsigned hdr_fbo_ = 0, hdr_tex_ = 0, bloom_fbo_[kBloomLevels] = {}, bloom_tex_[kBloomLevels] = {};
+    bool bloom_ready_ = false;
     unsigned grid_vao_ = 0;
     unsigned ms_fbo_ = 0, ms_color_ = 0, ms_depth_ = 0, fbo_ = 0, color_tex_ = 0;
     int w_ = 0, h_ = 0, samples_ = 4;
     std::vector<std::vector<DrawPart>> lods_;
     std::map<std::string, unsigned> tex_cache_;
-    unsigned impostor_tex_ = 0, white_tex_ = 0;
+    unsigned white_tex_ = 0;
     std::vector<unsigned> uploaded_;  // UI images (thumbnails)
-    std::map<std::string, unsigned> generated_;  // in-memory model textures (generated leaf atlas)
+    std::map<std::string, unsigned> generated_;  // in-memory model textures (impostor, generated leaves and bark)
     float height_ = 1;
     mimea::Model::Wind wind_;
     std::string info_;

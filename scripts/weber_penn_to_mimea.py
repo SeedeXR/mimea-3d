@@ -220,6 +220,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     for common, p in data.items():
         name, text, notes = convert(common, p)
+        if name == "weeping_willow":  # the catalog has one too: plants in one export folder need different names
+            text = text.replace("name = weeping_willow\n", "name = weeping_willow_wp\n", 1)
         with open(os.path.join(OUT, name + ".species"), "w") as f:
             f.write(text)
         print("%-16s %s" % (name, "; ".join(notes) or "no clamps"))

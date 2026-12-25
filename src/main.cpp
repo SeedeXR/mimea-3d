@@ -8,6 +8,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <sstream>
 
 #include "log.h"
@@ -135,8 +137,18 @@ bool copy_textures_portable(mimea::Species& sp, const std::string& preset, const
                 ))
             ds = fs::path(h) / "Documents" / "Mimea" / "datasets";
     for (std::string* t : mimea::texture_paths(sp)) {
-        if (t->empty()) continue;
-        if (t->rfind("proprietary/", 0) == 0) {  // local PlantFactory library (EULA: local use only): never copied
+        if (t->empty() || (t == &sp.bark_height && sp.bark_displace <= 0)) continue;  // the height map is unused without relief
+        const fs::path rel = fs::path(*t).lexically_normal();
+        if (rel.is_absolute() || rel.has_root_name() || *rel.begin() == "..")  // would be written outside out_dir
+            return err = "--portable: texture path leaves the datasets folder: " + *t, false;
+        bool local_only = false;
+        for (const fs::path& part : rel) {
+            std::string c = part.string();
+            for (char& ch : c) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+            local_only = local_only || c == "proprietary";
+        }
+        *t = rel.generic_string();
+        if (local_only) {  // local PlantFactory library (EULA: local use only): never copied
             MIMEA_LOG_WARN("--portable: %s is local-only PlantFactory content and is not copied", t->c_str());
             continue;
         }
@@ -508,6 +520,12 @@ int cmd_batch(int argc, char** argv) {
     struct Row { std::string name, error; double ms = 0; size_t tris = 0; };
     std::vector<Row> rows(presets.size());
     std::atomic<size_t> next{0};
+    std::mutex names_mu;
+    std::map<std::string, std::string> names;  // plant name -> preset that writes it
+    // The folder must exist before build_model: texture paths such as "../datasets/x.jpg" only resolve through it.
+    std::error_code dir_ec;
+    fs::create_directories(out_dir, dir_ec);
+    if (dir_ec) return std::fprintf(stderr, "error: cannot create %s: %s\n", out_dir.c_str(), dir_ec.message().c_str()), 1;
     const auto t0 = std::chrono::steady_clock::now();
     auto worker = [&] {
         for (size_t i; (i = next++) < presets.size();) {
@@ -516,6 +534,14 @@ int cmd_batch(int argc, char** argv) {
             std::string err;
             if (!mimea::load_species(presets[i], sp, err)) { r.name = presets[i], r.error = err; continue; }
             r.name = sp.name;
+            {
+                std::lock_guard<std::mutex> lk(names_mu);
+                if (const auto [it, fresh] = names.try_emplace(sp.name, presets[i]); !fresh) {
+                    r.error = "same name (" + sp.name + ") as " + it->second + ": its files would be overwritten";
+                    continue;
+                }
+            }
+            try {
             for (std::string* t : mimea::texture_paths(sp))
                 if (!t->empty()) *t = texture_root + *t;
             const auto a = std::chrono::steady_clock::now();
@@ -524,6 +550,9 @@ int cmd_batch(int argc, char** argv) {
             for (const auto& p : model.lods[0]) r.tris += p.triangle_count();
             std::vector<std::string> files;
             if (export_model(model, out_dir, formats, files, err) != 0) r.error = err;
+            } catch (const std::exception& e) {
+                r.error = e.what();
+            }
         }
     };
     std::vector<std::thread> pool;
@@ -598,6 +627,7 @@ int cmd_scatter(int argc, char** argv) {
     float area = 4.0f, density = 0;
     int variants = 3, lods = 4;
     size_t max_count = 20000;
+    double num = 0;
     bool json = false, have_root = false, portable = false;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
@@ -608,15 +638,15 @@ int cmd_scatter(int argc, char** argv) {
         else if ((a == "-o" || a == "--out") && (v = value())) out_dir = v;
         else if ((a == "-f" || a == "--formats") && (v = value())) formats = v;
         else if ((a == "-t" || a == "--texture-root") && (v = value())) texture_root = v, have_root = true;
-        else if (a == "--area" && (v = value())) area = std::strtof(v, nullptr);
-        else if (a == "--density" && (v = value())) density = std::strtof(v, nullptr);
+        else if (a == "--area" && (v = value())) { if (!parse_num(v, num)) area = -1; else area = float(num); }
+        else if (a == "--density" && (v = value())) { if (!parse_num(v, num)) density = -1; else density = float(num); }
         else if (a == "--variants" && (v = value())) variants = std::atoi(v);
         else if (a == "--max" && (v = value())) max_count = size_t(std::max(1, std::atoi(v)));
         else if ((a == "-l" || a == "--lods") && (v = value())) lods = std::atoi(v);
         else if (!a.empty() && a[0] != '-' && preset.empty()) preset = a;
         else return std::fprintf(stderr, "error: bad scatter argument %s\n", a.c_str()), 2;
     }
-    if (preset.empty() || !(area > 0) || area > 10000 || variants < 1 || variants > 16 || density < 0 || lods < 1 || lods > 4)
+    if (preset.empty() || !(area > 0) || area > 10000 || variants < 1 || variants > 16 || !(density >= 0) || !std::isfinite(density) || lods < 1 || lods > 4)
         return std::fprintf(stderr, "usage: mimea scatter <preset> [-o out] [-f formats] [--area m] [--density per_m2] "
                                     "[--variants 1-16] [--max N] [-l lods] [-t root] [--json]\n"), 2;
     mimea::Species sp;
@@ -631,19 +661,24 @@ int cmd_scatter(int argc, char** argv) {
         texture_root = auto_texture_root(preset, out_dir);
     }
     apply_texture_root(sp, texture_root);
+    // The folder must exist before build_model: texture paths such as "../datasets/x.jpg" only resolve through it.
+    std::error_code dir_ec;
+    fs::create_directories(out_dir, dir_ec);
+    if (dir_ec) return std::fprintf(stderr, "error: cannot create %s: %s\n", out_dir.c_str(), dir_ec.message().c_str()), 1;
     std::vector<std::string> files, names;
     float height = 1;
     for (int k = 0; k < variants; ++k) {
         mimea::Species v = sp;
         v.seed = sp.seed + uint64_t(k) * 7919u;
         v.name = sp.name + "_v" + std::to_string(k);
-        const mimea::Model model = mimea::build_model(v, lods, texture_root);
+        const mimea::Model model = mimea::build_model(v, lods, out_dir);
         if (k == 0) height = model.wind.height;
         if (const int rc = export_model(model, out_dir, formats, files, err)) return std::fprintf(stderr, "error: %s\n", err.c_str()), rc;
         names.push_back(v.name);
     }
     if (density <= 0) density = mimea::default_density(sp, height);
-    const std::vector<mimea::Placement> pts = mimea::scatter_points(area, density, variants, sp.seed, max_count);
+    std::vector<mimea::Placement> pts = mimea::scatter_points(area, density, variants, sp.seed, max_count);
+    if (pts.empty()) pts.emplace_back();  // an area smaller than one tree's share still gets its tree, in the middle
     const std::string path = (fs::path(out_dir) / (sp.name + "_meadow.json")).string();
     FILE* o = std::fopen(path.c_str(), "w");
     if (!o) return std::fprintf(stderr, "error: cannot write %s\n", path.c_str()), 1;
@@ -661,7 +696,7 @@ int cmd_scatter(int argc, char** argv) {
     if (json) {
         std::printf("{\"name\":\"%s\",\"instances\":%zu,\"density\":%g,\"area\":%g,\"files\":[", sp.name.c_str(), pts.size(),
                     double(density), double(area));
-        for (size_t k = 0; k < files.size(); ++k) std::printf("%s\"%s\"", k ? "," : "", files[k].c_str());
+        for (size_t k = 0; k < files.size(); ++k) std::printf("%s\"%s\"", k ? "," : "", jesc(files[k]).c_str());
         std::printf("]}\n");
     } else {
         std::printf("%s: %zu plants (%d variants) on %g x %g m at %g per m2 -> %s\n", sp.name.c_str(), pts.size(), variants,
@@ -670,7 +705,7 @@ int cmd_scatter(int argc, char** argv) {
     return 0;
 }
 
-int main(int argc, char** argv) {
+static int run(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "batch") == 0) return cmd_batch(argc, argv);
     if (argc > 1 && std::strcmp(argv[1], "scatter") == 0) return cmd_scatter(argc, argv);
     if (argc > 1 && std::strcmp(argv[1], "info") == 0) return cmd_info(argc, argv);
@@ -740,6 +775,10 @@ int main(int argc, char** argv) {
     for (std::string* t : mimea::texture_paths(sp))
         if (!t->empty()) *t = texture_root + *t;
 
+    // The folder must exist before build_model: texture paths such as "../datasets/x.jpg" only resolve through it.
+    std::error_code dir_ec;
+    std::filesystem::create_directories(out_dir, dir_ec);
+    if (dir_ec) return std::fprintf(stderr, "error: cannot create %s: %s\n", out_dir.c_str(), dir_ec.message().c_str()), 1;
     const auto t0 = std::chrono::steady_clock::now();
     mimea::Model model = mimea::build_model(sp, lods, out_dir);
     const auto t1 = std::chrono::steady_clock::now();
@@ -772,4 +811,12 @@ int main(int argc, char** argv) {
         for (const auto& f : files) std::printf("  -> %s\n", f.c_str());
     }
     return 0;
+}
+
+int main(int argc, char** argv) {
+    try {
+        return run(argc, argv);
+    } catch (const std::exception& e) {  // a preset that is too heavy, out of memory, an unreadable folder
+        return std::fprintf(stderr, "error: %s\n", e.what()), 1;
+    }
 }

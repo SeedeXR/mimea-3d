@@ -20,7 +20,7 @@ codebase/
 cmake -S . -B build                         # FBX SDK auto-detected; or -DFBXSDK_ROOT=<dir>
 cmake -S . -B build -DMIMEA_WITH_FBXSDK=OFF # without FBX (glb/usda/obj only)
 cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
+ctest --test-dir build -C Release -j 6 --output-on-failure
 ```
 FBX SDK install locations searched:
 - macOS: `/Applications/Autodesk/FBX SDK/<ver>`

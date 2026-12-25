@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <tuple>
 #include <map>
 
 #include "icons.h"
@@ -79,11 +80,11 @@ std::string doc_dir(const App& app) {
 // its format unless the user picks the other one in the dialog.
 std::string default_ext(const App& app) { return app.doc.path.empty() || is_project(app.doc.path) ? kProjectExt : kPresetExt; }
 
-void save_as(App& app, UiState& ui) {
+bool save_as(App& app, UiState& ui) {  // true when saved here; false when cancelled, failed or left to the in-app dialog
     if (!ui.dialogs) {  // fallback: in-app path dialog
         ui.save_as_path = app.doc.path.empty() ? (fs::path(app.presets_dir).parent_path() / (app.doc.sp.name + kProjectExt)).string() : app.doc.path;
         ui.open_save_as = true;
-        return;
+        return false;
     }
     if (auto p = native([&] { return ui.dialogs->save_preset(doc_dir(app), app.doc.sp.name + default_ext(app)); })) {
         fs::path path(*p);
@@ -91,8 +92,10 @@ void save_as(App& app, UiState& ui) {
         if (app.save(path.string())) {
             app.notify(ToastKind::Success, "Saved " + path.filename().string(), 0);
             app.library = scan_library(app.presets_dir);
+            return true;
         }
     }
+    return false;
 }
 
 void request_open(App& app, UiState& ui, const std::string& path);
@@ -263,7 +266,7 @@ void draw_menu(App& app, UiState& ui, double now) {
     if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem(ICON_FILE_PLUS "  New preset")) {
             if (app.doc.dirty) ui.pending_open = "<new>", ui.open_discard = true;
-            else app.doc.reset_to(mimea::Species{}, {"New Mimea preset"}, ""), app.regenerate_now();
+            else app.new_document();
         }
         if (ImGui::MenuItem(ICON_FOLDER_OPEN "  Open...", "Ctrl+O")) open_dialog(app, ui);
         if (ImGui::BeginMenu(ICON_HISTORY "  Open recent", !app.recent.empty())) {
@@ -308,6 +311,7 @@ void draw_menu(App& app, UiState& ui, double now) {
         w::menu_toggle(ICON_BOX_SELECT "  Wireframe", "W", &app.view.wireframe);
         w::menu_toggle(ICON_WIND "  Wind preview", "Space", &app.view.wind);
         w::menu_toggle(ICON_GRID_3X3 "  Grid", "G", &app.view.grid);
+        w::menu_toggle(ICON_SUN "  Bloom", "B", &app.view.bloom);
         w::menu_toggle(ICON_COLUMNS_3 "  Compare LODs", "C", &app.view.compare);
         if (ImGui::MenuItem(ICON_SCAN "  Frame plant", "F")) app.view.frame_request = true;
         ImGui::Separator();
@@ -331,7 +335,7 @@ void draw_toolbar(App& app, UiState& ui, double now) {
     if (ImGui::BeginViewportSideBar("##Toolbar", vp, ImGuiDir_Up, h, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings)) {
         if (icon_button(ICON_FILE_PLUS, "New preset")) {
             if (app.doc.dirty) ui.pending_open = "<new>", ui.open_discard = true;
-            else app.doc.reset_to(mimea::Species{}, {"New Mimea preset"}, ""), app.regenerate_now();
+            else app.new_document();
         }
         ImGui::SameLine();
         if (icon_button(ICON_SAVE, "Save (Ctrl+S)", false, app.doc.dirty || app.doc.path.empty())) save_or_save_as(app, ui);
@@ -360,6 +364,8 @@ void draw_toolbar(App& app, UiState& ui, double now) {
         if (icon_button(ICON_WIND, "Wind preview (Space)", app.view.wind)) app.view.wind = !app.view.wind;
         ImGui::SameLine();
         if (icon_button(ICON_GRID_3X3, "Grid (G)", app.view.grid)) app.view.grid = !app.view.grid;
+        ImGui::SameLine();
+        if (icon_button(ICON_SUN, "Bloom around glowing parts (B)", app.view.bloom)) app.view.bloom = !app.view.bloom;
         ImGui::SameLine();
         if (icon_button(ICON_SCAN, "Frame plant (F)")) app.view.frame_request = true;
         // Document title, centred.
@@ -626,7 +632,8 @@ void param_row(App& app, const mimea::ParamInfo& p, int level, double now) {
                         if (ImGui::Selectable(f.c_str(), f == *s)) *s = f, changed = true;
                     ImGui::EndCombo();
                 }
-                if (!s->empty() && !fs::exists(fs::path(app.datasets_dir) / *s)) {
+                std::error_code ec;
+                if (!s->empty() && !fs::exists(fs::path(app.datasets_dir) / *s, ec)) {
                     ImGui::SameLine(0, 2);
                     ImGui::TextColored(v4(tok::kWarn), ICON_TRIANGLE_ALERT);
                     ImGui::SetItemTooltip("Not found under %s - set up datasets in Preferences", app.datasets_dir.c_str());
@@ -725,10 +732,11 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
         if (vr) vr->set_model(app.model.get(), app.doc.sp, app.datasets_dir);
         ui.uploaded_serial = app.shown_serial;
         ui.uploaded_datasets_gen = app.datasets_gen;
-        if (v.frame_request) frame_camera(v, app.stats);
     }
-    if (v.frame_request && app.model) frame_camera(v, app.stats);
+    // Wait for the plant that was asked for: framing the previous one would leave the camera at the wrong size.
+    if (v.frame_request && app.model && (app.shown_serial == app.requested_serial || !app.last_error.empty())) frame_camera(v, app.stats);
 
+    const float ui_k = ImGui::GetFontSize() / 15.0f;  // overlay sizes follow the UI scale
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImVec2 size = ImGui::GetContentRegionAvail();
     size.x = std::max(size.x, 32.0f), size.y = std::max(size.y, 32.0f);
@@ -756,6 +764,7 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
         if (ImGui::IsKeyPressed(ImGuiKey_F, false)) v.frame_request = true;
         if (ImGui::IsKeyPressed(ImGuiKey_W, false)) v.wireframe = !v.wireframe;
         if (ImGui::IsKeyPressed(ImGuiKey_G, false)) v.grid = !v.grid;
+        if (ImGui::IsKeyPressed(ImGuiKey_B, false)) v.bloom = !v.bloom;
         if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) v.wind = !v.wind;
         for (int i = 0; i < 4; ++i)
             if (ImGui::IsKeyPressed(ImGuiKey(ImGuiKey_1 + i), false)) v.lod = i, v.auto_lod = false;
@@ -788,11 +797,11 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
         ImGui::SetCursorScreenPos(ImVec2(origin.x + 12, origin.y + 12));
         ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(18, 20, 25, 210));
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, tok::kRadius);
-        if (ImGui::BeginChild("##stats", ImVec2(230, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
+        if (ImGui::BeginChild("##stats", ImVec2(230 * ui_k, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
                               ImGuiWindowFlags_NoScrollbar)) {
             const size_t l = size_t(v.lod);
             ImGui::Text(ICON_TRIANGLE " %s", human_count(app.stats.tris[l]).c_str());
-            ImGui::SameLine(110);
+            ImGui::SameLine(110 * ui_k);
             ImGui::Text(ICON_SHAPES " %s", human_count(app.stats.verts[l]).c_str());
             ImGui::TextDisabled("LOD%zu%s  %.1f ms  %.1f m", l, v.auto_lod ? " (auto)" : "", app.stats.generate_ms, double(app.stats.height));
         }
@@ -847,8 +856,8 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
     // to plants; underwater plants: sea state with the computed near-bed water speed (integrations/WIND.md).
     if (app.model && v.wind && !v.compare) {
         const bool water = app.model->wind.medium == 1;
-        const float cw = 340.0f;
-        ImGui::SetCursorScreenPos(ImVec2(origin.x + 12, origin.y + size.y - (water ? 112.0f : 140.0f)));
+        const float cw = 340.0f * ui_k;
+        ImGui::SetCursorScreenPos(ImVec2(origin.x + 12, origin.y + size.y - (water ? 112.0f : 140.0f) * ui_k));
         ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(18, 20, 25, 210));
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, tok::kRadius);
         if (ImGui::BeginChild("##weather", ImVec2(cw, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
@@ -859,8 +868,8 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
                 const char* names[8];
                 for (int i = 0; i < n && i < 8; ++i) names[i] = ss[i].name;
                 ImGui::TextUnformatted(ICON_WAVES "  Sea");
-                ImGui::SameLine(70);
-                ImGui::SetNextItemWidth(cw - 90);
+                ImGui::SameLine(70 * ui_k);
+                ImGui::SetNextItemWidth(cw - 90 * ui_k);
                 w::combo("##sea", &v.sea_state, names, std::min(n, 8));
                 const mimea::SeaState& s = ss[std::clamp(v.sea_state, 0, n - 1)];
                 float ub = 0, L = 1;
@@ -870,17 +879,17 @@ void draw_viewport(App& app, UiState& ui, ViewportRenderer* vr, double now) {
             } else {
                 const int b = int(std::lround(v.beaufort));
                 ImGui::TextUnformatted(ICON_WIND "  Wind");
-                ImGui::SameLine(70);
-                ImGui::SetNextItemWidth(cw - 90);
+                ImGui::SameLine(70 * ui_k);
+                ImGui::SetNextItemWidth(cw - 90 * ui_k);
                 char fmt[32];
                 std::snprintf(fmt, sizeof fmt, "Force %d  %.1f m/s", b, double(mimea::beaufort_speed(float(b))));
                 if (w::slider_float("##bft", &v.beaufort, 0.0f, 12.0f, fmt)) v.beaufort = std::round(v.beaufort);
                 if (ImGui::IsItemDeactivatedAfterEdit()) app.settings["beaufort"] = std::to_string(v.beaufort), app.save_settings();
                 ImGui::TextDisabled("%s", mimea::beaufort_text(b));
-                ImGui::SetNextItemWidth((cw - 30) * 0.5f);
+                ImGui::SetNextItemWidth((cw - 30 * ui_k) * 0.5f);
                 w::slider_float("##dir", &v.wind_dir_deg, 0.0f, 360.0f, "from %.0f deg");
                 ImGui::SameLine();
-                ImGui::SetNextItemWidth((cw - 30) * 0.5f);
+                ImGui::SetNextItemWidth((cw - 30 * ui_k) * 0.5f);
                 w::slider_float("##gust", &v.gustiness, 0.0f, 1.0f, "gusts %.2f");
             }
         }
@@ -975,6 +984,7 @@ void draw_inspect(App& app, UiState& ui) {
 // ------------------------------------------------------------------ export
 void draw_export(App& app, UiState& ui) {
     if (!ImGui::Begin(kExport, &ui.show_export)) return ImGui::End();
+    const ExportSettings before = app.exp;
     ImGui::SeparatorText("Formats");
     w::checkbox("glTF binary (.glb)", &app.exp.glb);
     ImGui::SetItemTooltip("Blender, Unreal, Unity (glTFast), three.js");
@@ -1000,6 +1010,8 @@ void draw_export(App& app, UiState& ui) {
     ImGui::SameLine(0, 4);
     if (icon_button(ICON_FOLDER_SEARCH, ui.dialogs ? "Choose folder..." : "Type a folder path (native dialogs unavailable)", false, ui.dialogs != nullptr))
         pick_folder(ui, app.exp.out_dir);
+    const auto fields = [](const ExportSettings& e) { return std::tie(e.glb, e.usda, e.fbx, e.fbx_ascii, e.obj, e.lods, e.out_dir); };
+    if (is_project(app.doc.path) && fields(before) != fields(app.exp)) app.doc.dirty = true;  // they are part of the project
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(40, 120, 72, 255));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(52, 150, 90, 255));
@@ -1089,6 +1101,14 @@ void draw_toasts(App& app) {
     }
 }
 
+// What was waiting for "save or discard?": quit, a new plant, or opening a file.
+void run_pending(App& app, UiState& ui) {
+    if (ui.pending_open == "<quit>") ui.quit_confirmed = true, ui.want_quit = true;
+    else if (ui.pending_open == "<new>") app.new_document();
+    else if (!ui.pending_open.empty()) app.open(std::string(ui.pending_open));
+    ui.pending_open.clear();
+}
+
 void draw_dialogs(App& app, UiState& ui, double now) {
     if (ui.open_save_as) ImGui::OpenPopup("Save preset as"), ui.open_save_as = false;
     if (ui.open_discard) ImGui::OpenPopup("Discard changes?"), ui.open_discard = false;
@@ -1104,23 +1124,26 @@ void draw_dialogs(App& app, UiState& ui, double now) {
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         const bool enter = ImGui::InputText("##path", &ui.save_as_path, ImGuiInputTextFlags_EnterReturnsTrue);
         const fs::path p(ui.save_as_path);
-        const bool dir_ok = !p.parent_path().empty() && fs::is_directory(p.parent_path());
+        std::error_code ec;
+        const bool dir_ok = !p.parent_path().empty() && fs::is_directory(p.parent_path(), ec);
         const bool ext_ok = is_mimea_file(p.string());
         if (!dir_ok) ImGui::TextColored(v4(tok::kError), ICON_CIRCLE_X " Folder does not exist");
         else if (!ext_ok) ImGui::TextColored(v4(tok::kWarn), ICON_TRIANGLE_ALERT " Use .mimea or .species");
-        else if (fs::exists(p)) ImGui::TextColored(v4(tok::kWarn), ICON_TRIANGLE_ALERT " The file exists and will be replaced");
+        else if (fs::exists(p, ec)) ImGui::TextColored(v4(tok::kWarn), ICON_TRIANGLE_ALERT " The file exists and will be replaced");
         const bool can = dir_ok && ext_ok;
         if (!can) ImGui::BeginDisabled();
         if (ImGui::Button(ICON_SAVE "  Save", ImVec2(120, 0)) || (enter && can)) {
             if (app.save(ui.save_as_path)) {
                 app.notify(ToastKind::Success, "Saved " + p.filename().string(), now);
                 app.library = scan_library(app.presets_dir);
+                run_pending(app, ui);
             }
+            ui.pending_open.clear();
             ImGui::CloseCurrentPopup();
         }
         if (!can) ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        if (ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ui.pending_open.clear(), ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 
@@ -1129,15 +1152,13 @@ void draw_dialogs(App& app, UiState& ui, double now) {
         ImGui::Text(ICON_TRIANGLE_ALERT "  \"%s\" has unsaved changes.", app.doc.display_name().c_str());
         ImGui::Spacing();
         auto proceed = [&] {
-            if (ui.pending_open == "<quit>") ui.quit_confirmed = true, ui.want_quit = true;
-            else if (ui.pending_open == "<new>") app.doc.reset_to(mimea::Species{}, {"New Mimea preset"}, ""), app.regenerate_now();
-            else if (!ui.pending_open.empty()) app.open(ui.pending_open);
-            ui.pending_open.clear();
+            run_pending(app, ui);
             ImGui::CloseCurrentPopup();
         };
         if (ImGui::Button(ICON_SAVE "  Save first", ImVec2(130, 0))) {
             if (!app.doc.path.empty() && app.save(app.doc.path)) proceed();
-            else ImGui::CloseCurrentPopup(), save_as(app, ui);
+            else if (ImGui::CloseCurrentPopup(), save_as(app, ui)) run_pending(app, ui);
+            else if (!ui.open_save_as) ui.pending_open.clear();  // cancelled: stay on this plant
         }
         ImGui::SameLine();
         if (ImGui::Button(ICON_TRASH_2 "  Discard", ImVec2(130, 0))) proceed();
@@ -1303,6 +1324,8 @@ void draw_ui(App& app, UiState& ui, ViewportRenderer* vr, double now) {
             uintmax_t total = 0;
             for (auto& f : app.last_export.files) total += f.second;
             app.notify(ToastKind::Success, "Exported " + std::to_string(app.last_export.files.size()) + " files (" + human_bytes(total) + ") to " + app.exp.out_dir, now);
+            if (const size_t n = app.last_export.missing.size())
+                app.notify(ToastKind::Warning, std::to_string(n) + " textures not found: " + (app.datasets.root.empty() ? "use \"Set up datasets...\" in the menu" : "see the Console"), now, 8.0);
         } else {
             app.notify(ToastKind::Error, "Export failed: " + app.last_export.error, now);
         }

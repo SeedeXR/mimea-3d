@@ -3,13 +3,17 @@
 // geometry change, rerun with MIMEA_UPDATE_BASELINE=1 and commit the diff with a reason.
 #include <chrono>
 #include <cstdio>
+#include <ctime>
 #include <set>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <map>
+#include <stdexcept>
 #include <vector>
 #include <sstream>
 
@@ -199,8 +203,10 @@ static void test_render_view() {
     CHECK(empty.rgba.size() == 8u * 8u * 4u && empty.rgba[3] == 255);
 }
 
-static void test_mesh_validity_and_lods() {
+static void test_mesh_validity_and_lods(int shard = 0, int shards = 1) {
+    int index = 0;
     for (const std::string& name : kPresets) {
+        if (index++ % shards != shard) continue;
         Species sp = load(name);
         Model m = build_model(sp, 4);
         CHECK(m.lods.size() == 4);
@@ -221,15 +227,109 @@ static void test_mesh_validity_and_lods() {
             if (tris(m.lods[i]) >= tris(m.lods[i - 1])) std::fprintf(stderr, "  %s: LOD%zu not lighter\n", name.c_str(), i);
             CHECK(tris(m.lods[i]) < tris(m.lods[i - 1]));
         }
-        CHECK(tris(m.lods[3]) == 6);  // billboard: 3 crossed quads
-        Skeleton sk = generate(sp);
+        CHECK(tris(m.lods[3]) == 12);  // billboard: 3 crossed cards, one quad per side
+        struct { Vec3 bmin{1e9f, 1e9f, 1e9f}, bmax{-1e9f, -1e9f, -1e9f}; } sk, low;
+        size_t empty_tris = 0;
+        for (size_t l = 0; l < m.lods.size(); ++l)
+            for (const Part& p : m.lods[l]) {
+                auto& b = l == 0 ? sk : low;
+                if (l == 0 || l == 3)
+                    for (Vec3 v : p.pos) {
+                        b.bmin.x = std::min(b.bmin.x, v.x), b.bmin.y = std::min(b.bmin.y, v.y);
+                        b.bmax.x = std::max(b.bmax.x, v.x), b.bmax.y = std::max(b.bmax.y, v.y);
+                    }
+                for (size_t i = 0; i < p.idx.size(); i += 3) {
+                    const Vec3 &a = p.pos[p.idx[i]], &c = p.pos[p.idx[i + 1]], &d = p.pos[p.idx[i + 2]];
+                    empty_tris += length(a - c) == 0 || length(c - d) == 0 || length(d - a) == 0;
+                }
+            }
+        if (empty_tris) std::fprintf(stderr, "  %s: %zu empty triangles\n", name.c_str(), empty_tris);
+        CHECK(empty_tris == 0);
+        for (const Stem& s : generate(sp).stems)
+            for (Vec3 p : s.points)
+                if (p.y < -1e-4f) { CHECK(!"stem centre line below ground"); break; }
+        const float h0 = sk.bmax.y - sk.bmin.y, h3 = low.bmax.y - low.bmin.y;
+        if (h3 < 0.8f * h0 || h3 > 1.25f * h0) std::fprintf(stderr, "  %s: billboard %.3f m tall, plant %.3f m\n", name.c_str(), double(h3), double(h0));
+        CHECK(h3 >= 0.8f * h0 && h3 <= 1.25f * h0);  // the billboard neither clips nor inflates the plant
         if (sp.trunks > 0 && !sp.planar && sp.level[0].gravity < 60 && sp.trunk_spread < 60 && sk.bmax.y <= 0.5f * sp.height)
             std::fprintf(stderr, "  %s: bmax.y %.3f <= half height\n", name.c_str(), double(sk.bmax.y));
-        if (sk.bmin.y < -1e-4f) std::fprintf(stderr, "  %s: bmin.y %.4f below ground\n", name.c_str(), double(sk.bmin.y));
+        if (sk.bmin.y < -2e-3f) std::fprintf(stderr, "  %s: bmin.y %.4f below ground\n", name.c_str(), double(sk.bmin.y));
         if (sp.trunks > 0 && !sp.planar && sp.level[0].gravity < 60 && sp.trunk_spread < 60)  // not creepers
             CHECK(sk.bmax.y > 0.5f * sp.height);  // upright plants actually grow up
-        CHECK(sk.bmin.y >= -1e-4f);  // nothing below ground (0.1 mm float tolerance)
+        CHECK(sk.bmin.y >= -2e-3f);  // nothing below ground (2 mm: rounded undersides of roots and leaves resting on it)
     }
+}
+
+static std::array<double, 3> mean_linear(const Image& img) {  // of the texels that pass the alpha cutoff
+    std::array<double, 3> s{};
+    size_t n = 0;
+    for (size_t i = 0; i < img.rgba.size(); i += 4) {
+        if (img.rgba[i + 3] < 128) continue;
+        ++n;
+        for (size_t c = 0; c < 3; ++c) {
+            const double v = img.rgba[i + c] / 255.0;
+            s[c] += v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+        }
+    }
+    for (double& v : s) v /= double(std::max<size_t>(1, n));
+    return s;
+}
+
+// Material features: billboard colour, emission, relief, noise displacement, scattering.
+static void test_materials() {
+    Species sp;
+    std::string err;
+    CHECK(parse_species("name = lamp\nheight = 6\nbase_radius = 0.3\nlevels = 2\nbark_gen = 1\nleaf_color = 0.1 0.4 0.05\n"
+                        "bark_color = 0.1 0.4 0.05\nleaf_color_var = 0\nao = 0\nleaves_per_stem = 30\nleaf_size = 0.3\n"
+                        "[level0]\nbranches = 12\nstart = 0.3\n", sp, err));
+    sp.bark_gen = 0;
+    Model a = build_model(sp, 4);
+    const auto c = mean_linear(a.impostor);  // unlit base colour, stored as sRGB
+    for (size_t i = 0; i < 3; ++i) CHECK(std::fabs(c[i] - double(sp.leaf_color[i])) < 0.01);
+    for (const Material& mt : a.materials) CHECK(mt.emissive[0] == 0 && mt.height_m == 0);  // everything new is off by default
+
+    sp.leaf_glow = 4, sp.glow_color[0] = 0.5f, sp.glow_color[1] = 1, sp.glow_color[2] = 0;
+    Model g = build_model(sp, 4);
+    CHECK(g.materials[kLeaf].emissive[0] == 2.0f && g.materials[kLeaf].emissive[1] == 4.0f && g.materials[kBark].emissive[1] == 0);
+    CHECK(!g.materials[kImpostor].emissive_texture.empty() && g.materials[kImpostor].emissive[0] == 4.0f);  // the billboard glows too
+    CHECK(g.impostor.rgba == a.impostor.rgba);
+
+    sp.bark_gen = 1, sp.bark_displace = 0.04f;
+    Model h = build_model(sp, 2);
+    CHECK(h.materials[kBark].height_m == 0.04f);
+    bool found = false;
+    for (const auto& [file, img] : h.images)
+        if (file == h.materials[kBark].height_texture) {
+            uint8_t lo = 255, hi = 0;
+            for (size_t i = 0; i < img.rgba.size(); i += 4) lo = std::min(lo, img.rgba[i]), hi = std::max(hi, img.rgba[i]);
+            found = lo == 0 && hi == 255;  // full range: height_m is the real depth
+        }
+    CHECK(found);
+
+    sp.bark_noise = 0.3f;  // moves the wood by at most 30% of its radius, the same way in every build
+    Model n1 = build_model(sp, 2), n2 = build_model(sp, 2);
+    bool same = true, unit = true;
+    float moved = 0;
+    for (const Part& p : n1.lods[0]) {
+        if (p.material != kBark) continue;
+        for (const Part& q : n2.lods[0])
+            if (q.material == kBark) for (size_t i = 0; i < p.pos.size(); ++i) same &= length(p.pos[i] - q.pos[i]) == 0;
+        for (Vec3 v : p.nrm) unit &= std::fabs(length(v) - 1) < 1e-3f;
+        for (Vec3 v : p.pos) if (v.y < 1.0f) moved = std::max(moved, std::fabs(std::hypot(v.x, v.z) - sp.base_radius));
+    }
+    CHECK(same && unit);
+    CHECK(moved > 0.02f && moved < 0.45f * sp.base_radius + 0.15f);
+
+    Species heavy = sp;  // refused with a message instead of eating the memory
+    heavy.levels = 4;
+    for (LevelParams& l : heavy.level) l.branches = 500;
+    bool refused = false;
+    try { (void)build_model(heavy, 1); } catch (const std::length_error&) { refused = true; }
+    CHECK(refused);
+
+    Species l1 = load("oak"), l2;  // the leaf cache tells every colour apart
+    l1.leaf_gen = 1, l1.deciduous = 1, l1.season = 0.8f, l2 = l1, l2.autumn_color[2] += 0.3f;
+    CHECK(make_leaf_textures(l1, 64).color.rgba != make_leaf_textures(l2, 64).color.rgba);
 }
 
 // Wind data: limbs move as units (leaves share their branch's phase, no per-leaf drift), weights are continuous
@@ -359,6 +459,26 @@ static void test_exporters(const fs::path& out) {
     for (int i = 0; i < 4; ++i) CHECK(fs::exists(out / ("oak_LOD" + std::to_string(i) + ".obj")));
     CHECK(fs::exists(out / "oak.mtl"));
 
+    {  // tint, tiling, scattering, emission and relief reach every format
+        Species s2 = sp;
+        s2.name = "glow", s2.leaf_tint[0] = 0.5f, s2.leaf_glow = 3, s2.bark_displace = 0.02f, s2.bark_height = "h.png", s2.bark_texture = "b.png";
+        s2.bark_gen = 0, s2.bark_local.clear();
+        const Model gm = build_model(s2, 4);
+        CHECK(write_glb(gm, (out / "glow.glb").string(), err) && write_usda(gm, (out / "glow.usda").string(), err));
+        CHECK(write_obj(gm, (out / "glow.obj").string(), err) && write_metadata(gm, (out / "glow.mimea.json").string(), err));
+        const std::string gg = slurp(out / "glow.glb"), gu = slurp(out / "glow.usda"), go = slurp(out / "glow.mtl"), gj = slurp(out / "glow.mimea.json");
+        for (const char* k : {"diffuseTransmissionColorTexture", "emissiveTexture", "\"emissiveStrength\":2.8", "mimea_height_texture",
+                              "\"extensionsUsed\":[\"KHR_materials_diffuse_transmission\",\"KHR_materials_emissive_strength\"]"})
+            CHECK(gg.find(k) != std::string::npos);
+        for (const char* k : {"inputs:scale = (0.5, 1, 1, 1)", "wrapS = \"repeat\"", "GlowTex.outputs:rgb", "outputs:displacement.connect",
+                              "inputs:bias = (-0.01, -0.01, -0.01, 0)", "mimea:translucency"})
+            CHECK(gu.find(k) != std::string::npos);
+        CHECK(go.find("map_Ke leaf.png") != std::string::npos && go.find("disp -mm -0.01 0.02 h.png") != std::string::npos);
+        for (const char* k : {"\"translucency\":", "\"height_m\":0.02", "\"height_texture\":\"h.png\"", "\"emissive_texture\":\"leaf.png\""})
+            CHECK(gj.find(k) != std::string::npos);
+        for (const char* k : {"emissive", "mimea_height", "KHR_materials_emissive_strength"})  // plants without them stay as they were
+            CHECK(g.find(k) == std::string::npos);
+    }
     CHECK(m.impostor.width == 3 * 512 && m.impostor.height == 512 && m.impostor.rgba.size() == 3u * 512u * 512u * 4u);  // 3 views
     size_t opaque = 0;
     for (size_t i = 3; i < m.impostor.rgba.size(); i += 4) opaque += m.impostor.rgba[i] == 255;
@@ -441,7 +561,8 @@ static void test_exporters(const fs::path& out) {
 #endif
 }
 
-static void test_regression_and_perf() {
+// shard/shards: checks every shards-th preset, so ctest can run the shards side by side.
+static void test_regression_and_perf(int shard = 0, int shards = 1) {
     const fs::path base = kSrc / "tests" / "baseline.txt";
     std::map<std::string, size_t> expected;
     {
@@ -450,13 +571,15 @@ static void test_regression_and_perf() {
         size_t v;
         while (f >> key >> v) expected[key] = v;
     }
-    const bool update = std::getenv("MIMEA_UPDATE_BASELINE") != nullptr;
+    const bool update = shards == 1 && std::getenv("MIMEA_UPDATE_BASELINE") != nullptr;
     std::ostringstream fresh;
+    int index = 0;
     for (const std::string& name : kPresets) {
+        if (index++ % shards != shard) continue;
         Species sp = load(name);
-        auto t0 = std::chrono::steady_clock::now();
+        const std::clock_t t0 = std::clock();  // CPU time: tests running side by side do not disturb the budget
         Model m = build_model(sp, 4);
-        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        double ms = 1000.0 * double(std::clock() - t0) / CLOCKS_PER_SEC;
         std::printf("  perf %-44s all LODs %7.1f ms  LOD0 %7zu tris\n", name.c_str(), ms, tris(m.lods[0]));
         CHECK(ms < 1500.0);  // budget per plant, all LODs, Release build (see test.md)
         CHECK(tris(m.lods[0]) < 400000);  // LOD0 triangle budget
@@ -475,21 +598,35 @@ static void test_regression_and_perf() {
     if (update) std::ofstream(base) << fresh.str(), std::printf("  baseline updated: %s\n", base.string().c_str());
 }
 
-int main() {
-    const fs::path out = fs::temp_directory_path() / "mimea_tests";
+// mimea_tests            everything (also the only mode that updates the baseline)
+// mimea_tests core|mesh|export|validity K N|regression K N   one group; ctest runs the groups in parallel
+int main(int argc, char** argv) {
+    const std::string group = argc > 1 ? argv[1] : "all";
+    const bool all = group == "all";
+    const int shard = argc > 3 ? std::atoi(argv[2]) : 0, shards = argc > 3 ? std::max(1, std::atoi(argv[3])) : 1;
+    const fs::path out = fs::temp_directory_path() / ("mimea_tests_" + group);  // groups never share files
     fs::create_directories(out);
-    test_parser();
-    test_registry_roundtrip();
-    test_logging();
-    test_render_view();
-    test_mesh_validity_and_lods();
-    test_wind_hierarchy();
-    test_flow();
-    test_scatter();
-    test_determinism();
-    test_exporters(out);
-    test_leaf_textures(out);
-    test_regression_and_perf();
+    int ran = 0;
+    if (all || group == "core") {
+        ++ran;
+        test_parser();
+        test_registry_roundtrip();
+        test_logging();
+        test_flow();
+        test_scatter();
+        test_leaf_textures(out);
+    }
+    if (all || group == "mesh") {
+        ++ran;
+        test_render_view();
+        test_wind_hierarchy();
+        test_materials();
+        test_determinism();
+    }
+    if (all || group == "validity") ++ran, test_mesh_validity_and_lods(shard, shards);
+    if (all || group == "export") ++ran, test_exporters(out);
+    if (all || group == "regression") ++ran, test_regression_and_perf(shard, shards);
+    if (!ran || shard >= shards) return std::fprintf(stderr, "unknown test group %s\n", group.c_str()), 2;
     std::printf(g_fail ? "%d check(s) FAILED\n" : "all checks passed\n", g_fail);
     return g_fail ? 1 : 0;
 }

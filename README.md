@@ -12,7 +12,7 @@ A lightweight, cross-platform procedural vegetation generator: text presets go i
 ```sh
 cmake -S . -B build                 # Autodesk FBX SDK auto-detected; -DMIMEA_WITH_FBXSDK=OFF to skip FBX
 cmake --build build
-ctest --test-dir build --output-on-failure
+ctest --test-dir build -j 6 --output-on-failure
 python3 -I scripts/fetch_datasets.py          # CC0 textures + trait data (~100 MB)
 ./build/mimea presets/oak.species -o out -f glb,fbx,usda -t ../datasets/
 ./build/mimea verify presets/oak.species          # budgets + validity report; exit 3 if a check fails

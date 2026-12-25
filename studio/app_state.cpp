@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <map>
 #include <sstream>
 
 #include "mimea_version.h"
@@ -86,34 +87,85 @@ void Document::reset_to(const mimea::Species& s, const std::vector<std::string>&
     header = hdr;
     path = p;
     dirty = false;
+    comments.clear();
     history_ = {mimea::species_to_text(sp)};
     cursor_ = 0;
     last_key_.clear();
 }
 
+namespace {
+bool write_file(const std::string& path, const std::string& text, std::string& err) {
+    const std::string tmp = path + ".tmp";
+    std::error_code ec;
+    std::ofstream f(tmp, std::ios::binary);
+    f << text;
+    f.close();  // a full disk only shows up here
+    if (!f) return fs::remove(tmp, ec), err = "cannot write " + tmp, false;
+    fs::rename(tmp, path, ec);  // atomic replace: a crash never leaves a half-written file
+    if (ec) return err = "cannot replace " + path + ": " + ec.message(), false;
+    return true;
+}
+}  // namespace
+
+namespace {
+std::string trim_ws(std::string s) {
+    const size_t a = s.find_first_not_of(" \t\r"), b = s.find_last_not_of(" \t\r");
+    return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
+}
+// Puts the comments of the loaded file back above the lines they were written for (map: "[section]|key", "" = end).
+std::string with_comments(const std::string& text, std::map<std::string, std::vector<std::string>> notes) {
+    std::istringstream in(text);
+    std::string out, section;
+    for (std::string line; std::getline(in, line);) {
+        const std::string code = trim_ws(line.substr(0, line.find('#')));
+        if (!code.empty()) {
+            if (code[0] == '[') section = code;
+            if (const auto it = notes.find(section + "|" + trim_ws(code.substr(0, code.find('=')))); it != notes.end()) {
+                for (const std::string& c : it->second) out += "# " + c + "\n";
+                notes.erase(it);
+            }
+        }
+        out += line + "\n";
+    }
+    for (const auto& [key, lines] : notes)  // their line is gone (back to its default value)
+        for (const std::string& c : lines) out += "# " + c + "\n";
+    return out;
+}
+}  // namespace
+
 bool Document::load(const std::string& p, std::string& err) {
     mimea::Species s;
     if (!mimea::load_species(p, s, err)) return false;
-    std::vector<std::string> hdr;
+    std::vector<std::string> hdr, pending;
+    std::map<std::string, std::vector<std::string>> notes;
     std::ifstream f(p);
-    for (std::string line; std::getline(f, line) && line.rfind("#", 0) == 0;)
-        hdr.push_back(line.size() > 1 && line[1] == ' ' ? line.substr(2) : line.substr(1));
+    std::string section;
+    bool top = true;
+    for (std::string line; std::getline(f, line);) {
+        const size_t h = line.find('#');
+        const std::string code = trim_ws(line.substr(0, h));
+        std::string note = h == std::string::npos ? "" : line.substr(h + 1);
+        if (!note.empty() && note[0] == ' ') note.erase(0, 1);
+        if (!note.empty() && note.back() == '\r') note.pop_back();
+        top = top && h == 0;
+        if (h != std::string::npos) (top ? hdr : pending).push_back(note);
+        if (code.empty()) continue;
+        if (code == "[project]") break;  // written by the app
+        if (code[0] == '[') section = code;
+        if (!pending.empty()) notes[section + "|" + trim_ws(code.substr(0, code.find('=')))].swap(pending);
+        pending.clear();
+    }
+    if (!pending.empty()) notes[""] = pending;
     reset_to(s, hdr, p);
+    comments = std::move(notes);
     return true;
 }
 
 bool Document::save(const std::string& p, std::string& err, const std::string& extra) {
-    const std::string text = mimea::species_to_text(sp, header) + extra;
+    const std::string text = with_comments(mimea::species_to_text(sp, header), comments) + extra;
     mimea::Species check;  // never write a file we cannot read back
     if (!mimea::parse_species(text, check, err)) return err = "internal: serialized preset does not parse: " + err, false;
-    const std::string tmp = p + ".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary);
-        if (!(f << text)) return err = "cannot write " + tmp, false;
-    }
-    std::error_code ec;
-    fs::rename(tmp, p, ec);  // atomic replace: a crash never leaves a half-written preset
-    if (ec) return err = "cannot replace " + p + ": " + ec.message(), false;
+    if (!write_file(p, text, err)) return false;
     path = p;
     dirty = false;
     MIMEA_LOG_INFO("saved preset %s", p.c_str());
@@ -210,10 +262,6 @@ std::string lower_ext(const std::string& p) {
     std::transform(e.begin(), e.end(), e.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     return e;
 }
-std::string trim_ws(std::string s) {
-    const size_t a = s.find_first_not_of(" \t\r"), b = s.find_last_not_of(" \t\r");
-    return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
-}
 }  // namespace
 
 bool is_project(const std::string& path) { return lower_ext(path) == kProjectExt; }
@@ -237,8 +285,9 @@ void parse_project(const std::string& text, const std::string& project_path, Exp
     std::istringstream in(text);
     bool inside = false;
     for (std::string line; std::getline(in, line);) {
-        if (const size_t h = line.find('#'); h != std::string::npos) line.resize(h);
         line = trim_ws(line);
+        // Folder names may contain '#': no trailing comments on export_dir.
+        if (const size_t h = line.find('#'); h != std::string::npos && line.rfind("export_dir", 0) != 0) line = trim_ws(line.substr(0, h));
         if (line.empty()) continue;
         if (line.front() == '[') {
             inside = line == "[project]";
@@ -331,7 +380,7 @@ DatasetInfo scan_datasets(const std::string& root) {
     return d;
 }
 
-ExportResult export_species(const mimea::Species& in, const ExportSettings& es, const std::string& datasets_dir) {
+ExportResult export_species(const mimea::Species& in, const ExportSettings& es, const std::string& datasets_dir) try {
     ExportResult r;
     const auto t0 = std::chrono::steady_clock::now();
     std::error_code ec;
@@ -343,7 +392,10 @@ ExportResult export_species(const mimea::Species& in, const ExportSettings& es, 
     if (ec || root.empty()) root = fs::absolute(datasets_dir).generic_string();
     root += "/";
     for (std::string* t : mimea::texture_paths(sp))
-        if (!t->empty()) *t = root + *t;
+        if (!t->empty()) {
+            if (datasets_dir.empty() || !fs::exists(fs::path(datasets_dir) / *t, ec)) r.missing.push_back(*t);
+            *t = root + *t;
+        }
     const mimea::Model m = mimea::build_model(sp, std::clamp(es.lods, 1, 4), es.out_dir);
     const std::string base = (fs::path(es.out_dir) / sp.name).string();
     std::string err;
@@ -378,6 +430,11 @@ ExportResult export_species(const mimea::Species& in, const ExportSettings& es, 
     r.ok = true;
     r.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     MIMEA_LOG_INFO("exported %s: %zu files in %.1f ms", sp.name.c_str(), r.files.size(), r.ms);
+    for (const std::string& t : r.missing) MIMEA_LOG_WARN("export: texture not found: %s", t.c_str());
+    return r;
+} catch (const std::exception& e) {  // e.g. out of memory, a plant over the size limits, an unusable folder name
+    ExportResult r;
+    r.error = e.what();
     return r;
 }
 
@@ -410,7 +467,7 @@ bool Generator::poll(Result& out) {
 }
 bool Generator::busy() const {
     std::lock_guard<std::mutex> g(mu_);
-    return has_job_ || working_;
+    return has_job_ || working_ || has_result_;  // until the result is picked up
 }
 void Generator::run() {
     for (;;) {
@@ -498,6 +555,7 @@ void ThumbnailCache::run() {
         }
         mimea::Image img;
         bool from_cache = false;
+        try {
         std::ifstream f(path, std::ios::binary);
         std::stringstream ss;
         ss << f.rdbuf();
@@ -523,6 +581,9 @@ void ThumbnailCache::run() {
             } else {
                 MIMEA_LOG_WARN("thumbnail skipped: %s", err.c_str());
             }
+        }
+        } catch (const std::exception& e) {
+            MIMEA_LOG_WARN("thumbnail of %s failed: %s", path.c_str(), e.what());
         }
         std::lock_guard<std::mutex> g(mu_);
         working_ = false;
@@ -553,9 +614,10 @@ void App::notify(ToastKind k, const std::string& text, double now, double second
 void App::set_config_dir(const std::string& dir) {
     config_dir = dir;
     recent.clear();
+    std::error_code ec;  // an unmounted drive or a denied folder must not stop the app
     std::ifstream f(fs::path(dir) / "recent.txt");
     for (std::string line; std::getline(f, line);)
-        if (!line.empty() && fs::exists(line) && recent.size() < 10) recent.push_back(line);
+        if (!line.empty() && fs::exists(line, ec) && recent.size() < 10) recent.push_back(line);
     thumbs = std::make_unique<ThumbnailCache>((fs::path(dir) / "thumbnails").string());
     settings.clear();
     std::ifstream s(fs::path(dir) / "settings.ini");
@@ -565,26 +627,19 @@ void App::set_config_dir(const std::string& dir) {
 
 void App::save_settings() const {
     if (config_dir.empty()) return;
-    const fs::path p = fs::path(config_dir) / "settings.ini", tmp = fs::path(config_dir) / "settings.ini.tmp";
-    {
-        std::ofstream f(tmp);
-        f << "# Mimea Studio settings (written by the app)\n";
-        for (const auto& [k, v] : settings) f << k << " = " << v << "\n";
-    }
-    std::error_code ec;
-    fs::rename(tmp, p, ec);
-    if (ec) MIMEA_LOG_WARN("cannot save settings: %s", ec.message().c_str());
+    std::string text = "# Mimea Studio settings (written by the app)\n", err;
+    for (const auto& [k, v] : settings) text += k + " = " + v + "\n";
+    if (!write_file((fs::path(config_dir) / "settings.ini").string(), text, err)) MIMEA_LOG_WARN("cannot save settings: %s", err.c_str());
 }
 
-bool App::set_datasets_dir(const std::string& picked, std::string& err) {
+bool App::set_datasets_dir(const std::string& picked, std::string& err, bool remember) {
     const std::string root = datasets_root(picked);
     if (root.empty()) return err = "no textures/ folder in " + picked + " (pick the downloaded dataset folder)", false;
     datasets_dir = root;
     datasets = scan_datasets(root);
     ++datasets_gen;
     regenerate_now();
-    settings["datasets_dir"] = root;
-    save_settings();
+    if (remember) settings["datasets_dir"] = root, save_settings();
     MIMEA_LOG_INFO("datasets: %s (%d textures)", root.c_str(), datasets.textures);
     return true;
 }
@@ -606,16 +661,20 @@ bool App::open(const std::string& p_in) {
     // One canonical form for every path the app holds, so library selection and recent files match.
     const std::string p = fs::absolute(p_in).lexically_normal().string();
     std::string err;
+    const bool was_project = is_project(doc.path);
     if (!doc.load(p, err)) {
         last_error = err;
         notify(ToastKind::Error, "Could not open preset: " + err, 0);
         return false;
     }
-    if (is_project(p)) {  // restore the project's export settings
+    if (was_project) exp = own_exp;  // a project's export settings end with the project
+    if (is_project(p)) {
+        own_exp = exp;
         std::ifstream f(p, std::ios::binary);
         std::stringstream ss;
         ss << f.rdbuf();
         exp = ExportSettings{};
+        exp.out_dir = own_exp.out_dir;
         parse_project(ss.str(), p, exp);
     }
     view.frame_request = true;
@@ -625,9 +684,17 @@ bool App::open(const std::string& p_in) {
     return true;
 }
 
+void App::new_document() {
+    if (is_project(doc.path)) exp = own_exp;
+    doc.reset_to(mimea::Species{}, {"New Mimea preset"}, "");
+    view.frame_request = true;
+    regenerate_now();
+}
+
 bool App::save(const std::string& p_in) {
     const std::string p = fs::absolute(p_in).lexically_normal().string();
     std::string err;
+    if (is_project(p) && !is_project(doc.path)) own_exp = exp;
     if (!doc.save(p, err, is_project(p) ? project_block(exp, p) : std::string())) {
         last_error = err;
         notify(ToastKind::Error, "Could not save: " + err, 0);

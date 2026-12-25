@@ -160,7 +160,14 @@ void DatasetDownloader::run(Config c) {
         ss << f.rdbuf();
         std::vector<RemoteFile> got = parse_hf_tree(ss.str());
         if (got.empty()) return fail("listing " + g + " returned no files");
-        for (RemoteFile& r : got) files.push_back(std::move(r));
+        for (RemoteFile& r : got) {
+            // The server names the files: accept only plain relative paths inside the folder that was asked for.
+            const fs::path rel(r.path);
+            bool safe = r.path.rfind(g + "/", 0) == 0 && r.path.find_first_of("\\:") == std::string::npos;
+            for (const fs::path& part : rel) safe = safe && part != "..";
+            if (!safe) return fail("the listing of " + g + " names an unsafe path: " + r.path);
+            files.push_back(std::move(r));
+        }
     }
     if (files.empty()) return fail("the dataset listing is empty");
 

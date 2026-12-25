@@ -91,7 +91,7 @@ def main():
     run(cfg)
     run(["cmake", "--build", a.build_dir, "--config", "Release", "--parallel", str(a.jobs)])
     if not a.skip_tests:
-        run(["ctest", "--test-dir", a.build_dir, "-C", "Release", "--output-on-failure"])
+        run(["ctest", "--test-dir", a.build_dir, "-C", "Release", "-j", "4", "--output-on-failure"])
 
     os.makedirs(a.dist, exist_ok=True)
     run(["cpack", "--config", os.path.join(a.build_dir, "CPackConfig.cmake"), "-C", "Release", "-B", a.dist])

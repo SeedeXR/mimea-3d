@@ -346,18 +346,23 @@ LeafTextures make_leaf_textures(const Species& sp, int cell) {
     cell = std::clamp(cell, 32, 2048);
     const int cols = std::max(1, sp.leaf_atlas_cols), rows = std::max(1, sp.leaf_atlas_rows);
     // Cache by every parameter that affects the image (the studio regenerates on each edit).
-    char buf[512];
-    std::snprintf(buf, sizeof buf, "%d %d %d %g %g %g %g %g %g %d %g %g %g %g %g %g %g %g %d %d %llu %g %g %g %g", sp.leaf_outline, sp.leaf_veins,
-                  cell, sp.leaf_vein_width, sp.leaf_holes, sp.leaf_variegation, sp.leaf_color[0], sp.leaf_color[1], sp.leaf_color[2],
-                  sp.leaf_var_type, sp.leaf_var_color[0], sp.leaf_var_color[1], sp.leaf_var_color[2], sp.leaf_vein_color[0],
-                  sp.leaf_vein_color[1], sp.leaf_vein_color[2], sp.leaf_gloss, sp.leaf_aspect, cols, rows, (unsigned long long)sp.seed,
-                  sp.needle_length, sp.needle_angle, sp.bark_color[0], sp.bark_color[1] + sp.bark_color[2] + (sp.deciduous ? sp.season * 1000.0f + sp.autumn_color[0] * 10.0f + sp.autumn_color[1] : 0.0f) +
-                      float(sp.leaf_venation) * 3e4f + float(sp.leaf_lobes) * 3e5f + float(sp.leaf_teeth) * 3e6f + sp.leaf_tooth_size * 7e7f);
+    std::string key;
+    auto put = [&key](double v) {
+        char b[32];
+        std::snprintf(b, sizeof b, "%.9g ", v);
+        key += b;
+    };
+    for (int v : {sp.leaf_outline, sp.leaf_veins, sp.leaf_var_type, cols, rows, int(sp.deciduous), sp.leaf_venation, sp.leaf_lobes, sp.leaf_teeth}) put(v);
+    for (float v : {sp.leaf_vein_width, sp.leaf_holes, sp.leaf_variegation, sp.leaf_gloss, sp.leaf_aspect, sp.needle_length, sp.needle_angle,
+                    sp.leaf_tooth_size, sp.season}) put(double(v));
+    for (const float* c : {sp.leaf_color, sp.leaf_var_color, sp.leaf_vein_color, sp.bark_color, sp.autumn_color})
+        for (int i = 0; i < 3; ++i) put(double(c[i]));
+    key += std::to_string(sp.seed);
     static std::mutex mu;
     static std::map<Key, LeafTextures> cache;
     {
         std::lock_guard<std::mutex> lk(mu);
-        auto it = cache.find({buf, cell});
+        auto it = cache.find({key, cell});
         if (it != cache.end()) return it->second;
     }
     LeafTextures t;
@@ -403,7 +408,7 @@ LeafTextures make_leaf_textures(const Species& sp, int cell) {
     }
     std::lock_guard<std::mutex> lk(mu);
     if (cache.size() > 16) cache.clear();  // bounded: a session edits a handful of leaf designs
-    cache[{buf, cell}] = t;
+    cache[{key, cell}] = t;
     return t;
 }
 
