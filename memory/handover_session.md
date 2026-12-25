@@ -15,6 +15,8 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 - Importing a meadow again duplicated it; it now replaces the earlier import of the SAME FILE. The first version matched by name, which would have deleted the first terrain's plants when Jenga Dunia (always `plants.json`) planted a second one: every engine test now imports a same-named twin.
 - Solid tapered leaves (agave, aloe, sisal, giant airplant, noodle seagrass) ended in an open tube: they close in a point, blunt ones get a cap; test counts open edges.
 - Vertices no triangle uses are dropped (coconut glb 4.36 -> 3.29 MB). Tendaguru bark rebaked without its seam. Baobab and giant sequoia bark no longer shows bands (`bark_tile` 4 and 2.5; the sequoia and Washingtonia palms no longer use local photos that do not tile). Catalog presets regenerated: 42 gain `bark_height`.
+- Exporting FBX from several threads (`mimea batch -f fbx`, the Studio) crashed about one run in four: the FBX SDK is not thread-safe even with one manager per thread. `write_fbx` takes a lock; the export test writes from 6 threads. Found while testing the 20 plants of PlantCatalog 2019.1.
+- `bark_displace` did nothing on the 68 catalog plants that use a local PlantFactory photo (it has no height map): with relief on, the free bark is used.
 - `make_catalog.py`/`make_marine.py --help` rewrote the presets; they now print help.
 - CI: the Windows build-time budget and `mimea verify` measured wall time, now the process's CPU time (`mimea::cpu_ms`); the Inter font download retries.
 

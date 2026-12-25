@@ -1046,10 +1046,11 @@ Model build_model(const Species& sp, int lod_count, const std::string& texture_b
         return !rel.empty() && std::filesystem::is_regular_file(texture_base.empty() ? std::filesystem::path(rel) : std::filesystem::path(texture_base) / rel, ec);
     };
     bool use_gen_bark = sp.bark_gen != 0 && !present(sp.bark_texture);
-    if (present(sp.bark_local)) {  // local-only photo wins (its own normal map; no roughness map)
+    // The local-only photo wins (its own normal map; no roughness map), except when relief is asked for: it has no
+    // height map, so the bark that does have one is used.
+    if (present(sp.bark_local) && sp.bark_displace <= 0) {
         Material& bm = m.materials[kBark];
         bm.texture = sp.bark_local, bm.normal_texture = sp.bark_local_normal, bm.roughness_texture.clear();
-        bm.height_texture.clear(), bm.height_m = 0;  // the height map belongs to the other photo
         for (int c = 0; c < 3; ++c) bm.color[c] = sp.bark_tint[c];
         use_gen_bark = false;
     }

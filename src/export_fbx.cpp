@@ -3,6 +3,7 @@
 // Maya, Unreal ("Import Mesh LODs") and Unity read the LOD group / _LOD<i> naming natively.
 #include <algorithm>
 #include <filesystem>
+#include <mutex>
 #include "log.h"
 #include "mimea.h"
 
@@ -24,6 +25,9 @@ bool write_fbx(const Model& m, const std::string& path_in, bool binary, std::str
     std::error_code ec;
     const std::filesystem::path abs_path = std::filesystem::weakly_canonical(std::filesystem::absolute(path_in, ec), ec);
     const std::string path = abs_path.string();
+    // The SDK shares global state between managers and crashes when two threads use it, even with one manager each.
+    static std::mutex sdk_mutex;
+    const std::lock_guard<std::mutex> lock(sdk_mutex);
     FbxManager* mgr = FbxManager::Create();
     if (!mgr) return err = "FbxManager::Create failed", false;
     struct Guard { FbxManager* m; ~Guard() { m->Destroy(); } } guard{mgr};  // frees every SDK object

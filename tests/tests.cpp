@@ -2,6 +2,8 @@
 // Regression baseline: tests/baseline.txt (triangle counts per preset/LOD). After an intended
 // geometry change, rerun with MIMEA_UPDATE_BASELINE=1 and commit the diff with a reason.
 #include <chrono>
+#include <thread>
+#include <atomic>
 #include <cstdio>
 #include <ctime>
 #include <set>
@@ -495,6 +497,14 @@ static void test_exporters(const fs::path& out) {
         CHECK(go.find("map_Ke leaf.png") != std::string::npos && go.find("disp -mm -0.01 0.02 h.png") != std::string::npos);
         for (const char* k : {"\"translucency\":", "\"height_m\":0.02", "\"height_texture\":\"h.png\"", "\"emissive_texture\":\"leaf.png\""})
             CHECK(gj.find(k) != std::string::npos);
+        {   // a local-only bark photo has no height map: it wins, unless relief is asked for
+            std::ofstream(out / "local.jpg") << "x";
+            Species s3 = s2;
+            s3.bark_local = (out / "local.jpg").string();
+            CHECK(build_model(s3, 1).materials[0].height_texture == "h.png");
+            s3.bark_displace = 0;
+            CHECK(build_model(s3, 1).materials[0].texture == s3.bark_local);
+        }
         for (const char* k : {"emissive", "mimea_height", "KHR_materials_emissive_strength"})  // plants without them stay as they were
             CHECK(g.find(k) == std::string::npos);
     }
@@ -527,6 +537,17 @@ static void test_exporters(const fs::path& out) {
     }
 
 #ifdef MIMEA_WITH_FBXSDK
+    {   // batch and the studio export from several threads; the SDK itself is not thread-safe.
+        std::atomic<int> bad{0};
+        std::vector<std::thread> pool;
+        for (int t = 0; t < 6; ++t)
+            pool.emplace_back([&, t] {
+                std::string e;
+                for (int k = 0; k < 12; ++k) bad += !write_fbx(m, (out / ("par" + std::to_string(t) + ".fbx")).string(), true, e);
+            });
+        for (std::thread& t : pool) t.join();
+        CHECK(bad == 0);
+    }
     for (bool binary : {true, false}) {
         const fs::path fbx = out / (binary ? "oak.fbx" : "oak_ascii.fbx");
         CHECK(write_fbx(m, fbx.string(), binary, err));

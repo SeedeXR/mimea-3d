@@ -62,7 +62,7 @@ plant to Blender, Maya, Unity and Unreal.
 | Plants that glow at night | `leaf_glow`, `flower_glow`, `fruit_glow` (0 to 100), `glow_color` | `3` |
 
 - **Relief** needs a height map. Bark that Mimea draws makes its own; the ambientCG photo barks in the presets come
-  with one (`bark_height`).
+  with one (`bark_height`). PlantFactory's photos have none, so a plant with relief uses its free bark instead.
 - **Noise** changes the mesh itself, so the outline of the trunk changes and it works in every program. Relief is done
   by the renderer: the outline stays straight, and it costs no triangles.
 - **Very thick trunks:** raise `bark_tile` (metres per repeat of the picture) so the pattern does not show as bands;
