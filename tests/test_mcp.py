@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """MCP end-to-end smoke test: speaks JSON-RPC to the server over stdio like a real client."""
+import atexit
 import base64
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +20,7 @@ ODD_DIR = "odd dir" if os.name == "nt" else 'odd "quote" \\ dir'
 
 def main():
     out = tempfile.mkdtemp(prefix="mimea_mcp_")
+    atexit.register(shutil.rmtree, out, ignore_errors=True)
     reqs = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}},
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
