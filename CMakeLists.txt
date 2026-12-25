@@ -126,6 +126,7 @@ if(BUILD_TESTING)
   endforeach()
   foreach(_k RANGE 0 3)
     add_test(NAME regression_${_k} COMMAND mimea_tests regression ${_k} 4)
+    set_tests_properties(regression_${_k} PROPERTIES PROCESSORS 2)  # timed: two tests on one physical core slow each other
     add_test(NAME validity_${_k} COMMAND mimea_tests validity ${_k} 4)
   endforeach()
   add_test(NAME cli_render COMMAND mimea render ${CMAKE_SOURCE_DIR}/presets/oak.species -o ${CMAKE_BINARY_DIR}/eyes/oak_lods.png --lod all --view iso --size 128)

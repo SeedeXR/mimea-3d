@@ -18,7 +18,7 @@ Append-only. Newest entry at the top. Timestamps are local time, `YYYY-MM-DD hh:
 - Exporting FBX from several threads (`mimea batch -f fbx`, the Studio) crashed about one run in four: the FBX SDK is not thread-safe even with one manager per thread. `write_fbx` takes a lock; the export test writes from 6 threads. Found while testing the 20 plants of PlantCatalog 2019.1.
 - `bark_displace` did nothing on the 68 catalog plants that use a local PlantFactory photo (it has no height map): with relief on, the free bark is used.
 - `make_catalog.py`/`make_marine.py --help` rewrote the presets; they now print help.
-- CI: the Windows build-time budget and `mimea verify` measured wall time, now the process's CPU time (`mimea::cpu_ms`); the Inter font download retries.
+- CI: the Windows build-time budget and `mimea verify` measured wall time, now the process's CPU time (`mimea::cpu_ms`); the Inter font download retries. The spruces then still took 1.6 s on Windows runners, because `ctest -j 4` puts four tests on two physical cores (old and new code take the same time locally): timed shards reserve 2 slots and an over-budget plant is timed 3 times.
 
 ### Baseline (tests/baseline.txt) and why it changed
 LOD0 total 7,040,492 -> 6,366,480 triangles, LOD1 2,523,125 -> 2,187,579, both from empty triangles removed; LOD2 934,800 -> 730,330 (dead pines, agave, aloe, fescue grew on purpose); LOD3 6 -> 12 (billboards are double layers). Then the five closed-tip plants lost 2-28 % more.
